@@ -24,7 +24,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api
+from .services import google_drive_api, meta_api, ai_quality
 from .services.publisher import publish_to_platform
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -377,3 +377,68 @@ def download_drive_asset(asset_id: int, db: Session = Depends(get_db)):
         return FileResponse(path, filename=asset.filename)
     except Exception as exc:
         raise HTTPException(502, str(exc))
+
+
+@app.post("/api/quality/{asset_id}")
+def assess_asset_quality(asset_id: int, use_vision: bool = True, force: bool = False,
+                         db: Session = Depends(get_db)):
+    asset = db.get(Asset, asset_id)
+    if not asset:
+        raise HTTPException(404, "Asset not found")
+    try:
+        cached = json.loads(asset.tags or "[]")
+        if not force and isinstance(cached, dict) and cached.get("quality_version") == 1:
+            if not use_vision or cached.get("vision") is not None:
+                return {"asset_id": asset_id, "cached": True, **cached}
+        profile = db.get(Profile, asset.profile_id)
+        result = ai_quality.assess(asset, profile.description if profile else "", use_vision)
+        stored = {"quality_version": 1, **result}
+        asset.tags = json.dumps(stored, ensure_ascii=False)
+        asset.ai_score = result["overall_score"]
+        asset.status = "AI_REVIEWED" if use_vision else asset.status
+        db.commit()
+        return {"cached": False, **stored}
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc))
+
+@app.get("/api/quality/{asset_id}")
+def get_asset_quality(asset_id: int, db: Session = Depends(get_db)):
+    asset = db.get(Asset, asset_id)
+    if not asset:
+        raise HTTPException(404, "Asset not found")
+    data = json.loads(asset.tags or "[]")
+    return {"asset_id": asset_id, "analyzed": isinstance(data, dict) and data.get("quality_version") == 1,
+            "quality": data if isinstance(data, dict) else None}
+
+@app.post("/api/quality/profile/{profile_id}/batch")
+def quality_batch(profile_id: str, limit: int = Query(10, ge=1, le=50),
+                  use_vision: bool = True, db: Session = Depends(get_db)):
+    profile = db.get(Profile, profile_id)
+    if not profile:
+        raise HTTPException(404, "Profile not found")
+    assets = db.scalars(select(Asset).where(
+        Asset.profile_id == profile_id, Asset.media_type == "image"
+    ).order_by(Asset.id).limit(1000)).all()
+    completed = skipped = 0
+    errors = []
+    for asset in assets:
+        if completed >= limit:
+            break
+        cached = json.loads(asset.tags or "[]")
+        if isinstance(cached, dict) and cached.get("quality_version") == 1 and (not use_vision or cached.get("vision") is not None):
+            skipped += 1
+            continue
+        try:
+            result = ai_quality.assess(asset, profile.description, use_vision)
+            asset.tags = json.dumps({"quality_version": 1, **result}, ensure_ascii=False)
+            asset.ai_score = result["overall_score"]
+            if use_vision:
+                asset.status = "AI_REVIEWED"
+            db.commit()
+            completed += 1
+        except Exception as exc:
+            db.rollback()
+            errors.append({"asset_id": asset.id, "error": str(exc)})
+    return {"profile_id": profile_id, "completed": completed, "skipped": skipped, "errors": errors,
+            "note": "Batch synchroniczny, maksymalnie 50 zdjęć na wywołanie."}
