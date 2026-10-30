@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, SessionLocal, engine, get_db
 from .ingest import scan_profile_folder
-from .models import Asset, ChatMessage, PipelineStatus, Post, PostAsset, Profile
+from .models import Asset, ChatMessage, ContentSession, PipelineJob, PipelineStatus, Post, PostAsset, Profile
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
     OverviewOut, PostCreate, PostOut, PostUpdate, ProfileOut, ProfileUpdate,
@@ -24,7 +24,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality
+from .services import google_drive_api, meta_api, ai_quality, job_queue
 from .services.publisher import publish_to_platform
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -486,3 +486,61 @@ def search_quality_assets(profile_id: str, q: str = Query(min_length=2, max_leng
     matches.sort(key=lambda row: (-row["relevance_score"], -row["quality_score"], row["asset_id"]))
     return {"query": q, "total": len(matches), "results": matches[:limit],
             "method": "keyword over AI-generated visual metadata; semantic embeddings not yet enabled"}
+
+
+@app.post("/api/sessions")
+def create_content_session(profile_id: str, goal: str = "", db: Session = Depends(get_db)):
+    if not db.get(Profile, profile_id):
+        raise HTTPException(404, "Profile not found")
+    session = job_queue.create_session(db, profile_id, goal=goal)
+    for key, kind, priority in [
+        ("research","RESEARCH",10),
+        ("strategy","STRATEGY",20),
+        ("plan","SESSION_PLAN",30),
+        ("media","MEDIA",40),
+        ("quality","QUALITY",50),
+        ("copy","COPY",60),
+        ("review","REVIEW",70),
+    ]:
+        job_queue.enqueue(db, session, key, kind, priority=priority)
+    session.status = "QUEUED"
+    db.commit(); db.refresh(session)
+    return {"id":session.id,"profile_id":session.profile_id,"status":session.status,"goal":session.goal}
+
+@app.get("/api/sessions/{session_id}")
+def get_content_session(session_id: int, db: Session = Depends(get_db)):
+    session = db.get(ContentSession, session_id)
+    if not session:
+        raise HTTPException(404, "Session not found")
+    jobs = db.scalars(select(PipelineJob).where(PipelineJob.session_id == session_id).order_by(PipelineJob.priority, PipelineJob.id)).all()
+    return {"id":session.id,"profile_id":session.profile_id,"kind":session.kind,"status":session.status,
+            "goal":session.goal,"created_at":session.created_at,
+            "jobs":[{"id":j.id,"key":j.job_key,"type":j.job_type,"status":j.status,"attempts":j.attempts,
+                     "max_attempts":j.max_attempts,"error":j.error} for j in jobs]}
+
+@app.post("/api/jobs/claim")
+def claim_pipeline_job(db: Session = Depends(get_db)):
+    job = job_queue.claim_next(db)
+    if not job:
+        return {"job":None}
+    return {"job":{"id":job.id,"session_id":job.session_id,"profile_id":job.profile_id,
+                   "key":job.job_key,"type":job.job_type,"attempt":job.attempts,
+                   "payload":json.loads(job.payload_json or "{}")}}
+
+@app.post("/api/jobs/{job_id}/complete")
+def complete_pipeline_job(job_id:int, result:dict | None = None, db: Session = Depends(get_db)):
+    job=db.get(PipelineJob,job_id)
+    if not job: raise HTTPException(404,"Job not found")
+    job_queue.finish(db,job,result or {})
+    session=db.get(ContentSession,job.session_id)
+    if session: job_queue.refresh_session_status(db,session)
+    return {"ok":True,"status":job.status}
+
+@app.post("/api/jobs/{job_id}/fail")
+def fail_pipeline_job(job_id:int, error:str, db: Session = Depends(get_db)):
+    job=db.get(PipelineJob,job_id)
+    if not job: raise HTTPException(404,"Job not found")
+    job_queue.fail(db,job,error)
+    session=db.get(ContentSession,job.session_id)
+    if session: job_queue.refresh_session_status(db,session)
+    return {"ok":True,"status":job.status,"attempts":job.attempts}
