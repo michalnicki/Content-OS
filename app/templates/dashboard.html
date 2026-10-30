@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Content OS</title>
   <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/review.css" />
 </head>
 <body>
   <div class="shell">
@@ -25,7 +26,7 @@
     <main>
       <header class="topbar">
         <div>
-          <h1 id="viewTitle">Dashboard</h1>
+          <h1 id="viewTitle">Review</h1>
           <p id="profileDescription">Ładowanie profilu…</p>
         </div>
         <div class="actions">
@@ -42,7 +43,7 @@
           <article><span>Opublikowane</span><strong id="publishedCount">0</strong></article>
           <article><span>Assety</span><strong id="assetCount">0</strong></article>
         </div>
-        <div class="section-head"><div><h2>Najbliższe publikacje</h2><p>Jedno miejsce do decyzji: approve, reject, edit później.</p></div></div>
+        <div class="section-head"><div><h2>Review queue</h2><p>Jedna karta, jedna decyzja.</p></div></div>
         <div id="queue" class="queue"></div>
       </section>
 
@@ -66,31 +67,7 @@
       </section>
 
       <section id="chatView" class="view">
-        <div class="chat-shell">
-          <div class="chat-head">
-            <div>
-              <h2>AI Chat / Copy Studio</h2>
-              <p>Rozmowa i tworzenie copy w kontekście aktualnie wybranego profilu.</p>
-            </div>
-            <div class="chat-head-actions">
-              <span id="aiStatus" class="ai-status">Sprawdzam API…</span>
-              <button id="chatClearBtn" class="button secondary">Wyczyść</button>
-            </div>
-          </div>
-          <div class="chat-presets">
-            <button class="chat-preset" data-prompt="Napisz nowe copy do posta. Najpierw zapytaj mnie tylko o brakujące fakty, których naprawdę potrzebujesz.">Nowe copy</button>
-            <button class="chat-preset" data-prompt="Popraw moje copy tak, żeby brzmiało naturalniej i bardziej jak ten profil. Zachowaj sens i nie dodawaj nowych faktów. Wkleję tekst w następnej wiadomości.">Popraw tekst</button>
-            <button class="chat-preset" data-prompt="Przygotuj 5 różnych hooków do treści, którą zaraz opiszę. Bez generycznych marketingowych formułek.">Hooki</button>
-          </div>
-          <div id="chatMessages" class="chat-messages"></div>
-          <div class="chat-composer">
-            <textarea id="chatInput" rows="4" placeholder="Napisz temat, notatki albo wklej obecne copy…"></textarea>
-            <div class="chat-composer-footer">
-              <span>Model: <strong id="chatModel">—</strong> · Enter wysyła, Shift+Enter robi nową linię</span>
-              <button id="chatSendBtn" class="button primary">Wyślij</button>
-            </div>
-          </div>
-        </div>
+        <div class="chat-shell"></div>
       </section>
 
       <section id="settingsView" class="view">
@@ -103,5 +80,6 @@
     </main>
   </div>
   <script src="/static/app.js"></script>
+  <script src="/static/review.js"></script>
 </body>
 </html>
