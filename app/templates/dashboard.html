@@ -7,96 +7,96 @@
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <div class="shell">
     <aside class="sidebar">
-      <div class="brand">Content OS</div>
-      <nav class="nav-list">
-        <button class="nav-item active" data-view="review"><span>◌</span> Review</button>
-        <button class="nav-item" data-view="library"><span>▧</span> Library</button>
-        <button class="nav-item" data-view="analytics"><span>↗</span> Analytics</button>
-        <button class="nav-item" data-view="integrations"><span>⌁</span> Integracje</button>
+      <div class="brand">CONTENT <span>OS</span></div>
+      <nav>
+        <button class="nav active" data-view="dashboard">Dashboard</button>
+        <button class="nav" data-view="content">Content</button>
+        <button class="nav" data-view="calendar">Calendar</button>
+        <button class="nav" data-view="library">Library</button>
+        <button class="nav" data-view="analytics">Analytics</button>
+        <button class="nav" data-view="chat">AI Chat</button>
+        <button class="nav" data-view="settings">Integracje</button>
       </nav>
-      <div class="sidebar-bottom">
-        <div class="local-status"><span class="status-dot"></span> Backend lokalny</div>
-        <div class="version">V0.4</div>
-      </div>
+      <div class="sidebar-footer"><span class="dot"></span> Local backend online</div>
     </aside>
 
-    <main class="main">
+    <main>
       <header class="topbar">
-        <div class="topbar-copy">
-          <h1 id="viewTitle">Review</h1>
-          <p id="viewSubtitle">Akceptuj, poprawiaj i planuj treści.</p>
+        <div>
+          <h1 id="viewTitle">Dashboard</h1>
+          <p id="profileDescription">Ładowanie profilu…</p>
         </div>
-        <select id="profileSelect" class="profile-select"></select>
+        <div class="actions">
+          <select id="profileSelect"></select>
+          <button id="folderBtn" class="button secondary">Ustaw folder</button>
+          <button id="scanBtn" class="button secondary">Skanuj folder</button>
+        </div>
       </header>
 
-      <section id="reviewView" class="view active">
-        <div class="content-column">
-          <div class="review-intro">
-            <div>
-              <span class="eyebrow">Do sprawdzenia</span>
-              <h2 id="reviewHeadline">Treści czekające na decyzję</h2>
-            </div>
-            <span id="reviewCount" class="count-pill">0</span>
-          </div>
-          <div id="reviewFeed" class="review-feed"></div>
+      <section id="dashboardView" class="view active">
+        <div class="stats">
+          <article><span>Do akceptacji</span><strong id="waitingCount">0</strong></article>
+          <article><span>Zaplanowane</span><strong id="scheduledCount">0</strong></article>
+          <article><span>Opublikowane</span><strong id="publishedCount">0</strong></article>
+          <article><span>Assety</span><strong id="assetCount">0</strong></article>
         </div>
+        <div class="section-head"><div><h2>Najbliższe publikacje</h2><p>Jedno miejsce do decyzji: approve, reject, edit później.</p></div></div>
+        <div id="queue" class="queue"></div>
+      </section>
+
+      <section id="contentView" class="view">
+        <div class="section-head"><div><h2>Pipeline treści</h2><p>Wszystkie posty bieżącego profilu.</p></div></div>
+        <div id="contentTable" class="table-wrap"></div>
+      </section>
+
+      <section id="calendarView" class="view">
+        <div class="section-head"><div><h2>Kalendarz</h2><p>Na V0 widok listy chronologicznej. Drag & drop dojdzie po schedulerze.</p></div></div>
+        <div id="calendarList" class="calendar-list"></div>
       </section>
 
       <section id="libraryView" class="view">
-        <div class="content-column wide">
-          <div class="page-actions">
-            <div>
-              <span class="eyebrow">Materiały</span>
-              <h2>Library</h2>
-              <p id="libraryPath">Folder profilu nieustawiony.</p>
-            </div>
-            <div class="button-row">
-              <button id="folderBtn" class="ghost-button">Ustaw folder</button>
-              <button id="scanBtn" class="primary-button">Skanuj</button>
-            </div>
-          </div>
-          <div id="assetGrid" class="asset-grid"></div>
-        </div>
+        <div class="section-head"><div><h2>Library</h2><p>Assety wykryte w folderze profilu.</p></div></div>
+        <div id="assetGrid" class="asset-grid"></div>
       </section>
 
       <section id="analyticsView" class="view">
-        <div class="content-column wide">
-          <div class="page-actions">
+        <div class="empty-state"><h2>Analytics</h2><p>Ten moduł zacznie zbierać dane po podpięciu Meta API.</p></div>
+      </section>
+
+      <section id="chatView" class="view">
+        <div class="chat-shell">
+          <div class="chat-head">
             <div>
-              <span class="eyebrow">Meta</span>
-              <h2>Analytics</h2>
-              <p>Rzeczywiste dane z podpiętego Instagrama i Facebooka.</p>
+              <h2>AI Chat / Copy Studio</h2>
+              <p>Rozmowa i tworzenie copy w kontekście aktualnie wybranego profilu.</p>
             </div>
-            <button id="refreshAnalyticsBtn" class="ghost-button">Odśwież</button>
+            <div class="chat-head-actions">
+              <span id="aiStatus" class="ai-status">Sprawdzam API…</span>
+              <button id="chatClearBtn" class="button secondary">Wyczyść</button>
+            </div>
           </div>
-          <div id="analyticsStatus" class="soft-note">Podłącz Meta w Integracjach, a potem odśwież dane.</div>
-          <div id="analyticsSummary" class="metric-grid"></div>
-          <div class="analytics-grid">
-            <div>
-              <h3>Instagram</h3>
-              <div id="instagramPosts" class="analytics-list"></div>
-            </div>
-            <div>
-              <h3>Facebook</h3>
-              <div id="facebookPosts" class="analytics-list"></div>
+          <div class="chat-presets">
+            <button class="chat-preset" data-prompt="Napisz nowe copy do posta. Najpierw zapytaj mnie tylko o brakujące fakty, których naprawdę potrzebujesz.">Nowe copy</button>
+            <button class="chat-preset" data-prompt="Popraw moje copy tak, żeby brzmiało naturalniej i bardziej jak ten profil. Zachowaj sens i nie dodawaj nowych faktów. Wkleję tekst w następnej wiadomości.">Popraw tekst</button>
+            <button class="chat-preset" data-prompt="Przygotuj 5 różnych hooków do treści, którą zaraz opiszę. Bez generycznych marketingowych formułek.">Hooki</button>
+          </div>
+          <div id="chatMessages" class="chat-messages"></div>
+          <div class="chat-composer">
+            <textarea id="chatInput" rows="4" placeholder="Napisz temat, notatki albo wklej obecne copy…"></textarea>
+            <div class="chat-composer-footer">
+              <span>Model: <strong id="chatModel">—</strong> · Enter wysyła, Shift+Enter robi nową linię</span>
+              <button id="chatSendBtn" class="button primary">Wyślij</button>
             </div>
           </div>
         </div>
       </section>
 
-      <section id="integrationsView" class="view">
-        <div class="content-column wide">
-          <div class="page-actions">
-            <div>
-              <span class="eyebrow">Połączenia</span>
-              <h2>Integracje</h2>
-              <p>Klucze zostają lokalnie. Dashboard pokazuje tylko stan połączenia.</p>
-            </div>
-          </div>
-          <div id="integrationsGrid" class="integrations-list"></div>
-        </div>
+      <section id="settingsView" class="view">
+        <div class="section-head"><div><h2>Integracje</h2><p>Jedno miejsce do podpięcia i testowania usług używanych przez Content OS.</p></div><button id="configureIntegrationsBtn" class="button secondary">Otwórz konfigurację</button></div>
+        <div class="integration-note">Klucze i tokeny nie są wyświetlane w przeglądarce.</div>
+        <div id="integrationsGrid" class="integrations-grid"></div>
       </section>
 
       <div id="toast" class="toast"></div>
