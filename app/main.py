@@ -1,6 +1,7 @@
 from __future__ import annotations
 from contextlib import asynccontextmanager
 from datetime import datetime
+import hashlib
 import json
 from pathlib import Path
 
@@ -163,7 +164,11 @@ def asset_preview(asset_id: int, db: Session = Depends(get_db)):
     if asset.media_type != "image":
         raise HTTPException(415, "Preview currently supports images only")
     try:
-        path = thumbnail_for(asset.id, asset.path)
+        if asset.source == "google_drive" and asset.path.startswith("drive:"):
+            source = google_drive_api.thumbnail_file(asset.path[6:])
+            path = thumbnail_for(asset.id, str(source))
+        else:
+            path = thumbnail_for(asset.id, asset.path)
     except Exception as exc:
         raise HTTPException(422, f"Could not generate preview: {exc}")
     return FileResponse(path, media_type="image/jpeg")
@@ -325,5 +330,50 @@ async def integration_google_drive_authorize():
     import asyncio
     try:
         return await asyncio.to_thread(google_drive_api.authorize)
+    except Exception as exc:
+        raise HTTPException(502, str(exc))
+
+
+@app.get("/api/drive/folders")
+def drive_folders(parent: str = "root"):
+    try:
+        items = google_drive_api._list_children(parent)
+        return [{"id": x["id"], "name": x["name"]} for x in items if x.get("mimeType") == "application/vnd.google-apps.folder"]
+    except Exception as exc:
+        raise HTTPException(502, str(exc))
+
+@app.post("/api/drive/{profile_id}/import")
+def import_drive_folder(profile_id: str, folder: str, db: Session = Depends(get_db)):
+    profile = db.get(Profile, profile_id)
+    if not profile:
+        raise HTTPException(404, "Profile not found")
+    try:
+        folder_id = google_drive_api.extract_folder_id(folder)
+        media = google_drive_api.list_media_recursive(folder_id, max_files=1000)
+    except Exception as exc:
+        raise HTTPException(502, str(exc))
+    added = skipped = 0
+    for item in media:
+        file_id = item["id"]
+        digest = hashlib.sha256(("drive:" + file_id).encode()).hexdigest()
+        if db.scalar(select(Asset.id).where(Asset.profile_id == profile_id, Asset.content_hash == digest)):
+            skipped += 1
+            continue
+        kind = "video" if item.get("mimeType", "").startswith("video/") else "image"
+        db.add(Asset(profile_id=profile_id, source="google_drive", path="drive:" + file_id,
+                     filename=item.get("name", file_id), media_type=kind, content_hash=digest))
+        added += 1
+    db.commit()
+    return {"scanned": len(media), "added": added, "skipped": skipped,
+            "limited": len(media) >= 1000}
+
+@app.get("/api/drive/assets/{asset_id}/download")
+def download_drive_asset(asset_id: int, db: Session = Depends(get_db)):
+    asset = db.get(Asset, asset_id)
+    if not asset or asset.source != "google_drive" or not asset.path.startswith("drive:"):
+        raise HTTPException(404, "Drive asset not found")
+    try:
+        path = google_drive_api.download_file(asset.path[6:])
+        return FileResponse(path, filename=asset.filename)
     except Exception as exc:
         raise HTTPException(502, str(exc))
