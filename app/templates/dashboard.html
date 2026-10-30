@@ -59,6 +59,16 @@
 
       <section id="libraryView" class="view">
         <div class="section-head"><div><h2>Library</h2><p>Assety wykryte w folderze profilu.</p></div></div>
+        <div class="integration-note">
+          <strong>Google Drive</strong> · wybierz folder lub wklej link do folderu z Drive. Import zapisuje indeks plików, nie pobiera całego archiwum.
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+            <button id="driveBrowseBtn" class="button secondary">Przeglądaj Drive</button>
+            <input id="driveFolderInput" placeholder="Link lub ID folderu Google Drive" style="flex:1;min-width:240px;background:#171c22;color:#f5f7fa;border:1px solid #303844;border-radius:9px;padding:10px" />
+            <button id="driveImportBtn" class="button primary">Importuj zdjęcia</button>
+          </div>
+          <div id="driveFolders" style="margin-top:10px"></div>
+          <div id="driveImportResult" style="margin-top:8px"></div>
+        </div>
         <div id="assetGrid" class="asset-grid"></div>
       </section>
 
@@ -88,5 +98,6 @@
   </div>
   <script src="/static/app.js"></script>
   <script src="/static/review.js"></script>
+  <script src="/static/drive-library.js"></script>
 </body>
 </html>
