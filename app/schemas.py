@@ -37,6 +37,13 @@ class PostCreate(BaseModel):
     publish_at: datetime | None = None
     asset_ids: list[int] = Field(default_factory=list)
 
+class PostUpdate(BaseModel):
+    title: str | None = None
+    category: str | None = None
+    caption: str | None = None
+    platforms: list[str] | None = None
+    publish_at: datetime | None = None
+
 class PostOut(BaseModel):
     id: int
     profile_id: str
