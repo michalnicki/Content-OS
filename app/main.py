@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 import json
 from pathlib import Path
+
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -13,12 +14,16 @@ from sqlalchemy.orm import Session, selectinload
 from .database import Base, SessionLocal, engine, get_db
 from .ingest import scan_profile_folder
 from .models import Asset, ChatMessage, PipelineStatus, Post, PostAsset, Profile
-from .schemas import AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest, OverviewOut, PostCreate, PostOut, ProfileOut, ProfileUpdate, ScanResult, StatusUpdate
+from .schemas import (
+    AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
+    OverviewOut, PostCreate, PostOut, PostUpdate, ProfileOut, ProfileUpdate,
+    ScanResult, StatusUpdate
+)
 from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api
+from .services import google_drive_api, meta_api
 from .services.publisher import publish_to_platform
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -30,7 +35,7 @@ async def lifespan(app: FastAPI):
         seed(db)
     yield
 
-app = FastAPI(title="Content OS", version="0.3.0-dev", lifespan=lifespan)
+app = FastAPI(title="Content OS", version="0.4.0-dev", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
@@ -38,104 +43,9 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 def dashboard(request: Request):
     return templates.TemplateResponse(request=request, name="dashboard.html", context={})
 
-
-@app.get("/api/ai/status", response_model=AIStatusOut)
-def ai_status():
-    return api_status()
-
-@app.get("/api/chat/{profile_id}", response_model=list[ChatMessageOut])
-def chat_history(profile_id: str, limit: int = Query(80, ge=1, le=200), db: Session = Depends(get_db)):
-    if not db.get(Profile, profile_id):
-        raise HTTPException(404, "Profile not found")
-    rows = db.scalars(
-        select(ChatMessage)
-        .where(ChatMessage.profile_id == profile_id)
-        .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
-        .limit(limit)
-    ).all()
-    return list(reversed(rows))
-
-@app.delete("/api/chat/{profile_id}")
-def clear_chat(profile_id: str, db: Session = Depends(get_db)):
-    if not db.get(Profile, profile_id):
-        raise HTTPException(404, "Profile not found")
-    rows = db.scalars(select(ChatMessage).where(ChatMessage.profile_id == profile_id)).all()
-    for row in rows:
-        db.delete(row)
-    db.commit()
-    return {"ok": True}
-
-@app.post("/api/chat/{profile_id}", response_model=ChatReplyOut)
-def chat(profile_id: str, payload: ChatRequest, db: Session = Depends(get_db)):
-    profile = db.get(Profile, profile_id)
-    if not profile:
-        raise HTTPException(404, "Profile not found")
-    if not api_status()["connected"]:
-        raise HTTPException(503, "Brak OPENAI_API_KEY. Uzupełnij plik .env i uruchom aplikację ponownie.")
-
-    user_msg = ChatMessage(profile_id=profile_id, role="user", content=payload.message.strip())
-    db.add(user_msg)
-    db.commit()
-    db.refresh(user_msg)
-
-    history = db.scalars(
-        select(ChatMessage)
-        .where(ChatMessage.profile_id == profile_id)
-        .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
-        .limit(30)
-    ).all()
-    history = list(reversed(history))
-    model_input = [{"role": m.role, "content": m.content} for m in history]
-    instructions = build_instructions(
-        profile_id=profile.id,
-        profile_name=profile.name,
-        profile_type=profile.profile_type,
-        description=profile.description,
-        tone_prompt=profile.tone_prompt,
-    )
-    try:
-        reply, usage = generate_reply(instructions=instructions, messages=model_input, model=payload.model)
-    except Exception as exc:
-        raise HTTPException(502, f"OpenAI API error: {exc}")
-
-    assistant_msg = ChatMessage(
-        profile_id=profile_id,
-        role="assistant",
-        content=reply,
-        model=payload.model or api_status()["model"],
-        input_tokens=usage.get("input_tokens"),
-        output_tokens=usage.get("output_tokens"),
-    )
-    db.add(assistant_msg)
-    db.commit()
-    db.refresh(assistant_msg)
-    return ChatReplyOut(user_message=user_msg, assistant_message=assistant_msg, usage=usage)
-
-
-@app.get("/api/integrations")
-def integrations_status():
-    return all_statuses(test=False)
-
-@app.post("/api/integrations/{key}/test")
-def integration_test(key: str):
-    try:
-        return test_one(key)
-    except KeyError:
-        raise HTTPException(404, "Unknown integration")
-    except Exception as exc:
-        raise HTTPException(502, str(exc))
-
-@app.post("/api/integrations/google_drive/authorize")
-async def integration_google_drive_authorize():
-    import asyncio
-    try:
-        return await asyncio.to_thread(google_drive_api.authorize)
-    except Exception as exc:
-        raise HTTPException(502, str(exc))
-
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version": "0.3.0-dev", "time": datetime.utcnow().isoformat()}
+    return {"ok": True, "version": "0.4.0-dev", "time": datetime.utcnow().isoformat()}
 
 @app.get("/api/profiles", response_model=list[ProfileOut])
 def list_profiles(db: Session = Depends(get_db)):
@@ -154,7 +64,6 @@ def serialize_post(post: Post) -> PostOut:
         created_at=post.created_at, assets=[AssetOut.model_validate(a) for a in assets]
     )
 
-
 @app.patch("/api/profiles/{profile_id}", response_model=ProfileOut)
 def update_profile(profile_id: str, payload: ProfileUpdate, db: Session = Depends(get_db)):
     profile = db.get(Profile, profile_id)
@@ -170,7 +79,9 @@ def update_profile(profile_id: str, payload: ProfileUpdate, db: Session = Depend
 
 @app.get("/api/posts", response_model=list[PostOut])
 def list_posts(profile_id: str | None = None, status: str | None = None, limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_db)):
-    stmt = select(Post).options(selectinload(Post.asset_links).selectinload(PostAsset.asset)).order_by(Post.publish_at.is_(None), Post.publish_at, Post.created_at.desc()).limit(limit)
+    stmt = select(Post).options(
+        selectinload(Post.asset_links).selectinload(PostAsset.asset)
+    ).order_by(Post.publish_at.is_(None), Post.publish_at, Post.created_at.desc()).limit(limit)
     if profile_id:
         stmt = stmt.where(Post.profile_id == profile_id)
     if status:
@@ -194,8 +105,30 @@ def create_post(payload: PostCreate, db: Session = Depends(get_db)):
         if asset and asset.profile_id == payload.profile_id:
             db.add(PostAsset(post_id=post.id, asset_id=asset_id, position=position))
     db.commit()
-    db.refresh(post)
-    post = db.scalar(select(Post).where(Post.id == post.id).options(selectinload(Post.asset_links).selectinload(PostAsset.asset)))
+    post = db.scalar(select(Post).where(Post.id == post.id).options(
+        selectinload(Post.asset_links).selectinload(PostAsset.asset)
+    ))
+    return serialize_post(post)
+
+@app.patch("/api/posts/{post_id}", response_model=PostOut)
+def update_post(post_id: int, payload: PostUpdate, db: Session = Depends(get_db)):
+    post = db.get(Post, post_id)
+    if not post:
+        raise HTTPException(404, "Post not found")
+    if payload.title is not None:
+        post.title = payload.title.strip()
+    if payload.category is not None:
+        post.category = payload.category.strip()
+    if payload.caption is not None:
+        post.caption = payload.caption
+    if payload.platforms is not None:
+        post.platforms = json.dumps(payload.platforms, ensure_ascii=False)
+    if payload.publish_at is not None:
+        post.publish_at = payload.publish_at
+    db.commit()
+    post = db.scalar(select(Post).where(Post.id == post_id).options(
+        selectinload(Post.asset_links).selectinload(PostAsset.asset)
+    ))
     return serialize_post(post)
 
 @app.patch("/api/posts/{post_id}/status", response_model=PostOut)
@@ -210,7 +143,9 @@ def update_status(post_id: int, payload: StatusUpdate, db: Session = Depends(get
     if payload.status == PipelineStatus.PUBLISHED.value and not post.published_at:
         post.published_at = datetime.utcnow()
     db.commit()
-    post = db.scalar(select(Post).where(Post.id == post_id).options(selectinload(Post.asset_links).selectinload(PostAsset.asset)))
+    post = db.scalar(select(Post).where(Post.id == post_id).options(
+        selectinload(Post.asset_links).selectinload(PostAsset.asset)
+    ))
     return serialize_post(post)
 
 @app.get("/api/assets", response_model=list[AssetOut])
@@ -219,7 +154,6 @@ def list_assets(profile_id: str | None = None, limit: int = Query(200, ge=1, le=
     if profile_id:
         stmt = stmt.where(Asset.profile_id == profile_id)
     return db.scalars(stmt).all()
-
 
 @app.get("/api/assets/{asset_id}/preview")
 def asset_preview(asset_id: int, db: Session = Depends(get_db)):
@@ -241,10 +175,35 @@ def ingest_scan(profile_id: str, db: Session = Depends(get_db)):
         raise HTTPException(404, "Profile not found")
     return scan_profile_folder(db, profile)
 
+@app.get("/api/overview/{profile_id}", response_model=OverviewOut)
+def overview(profile_id: str, db: Session = Depends(get_db)):
+    if not db.get(Profile, profile_id):
+        raise HTTPException(404, "Profile not found")
+    counts = {s.value: 0 for s in PipelineStatus}
+    rows = db.execute(
+        select(Post.status, func.count(Post.id))
+        .where(Post.profile_id == profile_id)
+        .group_by(Post.status)
+    ).all()
+    for status, count in rows:
+        counts[status] = count
+    total_assets = db.scalar(select(func.count(Asset.id)).where(Asset.profile_id == profile_id)) or 0
+    total_posts = db.scalar(select(func.count(Post.id)).where(Post.profile_id == profile_id)) or 0
+    stmt = (
+        select(Post)
+        .where(Post.profile_id == profile_id, Post.status.in_(["WAITING_FOR_HUMAN", "APPROVED", "SCHEDULED"]))
+        .options(selectinload(Post.asset_links).selectinload(PostAsset.asset))
+        .order_by(Post.publish_at.is_(None), Post.publish_at)
+        .limit(8)
+    )
+    next_posts = [serialize_post(p) for p in db.scalars(stmt).unique().all()]
+    return OverviewOut(profile_id=profile_id, counts=counts, total_assets=total_assets, total_posts=total_posts, next_posts=next_posts)
 
 @app.post("/api/posts/{post_id}/publish")
 def publish_post_now(post_id: int, db: Session = Depends(get_db)):
-    post = db.scalar(select(Post).where(Post.id == post_id).options(selectinload(Post.asset_links).selectinload(PostAsset.asset)))
+    post = db.scalar(select(Post).where(Post.id == post_id).options(
+        selectinload(Post.asset_links).selectinload(PostAsset.asset)
+    ))
     if not post:
         raise HTTPException(404, "Post not found")
     try:
@@ -255,7 +214,9 @@ def publish_post_now(post_id: int, db: Session = Depends(get_db)):
     results=[]
     try:
         for platform in platforms:
-            results.append(publish_to_platform(post.profile_id, platform, post.format, post.caption, asset_paths, post.title))
+            results.append(publish_to_platform(
+                post.profile_id, platform, post.format, post.caption, asset_paths, post.title
+            ))
         post.status = PipelineStatus.PUBLISHED.value
         post.published_at = datetime.utcnow()
         post.external_id = json.dumps(results, ensure_ascii=False)[:4000]
@@ -266,18 +227,103 @@ def publish_post_now(post_id: int, db: Session = Depends(get_db)):
         db.commit()
         raise HTTPException(502, f"Publishing error: {exc}")
 
-@app.get("/api/overview/{profile_id}", response_model=OverviewOut)
-def overview(profile_id: str, db: Session = Depends(get_db)):
+@app.get("/api/meta/{profile_id}/overview")
+def meta_overview(profile_id: str):
+    result = {"instagram": None, "facebook": None, "errors": []}
+    try:
+        ig = meta_api._ig_id(profile_id)
+        profile = meta_api._request("GET", ig, profile_id=profile_id, params={
+            "fields": "id,username,name,followers_count,follows_count,media_count,profile_picture_url"
+        })
+        media = meta_api._request("GET", f"{ig}/media", profile_id=profile_id, params={
+            "fields": "id,caption,media_type,permalink,timestamp,like_count,comments_count",
+            "limit": "12"
+        }).get("data", [])
+        result["instagram"] = {"profile": profile, "media": media}
+    except Exception as exc:
+        result["errors"].append({"platform": "instagram", "detail": str(exc)})
+    try:
+        page = meta_api.cfg(profile_id).get("page_id")
+        if page:
+            profile = meta_api._request("GET", page, profile_id=profile_id, params={
+                "fields": "id,name,followers_count,fan_count,picture"
+            })
+            posts = meta_api._request("GET", f"{page}/posts", profile_id=profile_id, params={
+                "fields": "id,message,created_time,permalink_url,shares,comments.limit(0).summary(true),reactions.limit(0).summary(true)",
+                "limit": "12"
+            }).get("data", [])
+            result["facebook"] = {"profile": profile, "posts": posts}
+    except Exception as exc:
+        result["errors"].append({"platform": "facebook", "detail": str(exc)})
+    return result
+
+# AI zostaje w backendzie jako opcjonalny moduł. UI nie wymaga go do pracy.
+@app.get("/api/ai/status", response_model=AIStatusOut)
+def ai_status():
+    return api_status()
+
+@app.get("/api/chat/{profile_id}", response_model=list[ChatMessageOut])
+def chat_history(profile_id: str, limit: int = Query(80, ge=1, le=200), db: Session = Depends(get_db)):
     if not db.get(Profile, profile_id):
         raise HTTPException(404, "Profile not found")
-    counts = {s.value: 0 for s in PipelineStatus}
-    rows = db.execute(select(Post.status, func.count(Post.id)).where(Post.profile_id == profile_id).group_by(Post.status)).all()
-    for status, count in rows:
-        counts[status] = count
-    total_assets = db.scalar(select(func.count(Asset.id)).where(Asset.profile_id == profile_id)) or 0
-    total_posts = db.scalar(select(func.count(Post.id)).where(Post.profile_id == profile_id)) or 0
-    stmt = (select(Post).where(Post.profile_id == profile_id, Post.status.in_(["WAITING_FOR_HUMAN", "APPROVED", "SCHEDULED"]))
-            .options(selectinload(Post.asset_links).selectinload(PostAsset.asset))
-            .order_by(Post.publish_at.is_(None), Post.publish_at).limit(8))
-    next_posts = [serialize_post(p) for p in db.scalars(stmt).unique().all()]
-    return OverviewOut(profile_id=profile_id, counts=counts, total_assets=total_assets, total_posts=total_posts, next_posts=next_posts)
+    rows = db.scalars(
+        select(ChatMessage)
+        .where(ChatMessage.profile_id == profile_id)
+        .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
+        .limit(limit)
+    ).all()
+    return list(reversed(rows))
+
+@app.post("/api/chat/{profile_id}", response_model=ChatReplyOut)
+def chat(profile_id: str, payload: ChatRequest, db: Session = Depends(get_db)):
+    profile = db.get(Profile, profile_id)
+    if not profile:
+        raise HTTPException(404, "Profile not found")
+    if not api_status()["connected"]:
+        raise HTTPException(503, "AI provider is not configured")
+    user_msg = ChatMessage(profile_id=profile_id, role="user", content=payload.message.strip())
+    db.add(user_msg)
+    db.commit()
+    db.refresh(user_msg)
+    history = db.scalars(
+        select(ChatMessage)
+        .where(ChatMessage.profile_id == profile_id)
+        .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
+        .limit(30)
+    ).all()
+    model_input = [{"role": m.role, "content": m.content} for m in reversed(history)]
+    instructions = build_instructions(
+        profile_id=profile.id, profile_name=profile.name, profile_type=profile.profile_type,
+        description=profile.description, tone_prompt=profile.tone_prompt
+    )
+    reply, usage = generate_reply(instructions=instructions, messages=model_input, model=payload.model)
+    assistant_msg = ChatMessage(
+        profile_id=profile_id, role="assistant", content=reply,
+        model=payload.model or api_status()["model"],
+        input_tokens=usage.get("input_tokens"), output_tokens=usage.get("output_tokens")
+    )
+    db.add(assistant_msg)
+    db.commit()
+    db.refresh(assistant_msg)
+    return ChatReplyOut(user_message=user_msg, assistant_message=assistant_msg, usage=usage)
+
+@app.get("/api/integrations")
+def integrations_status():
+    return all_statuses(test=False)
+
+@app.post("/api/integrations/{key}/test")
+def integration_test(key: str):
+    try:
+        return test_one(key)
+    except KeyError:
+        raise HTTPException(404, "Unknown integration")
+    except Exception as exc:
+        raise HTTPException(502, str(exc))
+
+@app.post("/api/integrations/google_drive/authorize")
+async def integration_google_drive_authorize():
+    import asyncio
+    try:
+        return await asyncio.to_thread(google_drive_api.authorize)
+    except Exception as exc:
+        raise HTTPException(502, str(exc))
