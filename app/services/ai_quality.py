@@ -1,0 +1,137 @@
+"""Local AI Quality Gate for images.
+
+Technical checks are deterministic; semantic assessment requires a running
+OpenAI-compatible local vision server (LM Studio, etc). Never fabricate AI results.
+"""
+from __future__ import annotations
+
+import base64
+import io
+import json
+import math
+import os
+from pathlib import Path
+from typing import Any
+
+import httpx
+from PIL import Image, ImageOps, ImageStat, ImageFilter
+
+from . import google_drive_api
+
+
+def resolve_image(asset) -> Path:
+    if asset.source == "google_drive" and asset.path.startswith("drive:"):
+        return google_drive_api.download_file(asset.path[6:])
+    path = Path(asset.path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Brak pliku: {path}")
+    return path
+
+
+def technical_quality(path: Path) -> dict[str, Any]:
+    with Image.open(path) as original:
+        img = ImageOps.exif_transpose(original).convert("RGB")
+        width, height = img.size
+        sample = img.copy()
+        sample.thumbnail((1024, 1024))
+        gray = ImageOps.grayscale(sample)
+        stat = ImageStat.Stat(gray)
+        brightness = stat.mean[0]
+        contrast = stat.stddev[0]
+        # Edge energy provides a useful warning, not an absolute sharpness score.
+        edges = gray.filter(ImageFilter.FIND_EDGES)
+        edge_stat = ImageStat.Stat(edges)
+        edge_energy = edge_stat.stddev[0]
+        resolution = min(1.0, (width * height) / (1920 * 1080))
+        exposure = max(0.0, 1.0 - abs(brightness - 125.0) / 125.0)
+        contrast_score = min(1.0, contrast / 55.0)
+        sharpness_proxy = min(1.0, edge_energy / 35.0)
+        score = round(100 * (0.30 * resolution + 0.25 * exposure + 0.20 * contrast_score + 0.25 * sharpness_proxy), 1)
+        warnings = []
+        if width < 720 or height < 720:
+            warnings.append("Niska rozdzielczość")
+        if brightness < 45:
+            warnings.append("Możliwe niedoświetlenie")
+        if brightness > 215:
+            warnings.append("Możliwe prześwietlenie")
+        if edge_energy < 7:
+            warnings.append("Mało detali / możliwa nieostrość")
+        return {
+            "width": width, "height": height, "brightness": round(brightness, 1),
+            "contrast": round(contrast, 1), "edge_energy": round(edge_energy, 1),
+            "technical_score": score, "warnings": warnings,
+            "note": "Wynik techniczny jest heurystyką, nie oceną estetyczną ani semantyczną.",
+        }
+
+
+def vision_quality(path: Path, profile_description: str = "") -> dict[str, Any]:
+    base_url = os.getenv("CONTENT_OS_VISION_BASE_URL", "http://127.0.0.1:1234/v1").rstrip("/")
+    model = os.getenv("CONTENT_OS_VISION_MODEL", "").strip()
+    if not model:
+        raise RuntimeError("Ustaw CONTENT_OS_VISION_MODEL na nazwę lokalnego modelu vision w .env")
+    with Image.open(path) as original:
+        im = ImageOps.exif_transpose(original).convert("RGB")
+        im.thumbnail((1024, 1024))
+        buffer = io.BytesIO()
+        im.save(buffer, "JPEG", quality=82)
+    image_url = "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    prompt = (
+        "Oceń zdjęcie dla Content OS. Profil: " + profile_description[:500] +
+        ". Zwróć WYŁĄCZNIE JSON z polami: "
+        "subject (krótki rzeczowy opis tego co faktycznie widać), "
+        "tags (lista 3-10 konkretnych słów kluczowych), "
+        "composition_score (liczba 0-100), "
+        "aesthetic_score (liczba 0-100), "
+        "publishability_score (liczba 0-100), "
+        "issues (lista konkretnych problemów), "
+        "suggested_formats (lista z photo, carousel, reel jeśli uzasadnione). "
+        "Nie wymyślaj marki/modelu, miejsca ani trendów, jeśli nie można ich rozpoznać."
+    )
+    response = httpx.post(
+        base_url + "/chat/completions",
+        json={"model": model, "temperature": 0.1, "max_tokens": 600,
+              "messages": [{"role": "user", "content": [
+                  {"type": "text", "text": prompt},
+                  {"type": "image_url", "image_url": {"url": image_url}},
+              ]}]},
+        timeout=120,
+    )
+    response.raise_for_status()
+    raw = response.json()["choices"][0]["message"]["content"]
+    if isinstance(raw, list):
+        raw = "".join(part.get("text", "") for part in raw if isinstance(part, dict))
+    raw = raw.strip()
+    if raw.startswith("```"):
+        raw = raw.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("Vision zwrócił niepoprawny format")
+    for key in ("composition_score", "aesthetic_score", "publishability_score"):
+        value = data.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 100:
+            raise ValueError(f"Niepoprawna ocena modelu: {key}")
+    for key in ("tags", "issues", "suggested_formats"):
+        if not isinstance(data.get(key), list):
+            raise ValueError(f"Niepoprawne pole modelu: {key}")
+    if not isinstance(data.get("subject"), str):
+        raise ValueError("Brak opisu zawartości zdjęcia")
+    return data
+
+
+def assess(asset, profile_description: str = "", use_vision: bool = True) -> dict[str, Any]:
+    if asset.media_type != "image":
+        raise ValueError("AI Quality obsługuje na tym etapie zdjęcia, nie filmy")
+    path = resolve_image(asset)
+    technical = technical_quality(path)
+    result: dict[str, Any] = {"asset_id": asset.id, "technical": technical, "vision": None}
+    if use_vision:
+        result["vision"] = vision_quality(path, profile_description)
+        result["overall_score"] = round(
+            technical["technical_score"] * 0.25
+            + result["vision"]["composition_score"] * 0.20
+            + result["vision"]["aesthetic_score"] * 0.20
+            + result["vision"]["publishability_score"] * 0.35, 1
+        )
+    else:
+        result["overall_score"] = None
+    return result
