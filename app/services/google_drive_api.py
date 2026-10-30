@@ -1,6 +1,7 @@
 from __future__ import annotations
 import io
 import os
+import re
 from pathlib import Path
 from typing import Any
 from .integration_base import IntegrationStatus
@@ -18,6 +19,21 @@ IMAGE_MIMES = {
     "image/jpeg", "image/png", "image/webp", "image/heic", "image/tiff"
 }
 VIDEO_PREFIX = "video/"
+
+
+def extract_folder_id(value: str) -> str:
+    value = (value or "").strip()
+    if not value:
+        raise ValueError("Brak linku lub ID folderu Google Drive")
+    if re.fullmatch(r"[A-Za-z0-9_-]{10,}", value):
+        return value
+    match = re.search(r"/folders/([A-Za-z0-9_-]+)", value)
+    if match:
+        return match.group(1)
+    match = re.search(r"[?&]id=([A-Za-z0-9_-]+)", value)
+    if match:
+        return match.group(1)
+    raise ValueError("Nie rozpoznaję linku do folderu Google Drive")
 
 def _deps():
     from google.auth.transport.requests import Request
@@ -143,4 +159,25 @@ def download_file(file_id: str, destination: Path | None = None) -> Path:
         done = False
         while not done:
             _, done = downloader.next_chunk()
+    return target
+
+
+def thumbnail_file(file_id: str) -> Path:
+    import httpx
+    creds = _credentials(False)
+    if not creds or not creds.valid:
+        raise RuntimeError("Google Drive nie jest autoryzowany")
+    svc = service()
+    meta = svc.files().get(fileId=file_id, fields="id,name,thumbnailLink,mimeType").execute()
+    link = meta.get("thumbnailLink")
+    if not link:
+        return download_file(file_id)
+    thumb_dir = DRIVE_CACHE / "thumbs"
+    thumb_dir.mkdir(parents=True, exist_ok=True)
+    target = thumb_dir / f"{file_id}.jpg"
+    if target.exists():
+        return target
+    response = httpx.get(link, headers={"Authorization": f"Bearer {creds.token}"}, timeout=30, follow_redirects=True)
+    response.raise_for_status()
+    target.write_bytes(response.content)
     return target
