@@ -52,3 +52,18 @@ P5: analytics read-only on personal account, trend research, quality feedback lo
 ## Repo audit 2026-10-31
 Existing: FastAPI/SQLite models; profile CRUD; local scan; Drive OAuth, folder list and first 1000-item import; image preview route; Review card; manual post create API; basic Calendar listing; Meta publishing adapter and R2 staging.
 Missing/unfinished: semantic image indexing, ranking, autonomous planner, automated caption/draft generation, campaign-to-calendar pipeline, scheduler/retries, analytics UI, proven end-to-end publication, direct Drive asset staging for publisher. Current local folder scan joins CONTENT_OS_MEDIA_ROOT with media_folder and needs verification for arbitrary absolute Windows paths. Current Drive import content_hash is based on Drive file ID, so cross-source dedup is not guaranteed. Do not label these as finished.
+
+
+## Autonomous editorial intelligence — mandatory
+The system must independently decide WHAT to post, not merely which existing image matches a human-provided topic. The default is zero human editorial intervention except approval/publishing permissions.
+
+Decision order:
+1. Research future calendar dates, holidays, cultural events, seasonality, niche news and platform trends. Store event date, locality, relevance, freshness, source URL and confidence. Do not hallucinate events or treat unverified trend claims as fact.
+2. Inspect account-specific historical performance (views/reach, impressions, engagement, saves, shares, followers, post age, format and theme) and normalize comparisons by exposure and sample size. Do not infer reliable winners from one post.
+3. Build an editorial portfolio balancing exploitation of successful themes with exploration, novelty, brand fit, content diversity, media availability and calendar relevance. Prevent repetitive content even if one theme wins.
+4. Generate topics proactively, then retrieve/rank media matching each topic; e.g. Polish Independence Day may warrant a photo featuring a Polish flag ONLY if relevant, authentic and on-brand. Do not force occasion posts.
+5. Create complete media-backed drafts with copy and scheduled dates, submit to human Review, publish only with permission, measure outcomes and feed results into next planning cycle.
+
+Suggested initial configurable allocation (not hard rules): 60% proven themes, 25% adjacent themes, 15% experiments, adjusted for confidence and relevant timely events. Cold start should use wider exploration. Distinguish actual Instagram metrics from hypothetical examples. Track experiments with theme/format/time metadata and comparable observation windows.
+
+The autonomous research + performance planner is a core prerequisite to a genuinely intelligent 30-day calendar, not a later cosmetic enhancement. A calendar generated without real research or performance data must be explicitly labeled as a provisional baseline, not data-optimized.
