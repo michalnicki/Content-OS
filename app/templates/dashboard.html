@@ -67,7 +67,14 @@
       </section>
 
       <section id="chatView" class="view">
-        <div class="chat-shell"></div>
+        <div class="chat-shell" style="display:none">
+          <span id="aiStatus"></span>
+          <strong id="chatModel"></strong>
+          <button id="chatClearBtn"></button>
+          <button id="chatSendBtn"></button>
+          <textarea id="chatInput"></textarea>
+          <div id="chatMessages"></div>
+        </div>
       </section>
 
       <section id="settingsView" class="view">
