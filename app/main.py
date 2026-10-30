@@ -442,3 +442,47 @@ def quality_batch(profile_id: str, limit: int = Query(10, ge=1, le=50),
             errors.append({"asset_id": asset.id, "error": str(exc)})
     return {"profile_id": profile_id, "completed": completed, "skipped": skipped, "errors": errors,
             "note": "Batch synchroniczny, maksymalnie 50 zdjęć na wywołanie."}
+
+
+@app.get("/api/quality/profile/{profile_id}/search")
+def search_quality_assets(profile_id: str, q: str = Query(min_length=2, max_length=300),
+                          limit: int = Query(30, ge=1, le=100), min_score: float = 0,
+                          db: Session = Depends(get_db)):
+    """Search indexed visual descriptions and tags, not filenames alone."""
+    import re
+    import unicodedata
+    if not db.get(Profile, profile_id):
+        raise HTTPException(404, "Profile not found")
+    def normalize(value: str) -> str:
+        value = unicodedata.normalize("NFKD", value.casefold())
+        return "".join(ch for ch in value if not unicodedata.combining(ch))
+    words = [w for w in re.findall(r"[\w]+", normalize(q)) if len(w) >= 3]
+    if not words:
+        raise HTTPException(400, "Podaj co najmniej jedno słowo o długości 3 znaków")
+    assets = db.scalars(select(Asset).where(
+        Asset.profile_id == profile_id, Asset.media_type == "image",
+        Asset.ai_score.is_not(None), Asset.ai_score >= min_score
+    )).all()
+    matches = []
+    for asset in assets:
+        try:
+            data = json.loads(asset.tags or "{}")
+            vision = data.get("vision") or {}
+            if not isinstance(vision, dict):
+                continue
+            subject = normalize(str(vision.get("subject", "")))
+            tags = normalize(" ".join(str(t) for t in vision.get("tags", [])))
+            # Require all query terms to be present; rank exact tag hits higher.
+            if not all(w in (subject + " " + tags) for w in words):
+                continue
+            relevance = sum(3 if w in tags else 1 for w in words)
+            score = round(relevance * 10 + (asset.ai_score or 0) * 0.3, 2)
+            matches.append({"asset_id": asset.id, "filename": asset.filename,
+                            "subject": vision.get("subject", ""), "tags": vision.get("tags", []),
+                            "quality_score": asset.ai_score, "relevance_score": score,
+                            "preview_url": f"/api/assets/{asset.id}/preview"})
+        except (ValueError, TypeError, AttributeError):
+            continue
+    matches.sort(key=lambda row: (-row["relevance_score"], -row["quality_score"], row["asset_id"]))
+    return {"query": q, "total": len(matches), "results": matches[:limit],
+            "method": "keyword over AI-generated visual metadata; semantic embeddings not yet enabled"}
