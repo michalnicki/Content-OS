@@ -25,6 +25,8 @@ def extract_folder_id(value: str) -> str:
     value = (value or "").strip()
     if not value:
         raise ValueError("Brak linku lub ID folderu Google Drive")
+    if value == "root":
+        return value
     if re.fullmatch(r"[A-Za-z0-9_-]{10,}", value):
         return value
     match = re.search(r"/folders/([A-Za-z0-9_-]+)", value)
