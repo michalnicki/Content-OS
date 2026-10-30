@@ -67,3 +67,13 @@ Decision order:
 Suggested initial configurable allocation (not hard rules): 60% proven themes, 25% adjacent themes, 15% experiments, adjusted for confidence and relevant timely events. Cold start should use wider exploration. Distinguish actual Instagram metrics from hypothetical examples. Track experiments with theme/format/time metadata and comparable observation windows.
 
 The autonomous research + performance planner is a core prerequisite to a genuinely intelligent 30-day calendar, not a later cosmetic enhancement. A calendar generated without real research or performance data must be explicitly labeled as a provisional baseline, not data-optimized.
+
+
+## Fixed ComfyUI workflow — binding decision (2026-10-31)
+For the AI-model profile there is ONE prebuilt, stable ComfyUI workflow. The agent NEVER selects among multiple workflows and NEVER rewires or redesigns the ComfyUI graph. Only prompts and explicitly allowed parameters change between sessions. Fixed checkpoint/LoRA/reference/identity setup remains controlled by the approved workflow.
+
+Session Planner makes ONE LLM call to produce structured JSON with multiple prompts and permitted parameters for a whole session. The orchestrator validates the JSON, substitutes values in the fixed ComfyUI API workflow, and queues the entire batch without another LLM request per image. All session candidates are tracked in one session folder and database.
+
+Generate more candidates than needed; AI QA rejects technical/anatomical/identity failures and ranks survivors. Human Review sees only the top THREE options with actions approve/reject/more-like/modify. On approval: finalization -> copy/format -> schedule/publish -> analytics. Dashboard and Telegram are optional views of the same state.
+
+Never propose a workflow router or dynamically generated ComfyUI graph for this profile. This decision supersedes prior generic 'workflow selection' examples in discussions or docs.
