@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Content OS</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">CONTENT <span>OS</span></div>
+      <nav>
+        <button class="nav active" data-view="dashboard">Dashboard</button>
+        <button class="nav" data-view="content">Content</button>
+        <button class="nav" data-view="calendar">Calendar</button>
+        <button class="nav" data-view="library">Library</button>
+        <button class="nav" data-view="analytics">Analytics</button>
+        <button class="nav" data-view="chat">AI Chat</button>
+        <button class="nav" data-view="settings">Integracje</button>
+      </nav>
+      <div class="sidebar-footer"><span class="dot"></span> Local backend online</div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div>
+          <h1 id="viewTitle">Dashboard</h1>
+          <p id="profileDescription">Ładowanie profilu…</p>
+        </div>
+        <div class="actions">
+          <select id="profileSelect"></select>
+          <button id="folderBtn" class="button secondary">Ustaw folder</button>
+          <button id="scanBtn" class="button secondary">Skanuj folder</button>
+        </div>
+      </header>
+
+      <section id="dashboardView" class="view active">
+        <div class="stats">
+          <article><span>Do akceptacji</span><strong id="waitingCount">0</strong></article>
+          <article><span>Zaplanowane</span><strong id="scheduledCount">0</strong></article>
+          <article><span>Opublikowane</span><strong id="publishedCount">0</strong></article>
+          <article><span>Assety</span><strong id="assetCount">0</strong></article>
+        </div>
+        <div class="section-head"><div><h2>Najbliższe publikacje</h2><p>Jedno miejsce do decyzji: approve, reject, edit później.</p></div></div>
+        <div id="queue" class="queue"></div>
+      </section>
+
+      <section id="contentView" class="view">
+        <div class="section-head"><div><h2>Pipeline treści</h2><p>Wszystkie posty bieżącego profilu.</p></div></div>
+        <div id="contentTable" class="table-wrap"></div>
+      </section>
+
+      <section id="calendarView" class="view">
+        <div class="section-head"><div><h2>Kalendarz</h2><p>Na V0 widok listy chronologicznej. Drag & drop dojdzie po schedulerze.</p></div></div>
+        <div id="calendarList" class="calendar-list"></div>
+      </section>
+
+      <section id="libraryView" class="view">
+        <div class="section-head"><div><h2>Library</h2><p>Assety wykryte w folderze profilu.</p></div></div>
+        <div id="assetGrid" class="asset-grid"></div>
+      </section>
+
+      <section id="analyticsView" class="view">
+        <div class="empty-state"><h2>Analytics</h2><p>Ten moduł zacznie zbierać dane po podpięciu Meta API. Schema jest już przygotowana pod dalszą rozbudowę.</p></div>
+      </section>
+
+      <section id="chatView" class="view">
+        <div class="chat-shell">
+          <div class="chat-head">
+            <div>
+              <h2>AI Chat / Copy Studio</h2>
+              <p>Rozmowa i tworzenie copy w kontekście aktualnie wybranego profilu.</p>
+            </div>
+            <div class="chat-head-actions">
+              <span id="aiStatus" class="ai-status">Sprawdzam API…</span>
+              <button id="chatClearBtn" class="button secondary">Wyczyść</button>
+            </div>
+          </div>
+          <div class="chat-presets">
+            <button class="chat-preset" data-prompt="Napisz nowe copy do posta. Najpierw zapytaj mnie tylko o brakujące fakty, których naprawdę potrzebujesz.">Nowe copy</button>
+            <button class="chat-preset" data-prompt="Popraw moje copy tak, żeby brzmiało naturalniej i bardziej jak ten profil. Zachowaj sens i nie dodawaj nowych faktów. Wkleję tekst w następnej wiadomości.">Popraw tekst</button>
+            <button class="chat-preset" data-prompt="Przygotuj 5 różnych hooków do treści, którą zaraz opiszę. Bez generycznych marketingowych formułek.">Hooki</button>
+          </div>
+          <div id="chatMessages" class="chat-messages"></div>
+          <div class="chat-composer">
+            <textarea id="chatInput" rows="4" placeholder="Napisz temat, notatki albo wklej obecne copy…"></textarea>
+            <div class="chat-composer-footer">
+              <span>Model: <strong id="chatModel">—</strong> · Enter wysyła, Shift+Enter robi nową linię</span>
+              <button id="chatSendBtn" class="button primary">Wyślij</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="settingsView" class="view">
+        <div class="section-head"><div><h2>Integracje</h2><p>Jedno miejsce do podpięcia i testowania usług używanych przez Content OS.</p></div><button id="configureIntegrationsBtn" class="button secondary">Otwórz konfigurację</button></div>
+        <div class="integration-note">Klucze i tokeny nie są wyświetlane w przeglądarce. Backend czyta je lokalnie z pliku <code>.env</code> i katalogu <code>secrets/</code>.</div>
+        <div id="integrationsGrid" class="integrations-grid"></div>
+      </section>
+
+      <div id="toast" class="toast"></div>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,203 @@
+const state = { profiles: [], profileId: 'michal', posts: [], assets: [], chat: [], aiStatus: null, integrations: [] };
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const fmtDate = (v) => v ? new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)) : 'bez terminu';
+
+async function api(url, options={}) {
+  const res = await fetch(url, {headers:{'Content-Type':'application/json',...(options.headers||{})},...options});
+  if(!res.ok) {
+    let message = await res.text();
+    try { const j=JSON.parse(message); message=j.detail||message; } catch(_) {}
+    throw new Error(message);
+  }
+  return res.status===204 ? null : res.json();
+}
+function toast(msg){ const el=$('#toast'); el.textContent=msg; el.classList.add('show'); setTimeout(()=>el.classList.remove('show'),2600); }
+
+async function init(){
+  [state.profiles, state.aiStatus] = await Promise.all([api('/api/profiles'), api('/api/ai/status')]);
+  const select=$('#profileSelect');
+  select.innerHTML=state.profiles.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
+  select.value=state.profileId;
+  select.addEventListener('change', async e=>{state.profileId=e.target.value; await refresh(); await loadChat();});
+  $('#scanBtn').addEventListener('click', scanFolder);
+  $('#folderBtn').addEventListener('click', setFolder);
+  $('#chatSendBtn').addEventListener('click', sendChat);
+  $('#chatClearBtn').addEventListener('click', clearChat);
+  $('#configureIntegrationsBtn')?.addEventListener('click',()=>toast('Uruchom configure_integrations.bat w folderze aplikacji.'));
+  $('#chatInput').addEventListener('keydown', e=>{
+    if(e.key==='Enter' && !e.shiftKey){e.preventDefault(); sendChat();}
+  });
+  $$('.chat-preset').forEach(btn=>btn.addEventListener('click',()=>{
+    const input=$('#chatInput');
+    input.value=btn.dataset.prompt;
+    input.focus();
+  }));
+  $$('.nav').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
+  renderAIStatus();
+  await refresh();
+  await loadChat();
+  await loadIntegrations();
+}
+
+function switchView(name){
+  $$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name));
+  $$('.view').forEach(v=>v.classList.remove('active'));
+  $(`#${name}View`).classList.add('active');
+  $('#viewTitle').textContent=name==='chat'?'AI Chat':name==='settings'?'Integracje':name.charAt(0).toUpperCase()+name.slice(1);
+  if(name==='chat') setTimeout(()=>$('#chatInput').focus(),50);
+}
+
+async function refresh(){
+  const profile=state.profiles.find(p=>p.id===state.profileId);
+  $('#profileDescription').textContent=profile?.description||'';
+  const [overview,posts,assets]=await Promise.all([
+    api(`/api/overview/${state.profileId}`), api(`/api/posts?profile_id=${state.profileId}`), api(`/api/assets?profile_id=${state.profileId}`)
+  ]);
+  state.posts=posts; state.assets=assets;
+  $('#waitingCount').textContent=overview.counts.WAITING_FOR_HUMAN||0;
+  $('#scheduledCount').textContent=(overview.counts.SCHEDULED||0)+(overview.counts.APPROVED||0);
+  $('#publishedCount').textContent=(overview.counts.PUBLISHED||0)+(overview.counts.ANALYZED||0);
+  $('#assetCount').textContent=overview.total_assets;
+  renderQueue(overview.next_posts); renderContent(); renderCalendar(); renderAssets();
+}
+
+function renderAIStatus(){
+  const badge=$('#aiStatus');
+  const model=$('#chatModel');
+  if(!state.aiStatus) return;
+  model.textContent=state.aiStatus.model;
+  if(state.aiStatus.connected){
+    badge.className='ai-status connected';
+    badge.textContent=`● API połączone · ${state.aiStatus.model}`;
+    $('#chatInput').disabled=false; $('#chatSendBtn').disabled=false;
+  } else {
+    badge.className='ai-status disconnected';
+    badge.textContent='● Brak klucza OpenAI API';
+    $('#chatInput').disabled=true; $('#chatSendBtn').disabled=true;
+  }
+}
+
+async function loadChat(){
+  try{
+    state.chat=await api(`/api/chat/${state.profileId}`);
+    renderChat();
+  }catch(e){ console.error(e); }
+}
+
+function renderChat(){
+  const root=$('#chatMessages');
+  if(!state.chat.length){
+    const profile=state.profiles.find(p=>p.id===state.profileId);
+    root.innerHTML=`<div class="chat-empty"><strong>Nowa rozmowa dla profilu ${esc(profile?.name||'')}</strong><span>Wrzuć temat, notatki albo obecne copy. Model zna zasady tego profilu.</span></div>`;
+    return;
+  }
+  root.innerHTML=state.chat.map(m=>`<div class="chat-row ${m.role}"><div class="chat-bubble"><div class="chat-role">${m.role==='user'?'Ty':'AI'}${m.model?` · ${esc(m.model)}`:''}</div><div class="chat-text">${esc(m.content)}</div>${m.role==='assistant'&&m.output_tokens?`<div class="chat-usage">${m.output_tokens} tokenów odpowiedzi</div>`:''}</div></div>`).join('');
+  root.scrollTop=root.scrollHeight;
+}
+
+async function sendChat(){
+  const input=$('#chatInput');
+  const text=input.value.trim();
+  if(!text) return;
+  if(!state.aiStatus?.connected){toast('Najpierw skonfiguruj OPENAI_API_KEY');return;}
+
+  input.value=''; input.disabled=true; $('#chatSendBtn').disabled=true;
+  state.chat.push({role:'user',content:text,model:'',created_at:new Date().toISOString()});
+  renderChat();
+  const root=$('#chatMessages');
+  root.insertAdjacentHTML('beforeend','<div id="aiThinking" class="chat-row assistant"><div class="chat-bubble thinking">GPT pracuje…</div></div>');
+  root.scrollTop=root.scrollHeight;
+
+  try{
+    const r=await api(`/api/chat/${state.profileId}`,{method:'POST',body:JSON.stringify({message:text})});
+    state.chat=state.chat.filter(m=>m.id); // usuń lokalny placeholder użytkownika
+    state.chat.push(r.user_message, r.assistant_message);
+    renderChat();
+  }catch(e){
+    $('#aiThinking')?.remove();
+    state.chat=state.chat.filter(m=>m.id);
+    renderChat();
+    toast(e.message||'Błąd OpenAI API');
+    console.error(e);
+  }finally{
+    input.disabled=!state.aiStatus?.connected; $('#chatSendBtn').disabled=!state.aiStatus?.connected; input.focus();
+  }
+}
+
+async function clearChat(){
+  if(!confirm('Wyczyścić historię AI Chat dla tego profilu?')) return;
+  await api(`/api/chat/${state.profileId}`,{method:'DELETE'});
+  state.chat=[]; renderChat(); toast('Historia wyczyszczona');
+}
+
+function renderQueue(posts){
+  const root=$('#queue');
+  if(!posts.length){root.innerHTML='<div class="empty">Brak treści wymagających uwagi.</div>';return;}
+  root.innerHTML=posts.map(p=>`<article class="post-card"><div><h3>${esc(p.title||'Bez tytułu')}</h3><div class="meta"><span class="pill">${p.format}</span><span class="pill">${esc(p.category||'bez kategorii')}</span><span class="pill">${p.status}</span><span class="pill">${fmtDate(p.publish_at)}</span></div><div class="caption">${esc(p.caption||'Brak copy')}</div></div><div class="card-actions">${p.status==='WAITING_FOR_HUMAN'?`<button class="button primary" onclick="setStatus(${p.id},'APPROVED')">✓ Approve</button><button class="button danger" onclick="setStatus(${p.id},'REJECTED')">Reject</button>`:`<button class="button secondary" onclick="setStatus(${p.id},'WAITING_FOR_HUMAN')">Cofnij</button>`}</div></article>`).join('');
+}
+
+function renderContent(){
+  const rows=state.posts.map(p=>`<tr><td>${p.id}</td><td>${esc(p.title)}</td><td>${p.format}</td><td>${esc(p.category)}</td><td>${p.status}</td><td>${fmtDate(p.publish_at)}</td><td>${p.platforms.join(', ')}</td></tr>`).join('');
+  $('#contentTable').innerHTML=`<table><thead><tr><th>ID</th><th>Treść</th><th>Format</th><th>Kategoria</th><th>Status</th><th>Publikacja</th><th>Platformy</th></tr></thead><tbody>${rows||'<tr><td colspan="7">Brak postów</td></tr>'}</tbody></table>`;
+}
+function renderCalendar(){
+  const list=[...state.posts].filter(p=>p.publish_at).sort((a,b)=>new Date(a.publish_at)-new Date(b.publish_at));
+  $('#calendarList').innerHTML=list.length?list.map(p=>`<div class="calendar-row"><div class="date">${fmtDate(p.publish_at)}</div><div><strong>${esc(p.title)}</strong><div class="caption">${esc(p.category)}</div></div><div>${p.status}</div></div>`).join(''):'<div class="empty">Brak zaplanowanych publikacji.</div>';
+}
+function renderAssets(){
+  $('#assetGrid').innerHTML=state.assets.length?state.assets.map(a=>`<div class="asset">${a.media_type==='image'?`<img class="asset-thumb" src="/api/assets/${a.id}/preview" loading="lazy"/>`:`<div class="asset-thumb video">VIDEO</div>`}<div class="file">${esc(a.filename)}</div><div class="meta"><span class="pill">${a.media_type}</span><span class="pill">${a.status}</span></div><div class="path">${esc(a.path)}</div></div>`).join(''):'<div class="empty">Folder jeszcze nie zawiera zarejestrowanych assetów.</div>';
+}
+async function setStatus(id,status){
+  await api(`/api/posts/${id}/status`,{method:'PATCH',body:JSON.stringify({status})}); toast(status==='APPROVED'?'Zatwierdzone':'Status zmieniony'); await refresh();
+}
+
+async function setFolder(){
+  const profile=state.profiles.find(p=>p.id===state.profileId);
+  const current=profile?.media_folder||'';
+  const folder=window.prompt('Ścieżka do folderu źródłowego dla tego profilu:', current);
+  if(folder===null||!folder.trim()) return;
+  const updated=await api(`/api/profiles/${state.profileId}`,{method:'PATCH',body:JSON.stringify({media_folder:folder.trim()})});
+  const idx=state.profiles.findIndex(p=>p.id===state.profileId);
+  state.profiles[idx]={...state.profiles[idx],...updated};
+  toast('Folder zapisany. Kliknij Skanuj folder.');
+}
+
+async function scanFolder(){
+  $('#scanBtn').disabled=true; $('#scanBtn').textContent='Skanuję…';
+  try{const r=await api(`/api/ingest/${state.profileId}/scan`,{method:'POST'}); toast(`Dodano ${r.added}, pominięto ${r.skipped}`); await refresh();}
+  catch(e){toast('Błąd skanowania'); console.error(e)} finally{$('#scanBtn').disabled=false;$('#scanBtn').textContent='Skanuj folder';}
+}
+function esc(s=''){return String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
+window.setStatus=setStatus;
+init().catch(e=>{console.error(e);toast('Nie udało się załadować dashboardu')});
+
+
+async function loadIntegrations(){
+  try{state.integrations=await api('/api/integrations'); renderIntegrations();}
+  catch(e){console.error(e);}
+}
+function renderIntegrations(){
+  const root=$('#integrationsGrid'); if(!root) return;
+  root.innerHTML=state.integrations.map(i=>{
+    const cls=i.connected?'ok':i.configured?'ready':'';
+    const label=i.connected?'Połączone':i.configured?'Skonfigurowane':'Brak konfiguracji';
+    const auth=i.key==='google_drive'&&i.configured&&!i.connected?`<button class="button secondary" onclick="authorizeDrive()">Autoryzuj</button>`:'';
+    return `<article class="integration-card" id="integration-${esc(i.key)}"><div class="integration-head"><h3>${esc(i.name)}</h3><span class="integration-state ${cls}">${label}</span></div><div class="integration-detail">${esc(i.detail||'')}</div><div class="integration-capabilities">${(i.capabilities||[]).map(c=>`<span class="pill">${esc(c)}</span>`).join('')}</div><div class="integration-actions"><button class="button secondary" onclick="testIntegration('${esc(i.key)}')">Testuj połączenie</button>${auth}</div></article>`;
+  }).join('');
+}
+async function testIntegration(key){
+  const card=$(`#integration-${key}`); card?.classList.add('loading');
+  try{
+    const r=await api(`/api/integrations/${key}/test`,{method:'POST'});
+    const idx=state.integrations.findIndex(x=>x.key===key); if(idx>=0) state.integrations[idx]=r;
+    renderIntegrations(); toast(r.connected?`${r.name}: działa`:`${r.name}: ${r.detail}`);
+  }catch(e){toast(e.message||'Błąd integracji');}
+  finally{card?.classList.remove('loading');}
+}
+async function authorizeDrive(){
+  toast('Otwieram logowanie Google…');
+  try{await api('/api/integrations/google_drive/authorize',{method:'POST'}); await loadIntegrations(); toast('Google Drive połączony');}
+  catch(e){toast(e.message||'Nie udało się autoryzować Drive');}
+}
+window.testIntegration=testIntegration; window.authorizeDrive=authorizeDrive;

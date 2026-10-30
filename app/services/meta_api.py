@@ -1,0 +1,80 @@
+from __future__ import annotations
+import os, time
+import httpx
+from typing import Any
+from .integration_base import IntegrationStatus
+from .account_config import platform_account, configured_profiles
+
+
+def cfg(profile_id: str | None = None):
+    p = platform_account(profile_id, "meta")
+    return {
+        "access_token": str(p.get("access_token") or os.getenv("META_ACCESS_TOKEN", "")).strip(),
+        "page_id": str(p.get("page_id") or os.getenv("META_PAGE_ID", "")).strip(),
+        "ig_user_id": str(p.get("ig_user_id") or os.getenv("META_IG_USER_ID", "")).strip(),
+        "graph_version": os.getenv("META_GRAPH_VERSION", "").strip(),
+    }
+
+def base():
+    v=cfg()["graph_version"]
+    return f"https://graph.facebook.com/{v}" if v else "https://graph.facebook.com"
+
+def _request(method: str, path: str, profile_id: str | None = None, **kwargs):
+    c=cfg(profile_id)
+    if not c["access_token"]: raise RuntimeError("Brak META_ACCESS_TOKEN")
+    params=kwargs.pop("params",{}) or {}; params.setdefault("access_token",c["access_token"])
+    r=httpx.request(method,f"{base()}/{path.lstrip('/')}",params=params,timeout=45,**kwargs)
+    try: payload=r.json()
+    except Exception: payload={"raw":r.text}
+    if not r.is_success: raise RuntimeError(payload.get("error",{}).get("message") or r.text)
+    return payload
+
+def status(test: bool = False) -> IntegrationStatus:
+    c=cfg(); profiles=configured_profiles("meta"); configured=bool(c["access_token"] and (c["page_id"] or c["ig_user_id"])) or bool(profiles)
+    connected=False; detail="Uzupełnij token i ID konta/strony"
+    if configured:
+        detail=(f"Konta profili: {len(profiles)}" if profiles else "Konfiguracja gotowa")
+        if test:
+            try:
+                data=_request("GET","me",params={"fields":"id,name"}); connected=True; detail=f"Meta token działa: {data.get('name',data.get('id','OK'))}"
+            except Exception as exc: detail=str(exc)
+    return IntegrationStatus("meta", "Meta · Instagram / Facebook", configured, connected, detail,
+                             ["Instagram photo/carousel/reel", "Facebook Page text/photo", "insights później"])
+
+def _ig_id(profile_id: str | None = None):
+    v=cfg(profile_id)["ig_user_id"]
+    if not v: raise RuntimeError("Brak META_IG_USER_ID")
+    return v
+
+def publish_instagram_photo(image_url: str, caption: str = "", profile_id: str | None = None) -> dict[str, Any]:
+    ig=_ig_id(profile_id); created=_request("POST",f"{ig}/media",profile_id=profile_id,params={"image_url":image_url,"caption":caption})
+    return _request("POST",f"{ig}/media_publish",profile_id=profile_id,params={"creation_id":created["id"]})
+
+def publish_instagram_carousel(image_urls: list[str], caption: str = "", profile_id: str | None = None) -> dict[str, Any]:
+    if not 2 <= len(image_urls) <= 10: raise ValueError("Instagram carousel wymaga 2–10 elementów")
+    children=[]
+    for url in image_urls:
+        ig=_ig_id(profile_id); child=_request("POST",f"{ig}/media",profile_id=profile_id,params={"image_url":url,"is_carousel_item":"true"}); children.append(child["id"])
+    ig=_ig_id(profile_id); parent=_request("POST",f"{ig}/media",profile_id=profile_id,params={"media_type":"CAROUSEL","children":",".join(children),"caption":caption})
+    return _request("POST",f"{ig}/media_publish",profile_id=profile_id,params={"creation_id":parent["id"]})
+
+def publish_instagram_reel(video_url: str, caption: str = "", share_to_feed: bool = True, wait_seconds: int = 120, profile_id: str | None = None) -> dict[str, Any]:
+    ig=_ig_id(profile_id); created=_request("POST",f"{ig}/media",profile_id=profile_id,params={"media_type":"REELS","video_url":video_url,"caption":caption,"share_to_feed":str(share_to_feed).lower()})
+    cid=created["id"]
+    deadline=time.time()+wait_seconds
+    while time.time()<deadline:
+        st=_request("GET",cid,profile_id=profile_id,params={"fields":"status_code"}).get("status_code")
+        if st=="FINISHED": break
+        if st in {"ERROR","EXPIRED"}: raise RuntimeError(f"Meta media container: {st}")
+        time.sleep(3)
+    return _request("POST",f"{ig}/media_publish",profile_id=profile_id,params={"creation_id":cid})
+
+def publish_facebook_text(message: str, profile_id: str | None = None) -> dict[str, Any]:
+    page=cfg(profile_id)["page_id"]
+    if not page: raise RuntimeError("Brak META_PAGE_ID")
+    return _request("POST",f"{page}/feed",profile_id=profile_id,params={"message":message})
+
+def publish_facebook_photo(image_url: str, caption: str = "", profile_id: str | None = None) -> dict[str, Any]:
+    page=cfg(profile_id)["page_id"]
+    if not page: raise RuntimeError("Brak META_PAGE_ID")
+    return _request("POST",f"{page}/photos",profile_id=profile_id,params={"url":image_url,"caption":caption,"published":"true"})

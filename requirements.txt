@@ -1,0 +1,14 @@
+fastapi==0.128.2
+uvicorn[standard]==0.48.0
+SQLAlchemy==2.0.50
+pydantic==2.13.5
+Jinja2==3.1.6
+python-multipart>=0.0.9
+Pillow>=12.0.0
+openai>=2.0.0,<3.0.0
+python-dotenv>=1.0.0
+httpx>=0.28.0
+boto3>=1.40.0
+google-api-python-client>=2.180.0
+google-auth-httplib2>=0.2.0
+google-auth-oauthlib>=1.2.2

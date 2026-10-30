@@ -1,0 +1,283 @@
+from __future__ import annotations
+from contextlib import asynccontextmanager
+from datetime import datetime
+import json
+from pathlib import Path
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
+
+from .database import Base, SessionLocal, engine, get_db
+from .ingest import scan_profile_folder
+from .models import Asset, ChatMessage, PipelineStatus, Post, PostAsset, Profile
+from .schemas import AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest, OverviewOut, PostCreate, PostOut, ProfileOut, ProfileUpdate, ScanResult, StatusUpdate
+from .seed import seed
+from .services.previews import thumbnail_for
+from .services.openai_copy import api_status, build_instructions, generate_reply
+from .services.integrations import all_statuses, test_one
+from .services import google_drive_api
+from .services.publisher import publish_to_platform
+
+BASE_DIR = Path(__file__).resolve().parent
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    with SessionLocal() as db:
+        seed(db)
+    yield
+
+app = FastAPI(title="Content OS", version="0.3.0-dev", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard(request: Request):
+    return templates.TemplateResponse(request=request, name="dashboard.html", context={})
+
+
+@app.get("/api/ai/status", response_model=AIStatusOut)
+def ai_status():
+    return api_status()
+
+@app.get("/api/chat/{profile_id}", response_model=list[ChatMessageOut])
+def chat_history(profile_id: str, limit: int = Query(80, ge=1, le=200), db: Session = Depends(get_db)):
+    if not db.get(Profile, profile_id):
+        raise HTTPException(404, "Profile not found")
+    rows = db.scalars(
+        select(ChatMessage)
+        .where(ChatMessage.profile_id == profile_id)
+        .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
+        .limit(limit)
+    ).all()
+    return list(reversed(rows))
+
+@app.delete("/api/chat/{profile_id}")
+def clear_chat(profile_id: str, db: Session = Depends(get_db)):
+    if not db.get(Profile, profile_id):
+        raise HTTPException(404, "Profile not found")
+    rows = db.scalars(select(ChatMessage).where(ChatMessage.profile_id == profile_id)).all()
+    for row in rows:
+        db.delete(row)
+    db.commit()
+    return {"ok": True}
+
+@app.post("/api/chat/{profile_id}", response_model=ChatReplyOut)
+def chat(profile_id: str, payload: ChatRequest, db: Session = Depends(get_db)):
+    profile = db.get(Profile, profile_id)
+    if not profile:
+        raise HTTPException(404, "Profile not found")
+    if not api_status()["connected"]:
+        raise HTTPException(503, "Brak OPENAI_API_KEY. Uzupełnij plik .env i uruchom aplikację ponownie.")
+
+    user_msg = ChatMessage(profile_id=profile_id, role="user", content=payload.message.strip())
+    db.add(user_msg)
+    db.commit()
+    db.refresh(user_msg)
+
+    history = db.scalars(
+        select(ChatMessage)
+        .where(ChatMessage.profile_id == profile_id)
+        .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
+        .limit(30)
+    ).all()
+    history = list(reversed(history))
+    model_input = [{"role": m.role, "content": m.content} for m in history]
+    instructions = build_instructions(
+        profile_id=profile.id,
+        profile_name=profile.name,
+        profile_type=profile.profile_type,
+        description=profile.description,
+        tone_prompt=profile.tone_prompt,
+    )
+    try:
+        reply, usage = generate_reply(instructions=instructions, messages=model_input, model=payload.model)
+    except Exception as exc:
+        raise HTTPException(502, f"OpenAI API error: {exc}")
+
+    assistant_msg = ChatMessage(
+        profile_id=profile_id,
+        role="assistant",
+        content=reply,
+        model=payload.model or api_status()["model"],
+        input_tokens=usage.get("input_tokens"),
+        output_tokens=usage.get("output_tokens"),
+    )
+    db.add(assistant_msg)
+    db.commit()
+    db.refresh(assistant_msg)
+    return ChatReplyOut(user_message=user_msg, assistant_message=assistant_msg, usage=usage)
+
+
+@app.get("/api/integrations")
+def integrations_status():
+    return all_statuses(test=False)
+
+@app.post("/api/integrations/{key}/test")
+def integration_test(key: str):
+    try:
+        return test_one(key)
+    except KeyError:
+        raise HTTPException(404, "Unknown integration")
+    except Exception as exc:
+        raise HTTPException(502, str(exc))
+
+@app.post("/api/integrations/google_drive/authorize")
+async def integration_google_drive_authorize():
+    import asyncio
+    try:
+        return await asyncio.to_thread(google_drive_api.authorize)
+    except Exception as exc:
+        raise HTTPException(502, str(exc))
+
+@app.get("/api/health")
+def health():
+    return {"ok": True, "version": "0.3.0-dev", "time": datetime.utcnow().isoformat()}
+
+@app.get("/api/profiles", response_model=list[ProfileOut])
+def list_profiles(db: Session = Depends(get_db)):
+    return db.scalars(select(Profile).where(Profile.active.is_(True)).order_by(Profile.created_at)).all()
+
+def serialize_post(post: Post) -> PostOut:
+    assets = [link.asset for link in sorted(post.asset_links, key=lambda x: x.position)]
+    try:
+        platforms = json.loads(post.platforms or "[]")
+    except json.JSONDecodeError:
+        platforms = []
+    return PostOut(
+        id=post.id, profile_id=post.profile_id, title=post.title, format=post.format,
+        category=post.category, caption=post.caption, platforms=platforms,
+        status=post.status, publish_at=post.publish_at, published_at=post.published_at,
+        created_at=post.created_at, assets=[AssetOut.model_validate(a) for a in assets]
+    )
+
+
+@app.patch("/api/profiles/{profile_id}", response_model=ProfileOut)
+def update_profile(profile_id: str, payload: ProfileUpdate, db: Session = Depends(get_db)):
+    profile = db.get(Profile, profile_id)
+    if not profile:
+        raise HTTPException(404, "Profile not found")
+    if payload.media_folder is not None:
+        profile.media_folder = payload.media_folder.strip()
+    if payload.tone_prompt is not None:
+        profile.tone_prompt = payload.tone_prompt.strip()
+    db.commit()
+    db.refresh(profile)
+    return profile
+
+@app.get("/api/posts", response_model=list[PostOut])
+def list_posts(profile_id: str | None = None, status: str | None = None, limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_db)):
+    stmt = select(Post).options(selectinload(Post.asset_links).selectinload(PostAsset.asset)).order_by(Post.publish_at.is_(None), Post.publish_at, Post.created_at.desc()).limit(limit)
+    if profile_id:
+        stmt = stmt.where(Post.profile_id == profile_id)
+    if status:
+        stmt = stmt.where(Post.status == status)
+    return [serialize_post(p) for p in db.scalars(stmt).unique().all()]
+
+@app.post("/api/posts", response_model=PostOut)
+def create_post(payload: PostCreate, db: Session = Depends(get_db)):
+    if not db.get(Profile, payload.profile_id):
+        raise HTTPException(404, "Profile not found")
+    post = Post(
+        profile_id=payload.profile_id, title=payload.title, format=payload.format,
+        category=payload.category, caption=payload.caption,
+        platforms=json.dumps(payload.platforms, ensure_ascii=False),
+        status=PipelineStatus.WAITING_FOR_HUMAN.value, publish_at=payload.publish_at
+    )
+    db.add(post)
+    db.flush()
+    for position, asset_id in enumerate(payload.asset_ids):
+        asset = db.get(Asset, asset_id)
+        if asset and asset.profile_id == payload.profile_id:
+            db.add(PostAsset(post_id=post.id, asset_id=asset_id, position=position))
+    db.commit()
+    db.refresh(post)
+    post = db.scalar(select(Post).where(Post.id == post.id).options(selectinload(Post.asset_links).selectinload(PostAsset.asset)))
+    return serialize_post(post)
+
+@app.patch("/api/posts/{post_id}/status", response_model=PostOut)
+def update_status(post_id: int, payload: StatusUpdate, db: Session = Depends(get_db)):
+    allowed = {s.value for s in PipelineStatus}
+    if payload.status not in allowed:
+        raise HTTPException(400, f"Invalid status. Allowed: {sorted(allowed)}")
+    post = db.get(Post, post_id)
+    if not post:
+        raise HTTPException(404, "Post not found")
+    post.status = payload.status
+    if payload.status == PipelineStatus.PUBLISHED.value and not post.published_at:
+        post.published_at = datetime.utcnow()
+    db.commit()
+    post = db.scalar(select(Post).where(Post.id == post_id).options(selectinload(Post.asset_links).selectinload(PostAsset.asset)))
+    return serialize_post(post)
+
+@app.get("/api/assets", response_model=list[AssetOut])
+def list_assets(profile_id: str | None = None, limit: int = Query(200, ge=1, le=1000), db: Session = Depends(get_db)):
+    stmt = select(Asset).order_by(Asset.created_at.desc()).limit(limit)
+    if profile_id:
+        stmt = stmt.where(Asset.profile_id == profile_id)
+    return db.scalars(stmt).all()
+
+
+@app.get("/api/assets/{asset_id}/preview")
+def asset_preview(asset_id: int, db: Session = Depends(get_db)):
+    asset = db.get(Asset, asset_id)
+    if not asset:
+        raise HTTPException(404, "Asset not found")
+    if asset.media_type != "image":
+        raise HTTPException(415, "Preview currently supports images only")
+    try:
+        path = thumbnail_for(asset.id, asset.path)
+    except Exception as exc:
+        raise HTTPException(422, f"Could not generate preview: {exc}")
+    return FileResponse(path, media_type="image/jpeg")
+
+@app.post("/api/ingest/{profile_id}/scan", response_model=ScanResult)
+def ingest_scan(profile_id: str, db: Session = Depends(get_db)):
+    profile = db.get(Profile, profile_id)
+    if not profile:
+        raise HTTPException(404, "Profile not found")
+    return scan_profile_folder(db, profile)
+
+
+@app.post("/api/posts/{post_id}/publish")
+def publish_post_now(post_id: int, db: Session = Depends(get_db)):
+    post = db.scalar(select(Post).where(Post.id == post_id).options(selectinload(Post.asset_links).selectinload(PostAsset.asset)))
+    if not post:
+        raise HTTPException(404, "Post not found")
+    try:
+        platforms = json.loads(post.platforms or "[]")
+    except json.JSONDecodeError:
+        platforms = []
+    asset_paths = [link.asset.path for link in sorted(post.asset_links, key=lambda x: x.position)]
+    results=[]
+    try:
+        for platform in platforms:
+            results.append(publish_to_platform(post.profile_id, platform, post.format, post.caption, asset_paths, post.title))
+        post.status = PipelineStatus.PUBLISHED.value
+        post.published_at = datetime.utcnow()
+        post.external_id = json.dumps(results, ensure_ascii=False)[:4000]
+        db.commit()
+        return {"ok": True, "results": results}
+    except Exception as exc:
+        post.status = PipelineStatus.ERROR.value
+        db.commit()
+        raise HTTPException(502, f"Publishing error: {exc}")
+
+@app.get("/api/overview/{profile_id}", response_model=OverviewOut)
+def overview(profile_id: str, db: Session = Depends(get_db)):
+    if not db.get(Profile, profile_id):
+        raise HTTPException(404, "Profile not found")
+    counts = {s.value: 0 for s in PipelineStatus}
+    rows = db.execute(select(Post.status, func.count(Post.id)).where(Post.profile_id == profile_id).group_by(Post.status)).all()
+    for status, count in rows:
+        counts[status] = count
+    total_assets = db.scalar(select(func.count(Asset.id)).where(Asset.profile_id == profile_id)) or 0
+    total_posts = db.scalar(select(func.count(Post.id)).where(Post.profile_id == profile_id)) or 0
+    stmt = (select(Post).where(Post.profile_id == profile_id, Post.status.in_(["WAITING_FOR_HUMAN", "APPROVED", "SCHEDULED"]))
+            .options(selectinload(Post.asset_links).selectinload(PostAsset.asset))
+            .order_by(Post.publish_at.is_(None), Post.publish_at).limit(8))
+    next_posts = [serialize_post(p) for p in db.scalars(stmt).unique().all()]
+    return OverviewOut(profile_id=profile_id, counts=counts, total_assets=total_assets, total_posts=total_posts, next_posts=next_posts)

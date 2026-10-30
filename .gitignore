@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+content_os.db
+cache/
+secrets/*
+!secrets/.gitkeep
+*.log
+Thumbs.db
+.DS_Store
