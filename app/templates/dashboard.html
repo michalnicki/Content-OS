@@ -69,7 +69,7 @@
           <div id="driveFolders" style="margin-top:10px"></div>
           <div id="driveImportResult" style="margin-top:8px"></div>
         </div>
-        <div id="assetGrid" class="asset-grid"></div>
+        <div id="qualityTools"><button id="qualityBatchBtn" class="button secondary">Analizuj 10 zdjęć</button><label><input type="checkbox" id="qualityVisionToggle" checked> Vision</label><input id="qualitySearchInput" placeholder="Szukaj np. samochód"><button id="qualitySearchBtn" class="button secondary">Szukaj</button><div id="qualityProgress"></div><div id="qualityResults" class="asset-grid"></div></div><div id="assetGrid" class="asset-grid"></div>
       </section>
 
       <section id="analyticsView" class="view">
@@ -98,6 +98,6 @@
   </div>
   <script src="/static/app.js"></script>
   <script src="/static/review.js"></script>
-  <script src="/static/drive-library.js"></script>
+  <script src="/static/drive-library.js"></script><script src="/static/quality-library.js"></script>
 </body>
 </html>
