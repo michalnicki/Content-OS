@@ -1,0 +1,54 @@
+# CONTENT OS — PRODUCT CONTRACT (source of truth)
+Updated: 2026-10-31
+Status: agreed product direction; implementation is incomplete.
+
+## Non-negotiable vision
+Content OS is an autonomous multi-profile content production, scheduling, publishing and analytics system, NOT a manual photo organizer or manual post builder. A user issues a high-level brief (e.g. "plan 30 days of Instagram content about cars"), the system searches existing media, chooses the best matching shots, drafts copy, suggests timing, submits complete posts for human approval, then schedules/publishes and analyzes performance. Manual selection is an override, never the default.
+
+## Previously agreed architecture
+Shared backend and database, profile-specific sources, voice, platform accounts and workflows.
+1. Research / references / trend discovery with provenance and freshness.
+2. Planner / campaign brief and editorial calendar.
+3. Model/tool router choosing suitable local or cloud tools according to task and cost.
+4. Media ingest (local folders, Google Drive) and/or generation (ComfyUI for AI model).
+5. Media intelligence: visual indexing, semantic retrieval, deduplication, composition/quality scoring, grouping and AI quality gate.
+6. Content agent: match concepts to media, choose best shots, produce captions and formats.
+7. Human review: approve, edit, decline (single-card/Tinder-style UI); bulk review can be added.
+8. Scheduler and publication adapters (Meta first, later TikTok and others), with retries, idempotency, logs and errors.
+9. Analytics and feedback loop based on real performance, not imaginary trends.
+
+Target lifecycle: IDEA -> RESEARCHED -> PLANNED -> GENERATING/SELECTING -> AI_REVIEWED -> WAITING_FOR_HUMAN -> APPROVED -> SCHEDULED -> PUBLISHED -> ANALYZED; ERROR/REJECTED branches.
+
+## Control plane and infrastructure
+- Dashboard is the primary control plane. Telegram is an optional mobile pilot, both use one backend/database.
+- Local Windows backend, RTX 5080 for local media AI where practical. LM Studio/other local model possible; avoid paid APIs until justified.
+- Google Drive 5 TB is archive and source, not a render scratch disk. Local SSD scratch ~1–2 TB when needed. Keep approved masters, datasets, LoRAs, workflows, metadata and published assets; clean rejected/temp intermediates.
+- Multi-source per profile: local + Drive simultaneously, without mass downloading Drive.
+- Profiles: Michał photo/video, culinary, publicistic, AI model. Separate profile tone and publishing settings.
+- Production permissions per profile: read-only analytics vs publish-enabled. Real personal profile for analytics; culinary profile for publication tests.
+- Review is a decision gate, not manual draft creation.
+- Avoid UI polish before the complete vertical pipeline works.
+
+## Immediate target — Sunday 2026-11-01 evening
+On opening the machine, user updates existing Git clone via update_windows.bat and starts via start_windows.bat, attaches real media library and requests 30 days of Instagram content. Success criterion: populated 30-day calendar with dated, media-backed, captioned post proposals generated without manual curation; each proposal reviewable. Never imply publishing is automatic until Meta and scheduler are end-to-end tested.
+If the archive lacks suitable diverse assets, report coverage and gaps; do not invent photos or pad with duplicates.
+
+## Implementation priorities
+P0: verify existing import (local + Drive), image previews, DB schema, profile source configuration; resolve issues.
+P1: background indexing with persistent metadata, embeddings, quality scores and reusable search; avoid re-analyzing on every prompt.
+P2: campaign brief -> content plan -> ranked media matching -> caption generation -> saved post proposals, batch creation.
+P3: calendar display of proposed posts + Review; approvals and schedule controls.
+P4: actual Meta publishing on culinary test account with staging Drive media and Cloudflare R2 or suitable public media URL, reliable scheduler, error/retry and logging.
+P5: analytics read-only on personal account, trend research, quality feedback loop, Telegram, ComfyUI workflows, scale to 100+ posts.
+
+## Quality and safety
+- No hallucinated trends or metrics. Attach sources and dates.
+- Do not force 30 posts from insufficient media. Quality threshold, diversity, no repeats.
+- Do not expose tokens in frontend or commit secrets.
+- Avoid unverified success claims. Distinguish code committed, locally tested, and user-verified.
+- Track what is implemented vs scaffolded vs not implemented.
+- Keep GitHub documentation as durable cross-conversation reference.
+
+## Repo audit 2026-10-31
+Existing: FastAPI/SQLite models; profile CRUD; local scan; Drive OAuth, folder list and first 1000-item import; image preview route; Review card; manual post create API; basic Calendar listing; Meta publishing adapter and R2 staging.
+Missing/unfinished: semantic image indexing, ranking, autonomous planner, automated caption/draft generation, campaign-to-calendar pipeline, scheduler/retries, analytics UI, proven end-to-end publication, direct Drive asset staging for publisher. Current local folder scan joins CONTENT_OS_MEDIA_ROOT with media_folder and needs verification for arbitrary absolute Windows paths. Current Drive import content_hash is based on Drive file ID, so cross-source dedup is not guaranteed. Do not label these as finished.
