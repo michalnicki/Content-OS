@@ -3,11 +3,16 @@ import json
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from ..models import EditorialSlot, PipelineJob, Profile, ContentSession
+from . import profile_policy
 
 def media_job_payload(db:Session, slot:EditorialSlot)->dict:
     profile=db.get(Profile,slot.profile_id)
     brief=json.loads(slot.creative_brief_json or "{}")
-    is_ai_model = bool(profile and profile.profile_type in {"ai_model","modelka_ai","virtual_model","ai_creator"})
+    policy=profile_policy.get(db,slot.profile_id)
+    generation_mode=(policy.generation_mode if policy else "")
+    is_ai_model = generation_mode=="fixed_comfy_workflow" or bool(
+        not generation_mode and profile and profile.profile_type in {"ai_model","modelka_ai","virtual_model","ai_creator"}
+    )
     if is_ai_model:
         return {
             "mode":"fixed_comfy_workflow",
