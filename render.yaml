@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: content-os-preview
+    runtime: python
+    branch: dev
+    plan: free
+    autoDeployTrigger: commit
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHONPATH
+        value: .
+      - key: DATABASE_URL
+        value: sqlite:///./content_os_preview.db
+      - key: CONTENT_OS_AUTONOMY_ENABLED
+        value: "false"
+      - key: CONTENT_OS_AUTOPUBLISH_ENABLED
+        value: "false"
+      - key: CONTENT_OS_BACKGROUND_INDEX_ENABLED
+        value: "false"
+      - key: CONTENT_OS_MASTER_ARCHIVE_ENABLED
+        value: "false"
+      - key: CONTENT_OS_TELEGRAM_REVIEW_ENABLED
+        value: "false"
