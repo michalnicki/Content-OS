@@ -24,6 +24,7 @@ async function init(){
   select.addEventListener('change', async e=>{state.profileId=e.target.value; await refresh(); await loadChat(); await loadProfilePolicy();});
   $('#scanBtn').addEventListener('click', scanFolder);
   $('#folderBtn').addEventListener('click', setFolder);
+  $('#buildCalendarBtn')?.addEventListener('click', buildCalendarNow);
   $('#chatSendBtn').addEventListener('click', sendChat);
   $('#chatClearBtn').addEventListener('click', clearChat);
   $('#configureIntegrationsBtn')?.addEventListener('click',()=>toast('Uruchom configure_integrations.bat w folderze aplikacji.'));
@@ -178,6 +179,32 @@ function renderAssets(){
 }
 async function setStatus(id,status){
   await api(`/api/posts/${id}/status`,{method:'PATCH',body:JSON.stringify({status})}); toast(status==='APPROVED'?'Zatwierdzone':'Status zmieniony'); await refresh();
+}
+
+async function buildCalendarNow(){
+  const btn=$('#buildCalendarBtn');if(!btn)return;
+  btn.disabled=true;const previous=btn.textContent;btn.textContent='Sprawdzam…';
+  try{
+    const status=await api('/api/autonomy/status');
+    if(!status.enabled){
+      toast('Autonomia globalna jest OFF. Włącz CONTENT_OS_AUTONOMY_ENABLED=true po preflight.');
+      return;
+    }
+    btn.textContent='Uruchamiam…';
+    const result=await api('/api/autonomy/replenish',{method:'POST'});
+    const created=result.created||[];
+    if(created.length){
+      toast('Cykl uruchomiony. Pipeline pracuje autonomicznie.');
+    }else{
+      const row=(result.profiles||[]).find(x=>x.profile_id===state.profileId);
+      if(row?.active) toast('Ten profil ma już aktywny cykl.');
+      else if((row?.coverage_days||0)>=(result.minimum_days||21)) toast('Kalendarz ma już wystarczające pokrycie.');
+      else toast('Nie utworzono nowego cyklu. Sprawdź Stan systemu.');
+    }
+    await loadSessions();
+    await refresh();
+  }catch(e){toast(e.message||'Nie udało się uruchomić cyklu');}
+  finally{btn.disabled=false;btn.textContent=previous;}
 }
 
 async function setFolder(){
