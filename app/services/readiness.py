@@ -4,7 +4,7 @@ import shutil
 from pathlib import Path
 
 from ..research import provider_statuses
-from . import comfy_workflow, embedding_service, scheduler, autonomy, mobile_review, db_migrations
+from . import comfy_workflow, embedding_service, scheduler, autonomy, mobile_review, db_migrations, generative_qa
 from ..database import engine
 from .integrations import all_statuses
 
@@ -23,6 +23,8 @@ def build_readiness()->dict:
         ("ffmpeg","Video / Reel preview",bool(shutil.which(os.getenv("FFMPEG_BIN","ffmpeg"))),os.getenv("FFMPEG_BIN","ffmpeg"),False),
         ("comfy_workflow","Fixed ComfyUI workflow",workflow.exists(),str(workflow),False),
         ("comfy_output","ComfyUI output folder",bool(output and output.exists()),str(output) if output else "COMFYUI_OUTPUT_DIR missing",False),
+        ("generative_qa","Generated-image QA",generative_qa.available(),os.getenv("CONTENT_OS_GENERATIVE_QA_MODEL","") or os.getenv("CONTENT_OS_VISION_MODEL","") or "uses Vision model",False),
+        ("identity_reference","AI model identity reference",bool(os.getenv("CONTENT_OS_IDENTITY_REFERENCE_IMAGE","").strip() and Path(os.getenv("CONTENT_OS_IDENTITY_REFERENCE_IMAGE","")).is_file()),os.getenv("CONTENT_OS_IDENTITY_REFERENCE_IMAGE","") or "optional; identity score disabled without it",False),
     ]:
         items.append({"key":key,"label":label,"ready":bool(ready),"detail":detail,"required":required})
     integrations=all_statuses(test=False)
