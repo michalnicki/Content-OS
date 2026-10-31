@@ -7,7 +7,7 @@ from statistics import median
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import EditorialSlot, PerformanceSnapshot, ProfilePolicy, ResearchSignal, ReviewFeedback
+from ..models import BusinessEvent, EditorialSlot, PerformanceSnapshot, Post, ProfilePolicy, ResearchSignal, ReviewFeedback
 from .time_utils import utc_naive_to_local
 
 def _safe(v, default=0.0):
@@ -131,6 +131,28 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         delta={"APPROVE":1.0,"MORE_LIKE_THIS":1.5,"REJECT":-1.0,"MODIFY":-0.25}.get(fb.action,0.0)
         feedback_scores[_theme_key(slot.theme)]+=delta
 
+    business_theme=defaultdict(lambda:{"events":0,"revenue":0.0,"paid_subs":0})
+    business_rows=db.scalars(select(BusinessEvent).where(
+        BusinessEvent.profile_id==profile_id,
+        BusinessEvent.occurred_at>=since,
+        BusinessEvent.post_id.is_not(None)
+    )).all()
+    post_cache={}
+    for event in business_rows:
+        post=post_cache.get(event.post_id)
+        if post is None:
+            post=db.get(Post,event.post_id)
+            post_cache[event.post_id]=post
+        if not post:
+            continue
+        key=_theme_key(post.category or post.title)
+        row=business_theme[key]
+        row["events"]+=int(event.quantity or 1)
+        if event.amount is not None:
+            row["revenue"]+=float(event.amount or 0)
+        if event.event_type=="PAID_SUB":
+            row["paid_subs"]+=int(event.quantity or 1)
+
     candidates={}
     for r in ranked:
         candidates[r["theme"]]={
@@ -155,17 +177,23 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         event_bonus=1.25 if row["events"] else 0.0
         feedback=max(-4.0,min(4.0,feedback_scores.get(row["theme"],0.0)))
         row["feedback_score"]=feedback
+        business=business_theme.get(row["theme"],{"events":0,"revenue":0.0,"paid_subs":0})
+        business_confidence=min(1.0,float(business.get("events",0))/5.0)
+        business_score=math.log1p(max(0.0,float(business.get("revenue",0.0))))+0.7*math.log1p(max(0,int(business.get("paid_subs",0))))
+        row["business_score"]=round(business_score,4)
+        row["business_confidence"]=round(business_confidence,3)
         row["priority_score"]=round(
             owned_weight*row["performance_score"]
             + market_weight*math.log1p(row["market_score"])
-            + exploration_bonus + event_bonus + 0.35*feedback,
+            + exploration_bonus + event_bonus + 0.35*feedback
+            + 0.25*business_confidence*business_score,
             4
         )
 
     ordered=sorted(candidates.values(),key=lambda x:x["priority_score"],reverse=True)
 
     recent=sorted([p for p in perf if p.published_at],key=lambda x:x.published_at)
-    profile_timezone=policy.timezone if policy else None
+    profile_timezone=(policy.audience_timezone or policy.timezone) if policy else None
     weekly=defaultdict(lambda:{"posts":0,"outcome":0.0})
     for p in recent:
         published_local=utc_naive_to_local(p.published_at,profile_timezone)
@@ -286,5 +314,6 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         "themes":ordered[:50],
         "policy":{"objective":"maximize total account outcome while preserving diversity and exploration",
                   "notes":["Do not overreact to one viral post","Upcoming verified events may temporarily override baseline mix",
+                           "Business/revenue signals are confidence-gated and cannot dominate from one conversion",
                            "Frequency recommendation is provisional until controlled experiments are available"]}
     }
