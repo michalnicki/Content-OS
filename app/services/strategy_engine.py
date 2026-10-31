@@ -161,9 +161,12 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
     ordered=sorted(candidates.values(),key=lambda x:x["priority_score"],reverse=True)
 
     recent=sorted([p for p in perf if p.published_at],key=lambda x:x.published_at)
+    policy=db.get(ProfilePolicy,profile_id)
+    profile_timezone=policy.timezone if policy else None
     weekly=defaultdict(lambda:{"posts":0,"outcome":0.0})
     for p in recent:
-        iso=p.published_at.isocalendar()
+        published_local=utc_naive_to_local(p.published_at,profile_timezone)
+        iso=published_local.isocalendar()
         w=weekly[(iso.year,iso.week)]
         w["posts"]+=1
         w["outcome"]+=_outcome(p)
@@ -208,8 +211,6 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
 
     format_stats=defaultdict(list)
     timing_stats=defaultdict(list)
-    policy=db.get(ProfilePolicy,profile_id)
-    profile_timezone=policy.timezone if policy else None
     for p in recent:
         outcome=_outcome(p)
         format_stats[_format_key(p.format)].append(outcome)
