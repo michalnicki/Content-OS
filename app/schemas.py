@@ -61,6 +61,9 @@ class PostOut(BaseModel):
 class StatusUpdate(BaseModel):
     status: str
 
+class SlotScheduleUpdate(BaseModel):
+    scheduled_for: datetime
+
 class OverviewOut(BaseModel):
     profile_id: str
     counts: dict[str, int]
