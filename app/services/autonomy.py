@@ -47,7 +47,9 @@ def create_cycle(db:Session,profile_id:str,goal:str="Autonomous rolling editoria
     return session
 
 def _coverage_days(db:Session,profile_id:str)->int:
-    now=local_now()
+    policy=profile_policy.get(db,profile_id)
+    timezone_name=(policy.audience_timezone or policy.timezone) if policy else None
+    now=local_now(timezone_name)
     last=db.scalar(select(EditorialSlot.scheduled_for).where(
         EditorialSlot.profile_id==profile_id,
         EditorialSlot.scheduled_for>=now,
