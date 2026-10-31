@@ -18,7 +18,7 @@ class BraveNewsProvider:
             r=httpx.get(
                 "https://api.search.brave.com/res/v1/news/search",
                 headers=headers,
-                params={"q":topic,"freshness":"pw","country":region.upper(),"search_lang":"pl","count":per,"safesearch":"moderate"},
+                params={"q":topic,"freshness":"pw","country":region.upper(),"count":per,"safesearch":"moderate"},
                 timeout=30,
             )
             r.raise_for_status()
