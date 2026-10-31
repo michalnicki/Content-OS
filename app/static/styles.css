@@ -457,3 +457,19 @@ main{padding:26px 34px 42px}
 .asset-ai-empty{display:grid;gap:4px}
 .asset-ai-empty strong{font-size:10px;color:#dce2e7}
 .asset-ai-empty span{font-size:9px;line-height:1.45;color:#7d8995}
+
+
+/* Creator business analytics */
+.business-analytics-panel{margin:0 0 14px}
+.business-analytics-panel .panel-head p{margin:3px 0 0;font-size:9px;color:var(--muted)}
+.business-analytics{display:grid;gap:12px}
+.business-funnel{display:grid;grid-template-columns:repeat(8,minmax(92px,1fr));gap:6px;overflow-x:auto}
+.business-funnel article{min-width:92px;padding:10px;border:1px solid #252d35;border-radius:11px;background:#11161b;display:grid;gap:4px;position:relative}
+.business-funnel span,.business-revenue span{font-size:8px;color:#77838f;text-transform:uppercase;letter-spacing:.05em}
+.business-funnel strong{font-size:15px}
+.business-funnel small{position:absolute;right:-7px;top:50%;transform:translateY(-50%);color:var(--accent);z-index:2}
+.business-funnel article:last-child small{display:none}
+.business-revenue{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.business-revenue article{padding:12px;border:1px solid var(--accent-border);border-radius:11px;background:var(--accent-faint);display:grid;gap:5px}
+.business-revenue strong{font-size:15px;color:var(--text)}
+@media(max-width:760px){.business-revenue{grid-template-columns:1fr}.business-funnel{grid-template-columns:repeat(8,110px)}}
