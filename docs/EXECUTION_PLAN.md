@@ -243,3 +243,63 @@ The AI creator profile is the primary business vertical. Shared infrastructure s
 - Declaring Reel as an allowed profile format does not imply current STILL generation can produce video.
 - Premium content tiers are domain-ready but are not autonomously generated/published until their explicit production and publishing workflows exist.
 - Never enable modelka publishing or global autonomy solely because code/CI is green; local E2E and account-level publication tests remain required.
+
+
+## Commercial cloud-safe sequence — 2026-10-31
+
+This sequence is intentionally executable in Codex Cloud / Render without local RTX, ComfyUI, LM Studio or real Meta credentials.
+
+### C0 — preview/demo fixtures
+Goal: make Render preview visually useful without private local media.
+- [ ] seed deterministic demo profiles, assets, posts, calendar entries, review cards, analytics snapshots and Ads recommendations;
+- [ ] use bundled/local fixture media safe for repository inclusion;
+- [ ] preview/demo data must be clearly isolated from production data;
+- [ ] add one-command reset/reseed;
+- [ ] Chromium smoke should verify media actually renders, not only layout width.
+
+### C1 — workspace/auth/tenant domain
+Goal: prevent future customer data mixing.
+- [ ] User / Workspace / WorkspaceMember models;
+- [ ] Profile belongs to Workspace;
+- [ ] migration path for current single-user data into one default workspace;
+- [ ] workspace-scoped service/query helpers;
+- [ ] role foundation: owner/admin/member/reviewer;
+- [ ] audit-sensitive actions attributed to actor/workspace;
+- [ ] no customer-facing auth provider integration required yet; CI may use deterministic fake identity.
+
+### C2 — provider connection abstraction
+Goal: remove developer credentials from customer UX.
+- [ ] ProviderConnection domain model;
+- [ ] capability model: analytics, publish, ads_read, ads_write;
+- [ ] OAuth state/session abstraction;
+- [ ] token metadata/lifecycle interface without storing secrets in browser;
+- [ ] fake provider adapter for CI and preview;
+- [ ] disconnect/reconnect/error states;
+- [ ] connection readiness surfaced in System.
+
+### C3 — commercial onboarding UI
+Goal: normal SaaS connection flow.
+- [ ] first-run workspace/profile wizard;
+- [ ] Connect Instagram / Facebook / Ads buttons;
+- [ ] capability selection;
+- [ ] fake OAuth round-trip in preview;
+- [ ] provider connection health and reconnect UX;
+- [ ] no App ID/App Secret fields for normal customers;
+- [ ] browser smoke desktop/mobile for full onboarding path.
+
+### C4 — Meta integration preparation
+Cloud-safe part only until credentials/App Review are available.
+- [ ] concrete Meta adapter interface mapped to current Meta API requirements;
+- [ ] callback routes and secure state validation;
+- [ ] permission/capability mapping;
+- [ ] App Review checklist and required screencast test flow;
+- [ ] keep real token exchange disabled/unconfigured in preview.
+
+### Local / credential gates
+Do not claim complete without external validation:
+- actual Meta OAuth with production app;
+- Meta Advanced Access/App Review;
+- real Instagram publishing;
+- real Facebook Page publishing;
+- real Ads account read/write;
+- ComfyUI/RTX worker pipeline.
