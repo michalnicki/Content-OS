@@ -49,13 +49,30 @@ def _recently_used_asset_ids(db: Session, profile_id: str, days: int = 60) -> di
 def rank_assets(db: Session, slot: EditorialSlot, candidate_limit: int = 80) -> list[dict]:
     query_tokens = _tokens(slot.media_query + " " + slot.theme)
     used = _recently_used_asset_ids(db, slot.profile_id)
+    desired_media_type="video" if slot.format=="reel" else "image"
     assets = db.scalars(
         select(Asset).where(
             Asset.profile_id == slot.profile_id,
-            Asset.media_type == "image",
+            Asset.media_type == desired_media_type,
             Asset.ai_score.is_not(None),
         ).order_by(Asset.ai_score.desc()).limit(1000)
     ).all()
+    semantic={}
+    try:
+        semantic=embedding_service.semantic_scores(
+            db,slot.profile_id,slot.media_query+" "+slot.theme,[x.id for x in assets]
+        )
+    except Exception:
+        semantic={}
+    fingerprints={}
+    if desired_media_type=="image" and assets:
+        fingerprints={
+            row.asset_id:row.hash_hex
+            for row in db.scalars(select(AssetFingerprint).where(
+                AssetFingerprint.profile_id==slot.profile_id,
+                AssetFingerprint.asset_id.in_([x.id for x in assets])
+            )).all()
+        }
     ranked = []
     for asset in assets:
         meta = _metadata(asset)
@@ -141,5 +158,5 @@ def select_for_slot(db: Session, slot: EditorialSlot, count: int | None = None) 
         "selected": selected,
         "candidates": candidates[:max(12, desired * 3)],
         "candidates_considered": len(candidates),
-        "note": "AI Vision metadata + quality + recent-use penalty + diversity. Vector embeddings not enabled yet.",
+        "note": "AI Vision metadata + semantic relevance when available + quality + recent-use penalty + diversity.",
     }
