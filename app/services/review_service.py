@@ -57,7 +57,7 @@ def approve_option(db:Session,option_id:int)->dict:
         category=slot.theme[:64],
         caption=option.caption,
         platforms=json.dumps([slot.platform],ensure_ascii=False),
-        status="APPROVED",
+        status="SCHEDULED",
         publish_at=slot.scheduled_for,
     )
     db.add(post);db.flush()
@@ -69,12 +69,12 @@ def approve_option(db:Session,option_id:int)->dict:
     for sibling in siblings:
         sibling.status="APPROVED" if sibling.id==option.id else "REJECTED"
         db.add(sibling)
-    slot.status="APPROVED"
+    slot.status="SCHEDULED"
     slot.post_id=post.id
     db.add(slot)
     db.add(ReviewFeedback(profile_id=slot.profile_id,slot_id=slot.id,option_id=option.id,action="APPROVE"))
     db.commit()
-    return {"slot_id":slot.id,"option_id":option.id,"post_id":post.id,"status":"APPROVED"}
+    return {"slot_id":slot.id,"option_id":option.id,"post_id":post.id,"status":"SCHEDULED"}
 
 def reject_option(db:Session,option_id:int,note:str="")->dict:
     option=db.get(ReviewOption,option_id)
