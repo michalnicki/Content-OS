@@ -175,3 +175,38 @@ def resolve_unknown(db:Session,attempt_id:int,action:str,external_id:str="")->di
     db.add(row);db.commit()
     return {"attempt_id":row.id,"post_id":row.post_id,"platform":row.platform,"status":row.status,
             "post_status":post.status if post else None}
+
+
+def recover_interrupted(db:Session)->dict:
+    posts=db.scalars(select(Post).where(Post.status==PipelineStatus.PUBLISHING.value)).all()
+    recovered=[];unknown=[]
+    for post in posts:
+        attempts=db.scalars(select(PublicationAttempt).where(PublicationAttempt.post_id==post.id)).all()
+        if attempts and all(x.status=="SUCCEEDED" for x in attempts):
+            post.status=PipelineStatus.PUBLISHED.value
+            post.published_at=post.published_at or datetime.utcnow()
+            db.add(post);db.commit()
+            recovered.append({"post_id":post.id,"status":"PUBLISHED"})
+            continue
+        ambiguous=[x for x in attempts if x.status in {"REMOTE_CALL_STARTED","UNKNOWN"}]
+        if ambiguous:
+            for row in ambiguous:
+                row.status="UNKNOWN"
+                if not row.error:
+                    row.error="Application restarted after remote publish request started; remote state requires reconciliation."
+                row.finished_at=row.finished_at or datetime.utcnow()
+                db.add(row)
+            post.status=PipelineStatus.PUBLISH_UNKNOWN.value
+            db.add(post);db.commit()
+            unknown.append({"post_id":post.id,"attempt_ids":[x.id for x in ambiguous]})
+            continue
+        # PENDING/STAGING/STAGED never crossed the social-platform request boundary.
+        for row in attempts:
+            if row.status=="STAGING":
+                row.status="STAGING_RETRY"
+                row.not_before=datetime.utcnow()
+                db.add(row)
+        post.status=PipelineStatus.SCHEDULED.value
+        db.add(post);db.commit()
+        recovered.append({"post_id":post.id,"status":"SCHEDULED"})
+    return {"recovered":recovered,"unknown":unknown}
