@@ -266,3 +266,13 @@ class ConnectorCursor(Base):
     connector: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     cursor: Mapped[str] = mapped_column(String(500), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class AssetFingerprint(Base):
+    __tablename__ = "asset_fingerprints"
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"), primary_key=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    algorithm: Mapped[str] = mapped_column(String(32), default="dhash64")
+    hash_hex: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
