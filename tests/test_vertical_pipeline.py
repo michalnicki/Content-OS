@@ -115,16 +115,20 @@ def test_media_to_review_to_schedule_and_permissioned_publish():
     assert post.status=="SCHEDULED"
 
     # Global scheduler must not bypass per-profile publishing permission.
-    with patch("app.services.scheduler.publish_to_platform") as publisher:
+    with patch("app.services.publication_service.publisher.prepare_media_urls") as stage, \
+         patch("app.services.publication_service.publisher.publish_prepared") as remote:
         result=scheduler.run_due_once(db,10)
-        publisher.assert_not_called()
+        stage.assert_not_called()
+        remote.assert_not_called()
         assert result["published"]==[]
 
     policy.publishing_enabled=True
     db.commit()
-    with patch("app.services.scheduler.publish_to_platform",return_value={"id":"remote-1"}) as publisher:
+    with patch("app.services.publication_service.publisher.prepare_media_urls",return_value=["https://cdn.test/1.jpg"]) as stage, \
+         patch("app.services.publication_service.publisher.publish_prepared",return_value={"platform":"instagram","result":{"id":"remote-1"}}) as remote:
         result=scheduler.run_due_once(db,10)
-        publisher.assert_called_once()
+        stage.assert_called_once()
+        remote.assert_called_once()
         assert len(result["published"])==1
         db.refresh(post)
         assert post.status=="PUBLISHED"
