@@ -106,6 +106,35 @@ window.closeCalendarDetail=function(){
   document.getElementById('calendarModal')?.classList.remove('open');
   document.getElementById('calendarModal')?.setAttribute('aria-hidden','true');
 };
+window.openTrendDetail=function(index){
+  const signal=(state.analytics?.signals||[])[index]; if(!signal)return;
+  const root=document.getElementById('trendDrawerContent'); if(!root)return;
+  const strategy=state.analytics?.strategy||{};
+  const topic=String(signal.topic||'').toLowerCase();
+  const linked=(strategy.top_themes||[]).find(x=>{
+    const theme=String(x.theme||'').toLowerCase();
+    return theme&&topic&&(theme.includes(topic)||topic.includes(theme));
+  });
+  const confidence=Math.round(Number(signal.confidence||0)*100);
+  const score=signal.score==null?'—':Number(signal.score).toFixed(1);
+  const validity=signal.valid_from?new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium'}).format(new Date(signal.valid_from)):'brak daty';
+  const impact=linked
+    ? '<div class="trend-detail-impact"><span>WPŁYW NA STRATEGIĘ</span><strong>Tak, ten sygnał jest powiązany z aktywnym kierunkiem.</strong><p>Priority '+Number(linked.score||0).toFixed(1)+' · performance '+Number(linked.performance_score||0).toFixed(2)+' · market '+Number(linked.market_score||0).toFixed(1)+'</p></div>'
+    : '<div class="trend-detail-impact muted"><span>WPŁYW NA STRATEGIĘ</span><strong>Jeszcze nie ma bezpośredniego przełożenia.</strong><p>Trend jest obserwowany, ale nie przebił się do aktualnych priorytetów profilu.</p></div>';
+  root.innerHTML='<div class="asset-detail-body"><span class="eyebrow">TREND RADAR AI</span><h2 class="trend-detail-title">'+esc(signal.topic||'Sygnał')+'</h2>'+
+    '<p class="trend-detail-summary">'+esc(signal.summary||'Brak dodatkowego opisu.')+'</p>'+
+    '<div class="asset-detail-kpis"><article><span>Score</span><strong>'+score+'</strong></article><article><span>Pewność</span><strong>'+confidence+'%</strong></article><article><span>Od</span><strong>'+esc(validity)+'</strong></article></div>'+
+    '<div class="trend-detail-source"><span>Źródło</span><strong>'+esc(signal.source||'research')+'</strong></div>'+
+    impact+
+    '<div class="asset-detail-section"><span>Jak Content OS to wykorzystuje</span><p>Sygnał jest jednym z wejść Strategy Engine. Nie nadpisuje wyników własnego konta, tylko konkuruje z nimi razem z performance, feedbackiem z Review i pozostałymi sygnałami researchu.</p></div>'+
+  '</div>';
+  document.getElementById('trendModal')?.classList.add('open');
+  document.getElementById('trendModal')?.setAttribute('aria-hidden','false');
+};
+window.closeTrendDetail=function(){
+  document.getElementById('trendModal')?.classList.remove('open');
+  document.getElementById('trendModal')?.setAttribute('aria-hidden','true');
+};
 window.renderAnalyticsDashboard=function(){
   const data=state.analytics;if(!data)return;
   const insight=document.getElementById('analyticsInsight');
@@ -185,7 +214,7 @@ window.renderAnalyticsDashboard=function(){
       const score=x.score==null?0:Number(x.score);
       const strength=score>=8?'Silny':score>=5?'Średni':'Wczesny';
       const cls=score>=8?'hot':score>=5?'warm':'early';
-      return '<article class="trend-card '+cls+'"><div class="trend-card-head"><span class="trend-rank">#'+(i+1)+'</span><span class="trend-strength">'+strength+'</span></div><strong>'+esc(x.topic||'Sygnał')+'</strong><p>'+esc(x.summary||'AI wykryło świeży sygnał, który może mieć znaczenie dla tego profilu.')+'</p><div class="trend-meta"><span>'+esc(x.source||'research')+'</span><span>'+confidence+'% pewności</span></div></article>';
+      return '<button class="trend-card '+cls+'" onclick="openTrendDetail('+i+')"><div class="trend-card-head"><span class="trend-rank">#'+(i+1)+'</span><span class="trend-strength">'+strength+'</span></div><strong>'+esc(x.topic||'Sygnał')+'</strong><p>'+esc(x.summary||'AI wykryło świeży sygnał, który może mieć znaczenie dla tego profilu.')+'</p><div class="trend-meta"><span>'+esc(x.source||'research')+'</span><span>'+confidence+'% pewności</span></div></button>';
     }).join(''):'<div class="analytics-empty-card"><strong>Brak świeżych trendów</strong><span>AI nie znalazło jeszcze wystarczająco mocnych sygnałów dla tego profilu.</span></div>';
   }
   const impact=document.getElementById('strategyImpact');
