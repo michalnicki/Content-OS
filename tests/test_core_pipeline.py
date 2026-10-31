@@ -9,8 +9,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
-from app.models import Asset, ContentSession, EditorialSlot, PerformanceSnapshot, PipelineJob, Profile, ProfilePolicy, ReviewOption
-from app.services import autonomy, calendar_service, media_intelligence, review_service, session_planner, strategy_engine
+from app.models import AdCampaign, AdCreative, AdGroup, Asset, BusinessEvent, ContentSession, EditorialSlot, PerformanceSnapshot, PipelineJob, Post, PostAsset, Profile, ProfilePolicy, ReviewOption
+from app.services import ads_service, autonomy, calendar_service, media_intelligence, review_service, session_planner, strategy_engine
 from app.research.topics import build_topics
 
 
@@ -314,6 +314,74 @@ class ContentOSTestCase(unittest.TestCase):
         self.db.refresh(slot);self.db.refresh(post)
         self.assertEqual(slot.scheduled_for,moved)
         self.assertEqual(post.publish_at,moved)
+
+    def test_ads_recommendation_materializes_safe_local_draft(self):
+        asset=Asset(
+            profile_id="test",source="local_folder",path="/tmp/ad.jpg",filename="ad.jpg",
+            media_type="image",content_hash="ad-safe",status="AI_REVIEWED",ai_score=92,
+            tags=json.dumps({"vision":{"subject":"gym lifestyle portrait","tags":["gym","portrait"],"issues":[]}})
+        )
+        self.db.add(asset);self.db.flush()
+        post=Post(
+            profile_id="test",title="Gym test",format="photo",category="gym",
+            content_tier="SFW_ACQUISITION",caption="Training day",
+            platforms='["instagram"]',status="PUBLISHED",published_at=datetime.utcnow()
+        )
+        self.db.add(post);self.db.flush()
+        self.db.add(PostAsset(post_id=post.id,asset_id=asset.id,position=0))
+        self.db.add(PerformanceSnapshot(
+            profile_id="test",platform="instagram",external_content_id="ad-org-1",
+            post_id=post.id,theme="gym",format="photo",captured_at=datetime.utcnow(),
+            views=12000,saves=180,shares=90,follows=40
+        ))
+        self.db.add(BusinessEvent(
+            profile_id="test",post_id=post.id,platform="instagram",
+            event_type="REVENUE",content_tier="SFW_ACQUISITION",
+            quantity=1,amount=35.0,currency="USD"
+        ))
+        self.db.commit()
+        result=ads_service.generate_recommendations(self.db,"test",30,10,"meta")
+        self.assertEqual(len(result["created"]),1)
+        recs=ads_service.list_recommendations(self.db,"test","PENDING")
+        self.assertEqual(len(recs),1)
+        approved=ads_service.decide_recommendation(self.db,recs[0]["id"],"APPROVE")
+        self.assertEqual(approved["status"],"APPROVED")
+        self.assertIsNotNone(approved["campaign_id"])
+        self.assertIsNotNone(approved["creative_id"])
+        campaign=self.db.get(AdCampaign,approved["campaign_id"])
+        creative=self.db.get(AdCreative,approved["creative_id"])
+        group=self.db.get(AdGroup,approved["group_id"])
+        self.assertEqual(campaign.status,"DRAFT")
+        self.assertEqual(group.status,"DRAFT")
+        self.assertEqual(creative.ad_safe_status,"SAFE")
+        self.assertEqual(creative.post_id,post.id)
+        self.assertEqual(approved["external_action"],"NOT_EXECUTED")
+
+    def test_ads_policy_gate_blocks_premium_creator_tier(self):
+        asset=Asset(
+            profile_id="test",source="local_folder",path="/tmp/premium.jpg",filename="premium.jpg",
+            media_type="image",content_hash="premium",status="AI_REVIEWED",ai_score=90,
+            tags=json.dumps({"vision":{"subject":"portrait","tags":["portrait"],"issues":[]}})
+        )
+        self.db.add(asset);self.db.flush()
+        post=Post(
+            profile_id="test",title="Premium",format="photo",category="creator",
+            content_tier="PPV",caption="Premium post",platforms='["instagram"]',
+            status="PUBLISHED",published_at=datetime.utcnow()
+        )
+        self.db.add(post);self.db.flush()
+        self.db.add(PostAsset(post_id=post.id,asset_id=asset.id,position=0))
+        self.db.add(PerformanceSnapshot(
+            profile_id="test",platform="instagram",external_content_id="premium-1",
+            post_id=post.id,theme="creator",format="photo",captured_at=datetime.utcnow(),
+            views=50000,saves=500,shares=250
+        ))
+        self.db.commit()
+        gate=ads_service.policy_gate(self.db,"test",post,asset,post.caption,content_tier=post.content_tier)
+        self.assertFalse(gate["ad_safe"])
+        self.assertTrue(any("content_tier:PPV" in x for x in gate["reasons"]))
+        result=ads_service.generate_recommendations(self.db,"test",30,10,"meta")
+        self.assertEqual(result["created"],[])
 
     def test_ai_creator_revision_feedback_creates_generation_pipeline(self):
         policy=self.db.get(ProfilePolicy,"test")
