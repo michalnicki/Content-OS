@@ -23,13 +23,21 @@ def enqueue(db:Session, session:ContentSession, job_key:str, job_type:str, paylo
 
 def claim_next(db:Session)->PipelineJob|None:
     now=datetime.utcnow()
-    job=db.scalar(select(PipelineJob).where(
+    candidates=db.scalars(select(PipelineJob).where(
         PipelineJob.status=="PENDING",
         (PipelineJob.not_before.is_(None)) | (PipelineJob.not_before<=now)
-    ).order_by(PipelineJob.priority.asc(),PipelineJob.created_at.asc()))
-    if not job:return None
-    job.status="RUNNING";job.started_at=now;job.attempts+=1
-    db.commit();db.refresh(job);return job
+    ).order_by(PipelineJob.priority.asc(),PipelineJob.created_at.asc()).limit(100)).all()
+    for job in candidates:
+        blockers=db.scalar(select(PipelineJob.id).where(
+            PipelineJob.session_id==job.session_id,
+            PipelineJob.priority<job.priority,
+            PipelineJob.status!="DONE"
+        ).limit(1))
+        if blockers:
+            continue
+        job.status="RUNNING";job.started_at=now;job.attempts+=1
+        db.commit();db.refresh(job);return job
+    return None
 
 def finish(db:Session,job:PipelineJob,result:dict|None=None):
     job.status="DONE";job.result_json=json.dumps(result or {},ensure_ascii=False);job.error="";job.finished_at=datetime.utcnow()
