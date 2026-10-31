@@ -11,8 +11,42 @@ def _baseline(conn):
     # ALTER existing tables here without deleting the user's local database.
     return None
 
+def _column_names(conn, table:str)->set[str]:
+    try:
+        rows=conn.execute(text(f"PRAGMA table_info({table})")).fetchall()
+        return {str(row[1]) for row in rows}
+    except Exception:
+        return set()
+
+def _creator_business_foundation(conn):
+    profile_cols=_column_names(conn,"profile_policies")
+    if "operator_timezone" not in profile_cols:
+        conn.execute(text("ALTER TABLE profile_policies ADD COLUMN operator_timezone VARCHAR(64) DEFAULT 'Europe/Warsaw'"))
+    if "audience_timezone" not in profile_cols:
+        conn.execute(text("ALTER TABLE profile_policies ADD COLUMN audience_timezone VARCHAR(64) DEFAULT 'Europe/Warsaw'"))
+
+    post_cols=_column_names(conn,"posts")
+    if "content_tier" not in post_cols:
+        conn.execute(text("ALTER TABLE posts ADD COLUMN content_tier VARCHAR(32) DEFAULT 'STANDARD'"))
+
+    slot_cols=_column_names(conn,"editorial_slots")
+    if "content_tier" not in slot_cols:
+        conn.execute(text("ALTER TABLE editorial_slots ADD COLUMN content_tier VARCHAR(32) DEFAULT 'STANDARD'"))
+
+    conn.execute(text("""
+        UPDATE profile_policies
+        SET region='US',
+            language='en',
+            timezone='America/New_York',
+            operator_timezone='Europe/Warsaw',
+            audience_timezone='America/New_York',
+            allowed_formats_json='["photo","carousel","reel"]'
+        WHERE profile_id='modelka'
+    """))
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
+    (2, "creator_business_foundation", _creator_business_foundation),
 ]
 
 def apply(engine:Engine)->dict:
