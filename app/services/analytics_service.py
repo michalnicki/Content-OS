@@ -76,6 +76,8 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
             "posts_per_week":strategy["frequency"]["posts_per_week"],
             "target_posts":strategy["frequency"]["target_posts"],
             "frequency_confidence":strategy["frequency"]["confidence"],
+            "frequency_experiment_active":strategy["frequency"].get("experiment_active",False),
+            "weekly_targets":strategy["frequency"].get("weekly_targets",[]),
             "format_mix":(strategy.get("formats") or {}).get("mix",{}),
             "format_confidence":(strategy.get("formats") or {}).get("confidence","low"),
             "top_themes":[
