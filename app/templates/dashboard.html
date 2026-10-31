@@ -107,6 +107,13 @@
           <button data-filter="picks" disabled title="AI Culling - kolejny etap">Picks</button>
           <button data-filter="duplicates" disabled title="AI Culling - kolejny etap">Podobne</button>
         </div>
+        <div id="librarySelectionBar" class="library-selection-bar" hidden>
+          <span><strong id="librarySelectionCount">0</strong> zaznaczono</span>
+          <div>
+            <button id="libraryAnalyzeSelected" class="button secondary">Analizuj zaznaczone</button>
+            <button id="libraryClearSelection" class="button secondary">Wyczyść</button>
+          </div>
+        </div>
         <div class="integration-note">
           <strong>Google Drive</strong> · wybierz folder lub wklej link do folderu z Drive. Import zapisuje indeks plików, nie pobiera całego archiwum.
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
@@ -226,6 +233,13 @@
         <aside class="asset-drawer calendar-drawer">
           <button class="asset-drawer-close" onclick="closeCalendarDetail()">×</button>
           <div id="calendarDrawerContent"></div>
+        </aside>
+      </div>
+      <div id="trendModal" class="asset-modal trend-modal" aria-hidden="true">
+        <button class="asset-modal-backdrop" onclick="closeTrendDetail()" aria-label="Zamknij"></button>
+        <aside class="asset-drawer trend-drawer">
+          <button class="asset-drawer-close" onclick="closeTrendDetail()">×</button>
+          <div id="trendDrawerContent"></div>
         </aside>
       </div>
       <div id="assetModal" class="asset-modal" aria-hidden="true">
