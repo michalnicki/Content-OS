@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import EditorialSlot, PipelineJob, Profile, SlotAsset
-from . import media_intelligence, prompt_agent, comfy_workflow
+from . import media_intelligence, prompt_agent, comfy_workflow, lmstudio_manager
 
 def execute_media_job(db: Session, job: PipelineJob) -> dict:
     payload = json.loads(job.payload_json or "{}")
@@ -35,6 +35,78 @@ def execute_media_job(db: Session, job: PipelineJob) -> dict:
         db.commit()
         return result
 
+    if mode == "fixed_comfy_session":
+        slot_ids=[int(x) for x in (payload.get("slot_ids") or [])]
+        slots=[]
+        for sid in slot_ids:
+            current=db.get(EditorialSlot,sid)
+            if current and current.session_id==job.session_id:
+                slots.append(current)
+        if not slots:
+            raise RuntimeError("Sesja generatywna nie ma poprawnych slotów")
+
+        profile_payload={
+            "id":profile.id,
+            "name":profile.name,
+            "description":profile.description,
+            "tone_prompt":profile.tone_prompt,
+        }
+        slot_payloads=[{
+            "id":x.id,
+            "theme":x.theme,
+            "format":x.format,
+            "objective":x.objective,
+            "scheduled_for":x.scheduled_for.isoformat(),
+            "rationale":x.rationale,
+            "creative_brief":json.loads(x.creative_brief_json or "{}"),
+        } for x in slots]
+
+        try:
+            progress=json.loads(job.result_json or "{}")
+        except Exception:
+            progress={}
+        if not isinstance(progress,dict) or progress.get("mode")!="fixed_comfy_session":
+            progress={"mode":"fixed_comfy_session","prompt_plan":None,"slot_batches":[]}
+
+        plan=progress.get("prompt_plan")
+        if not isinstance(plan,dict):
+            lmstudio_manager.restore_for_ai_stage("plan")
+            plan=prompt_agent.build_session_prompt_batch(slot_payloads,profile_payload)
+            progress["prompt_plan"]=plan
+            job.result_json=json.dumps(progress,ensure_ascii=False)
+            db.add(job);db.commit()
+
+        # Prompt planning is complete. Free Content OS local models before ComfyUI starts using VRAM.
+        gpu_release=lmstudio_manager.unload_managed()
+
+        by_slot={int(x.get("slot_id")):x for x in (plan.get("slots") or []) if isinstance(x,dict) and x.get("slot_id") is not None}
+        queued_ids={int(x.get("slot_id")) for x in (progress.get("slot_batches") or []) if isinstance(x,dict) and x.get("slot_id") is not None}
+        for slot in slots:
+            if slot.id in queued_ids:
+                slot.status="GENERATING"
+                continue
+            batch=by_slot.get(slot.id)
+            if not batch:
+                raise RuntimeError(f"Brak prompt batch dla slotu {slot.id}")
+            queued=comfy_workflow.queue_batch(batch,session_id=job.session_id,slot_id=slot.id)
+            progress.setdefault("slot_batches",[]).append({
+                "slot_id":slot.id,
+                "prompt_batch":batch,
+                "queued":queued,
+            })
+            slot.status="GENERATING"
+            job.result_json=json.dumps(progress,ensure_ascii=False)
+            db.add(slot);db.add(job);db.commit()
+
+        return {
+            "mode":"fixed_comfy_session",
+            "slot_batches":progress.get("slot_batches") or [],
+            "slot_count":len(slots),
+            "gpu_release":gpu_release,
+            "workflow_policy":"single_fixed_workflow_prompt_substitution_only",
+            "one_llm_call_for_session":True,
+        }
+
     if mode == "fixed_comfy_workflow":
         slot_payload = {
             "id": slot.id,
@@ -52,7 +124,9 @@ def execute_media_job(db: Session, job: PipelineJob) -> dict:
             "tone_prompt": profile.tone_prompt,
         }
         count = 18 if slot.format == "carousel" else 12
+        lmstudio_manager.restore_for_ai_stage("plan")
         batch = prompt_agent.build_prompt_batch(slot_payload, profile_payload, candidates=count)
+        lmstudio_manager.unload_managed()
         queued = comfy_workflow.queue_batch(batch, session_id=job.session_id, slot_id=slot.id)
         slot.status = "GENERATING"
         db.commit()
