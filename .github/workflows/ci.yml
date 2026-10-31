@@ -18,6 +18,7 @@ jobs:
       DATABASE_URL: sqlite:///./ci_content_os.db
       CONTENT_OS_AUTONOMY_ENABLED: "false"
       CONTENT_OS_AUTOPUBLISH_ENABLED: "false"
+      PYTHONPATH: "."
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,7 +41,7 @@ jobs:
       - name: Unit tests
         run: |
           python -m unittest discover -s tests -p "test_*.py"
-          pytest -q tests
+          python -m pytest -q tests
       - name: Import and API smoke
         run: |
           python - <<'PY'
