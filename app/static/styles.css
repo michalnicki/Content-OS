@@ -441,3 +441,19 @@ main{padding:26px 34px 42px}
   .library-selection-bar>div{width:100%}
   .library-selection-bar .button{flex:1}
 }
+
+
+/* Asset AI metadata */
+.asset-ai-detail{margin:4px 0 14px;padding:13px;border:1px solid #242c34;border-radius:12px;background:#11151a}
+.asset-ai-detail>span{font-size:9px;color:#77828e}
+.asset-ai-head{display:grid;gap:4px}
+.asset-ai-head>span,.asset-ai-issues>span{font-size:8px;color:#73808c;text-transform:uppercase;letter-spacing:.07em}
+.asset-ai-head strong{font-size:12px;line-height:1.45}
+.asset-ai-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.asset-ai-tags span{font-size:8px;padding:5px 7px;border-radius:999px;background:#1a2026;color:#aeb7c0;border:1px solid #29313a}
+.asset-ai-issues{margin-top:11px;padding-top:10px;border-top:1px solid #222a32;display:grid;gap:4px}
+.asset-ai-issues div{font-size:9px;color:#d39a9a}
+.asset-ai-ok{margin-top:10px;padding-top:10px;border-top:1px solid #222a32;font-size:9px;color:#82cda4}
+.asset-ai-empty{display:grid;gap:4px}
+.asset-ai-empty strong{font-size:10px;color:#dce2e7}
+.asset-ai-empty span{font-size:9px;line-height:1.45;color:#7d8995}
