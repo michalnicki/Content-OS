@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 import json
+import os
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from .models import Profile, ProfilePolicy, Post
@@ -70,7 +71,8 @@ def seed(db: Session):
             db.add(ProfilePolicy(profile_id=profile_id, **policy))
     db.commit()
 
-    if not db.scalar(select(Post.id).limit(1)):
+    demo_enabled=os.getenv("CONTENT_OS_SEED_DEMO_DATA","").strip().lower() in {"1","true","yes"}
+    if demo_enabled and not db.scalar(select(Post.id).limit(1)):
         now = datetime.now()
         db.add_all([
             Post(profile_id="michal", title="Mustang", format="carousel", category="automotive", caption="Pierwsza propozycja posta do akceptacji.", platforms=json.dumps(["instagram"]), status="WAITING_FOR_HUMAN", publish_at=now + timedelta(days=2)),
