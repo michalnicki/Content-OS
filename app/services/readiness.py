@@ -4,7 +4,7 @@ import shutil
 from pathlib import Path
 
 from ..research import provider_statuses
-from . import comfy_workflow, embedding_service, scheduler, autonomy, mobile_review, db_migrations, generative_qa, lmstudio_manager
+from . import comfy_workflow, embedding_service, scheduler, autonomy, mobile_review, db_migrations, generative_qa, lmstudio_manager, master_archive
 from ..database import engine
 from .integrations import all_statuses
 
@@ -26,6 +26,7 @@ def build_readiness()->dict:
         ("generative_qa","Generated-image QA",generative_qa.available(),os.getenv("CONTENT_OS_GENERATIVE_QA_MODEL","") or os.getenv("CONTENT_OS_VISION_MODEL","") or "uses Vision model",False),
         ("identity_reference","AI model identity reference",bool(os.getenv("CONTENT_OS_IDENTITY_REFERENCE_IMAGE","").strip() and Path(os.getenv("CONTENT_OS_IDENTITY_REFERENCE_IMAGE","")).is_file()),os.getenv("CONTENT_OS_IDENTITY_REFERENCE_IMAGE","") or "optional; identity score disabled without it",False),
         ("lmstudio_gpu_handoff","LM Studio GPU handoff",lmstudio_manager.enabled(),"automatic LM Studio unload/load before and after ComfyUI" if lmstudio_manager.enabled() else "optional; enable after local LM Studio v1 API verification",False),
+        ("master_archive","Generated master Drive archive",master_archive.enabled(),"background archive enabled" if master_archive.enabled() else "optional; verify Drive folder then enable",False),
     ]:
         items.append({"key":key,"label":label,"ready":bool(ready),"detail":detail,"required":required})
     integrations=all_statuses(test=False)
