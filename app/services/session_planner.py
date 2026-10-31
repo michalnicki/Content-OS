@@ -177,7 +177,7 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
         else:
             theme_name=theme.get("theme","general")
             rationale=f"{lane}: priorytet strategii {theme.get('priority_score',0)}; performance_confidence={theme.get('performance_confidence',0)}; market_confidence={theme.get('market_confidence',0)}."
-            refs=[]
+            refs=[int(x) for x in (theme.get("signal_ids") or [])[:8]]
         theme_counts[theme_name]=theme_counts.get(theme_name,0)+1
         # diversity safeguard for repeated non-event theme
         if theme_counts[theme_name]>max(2,round(target*0.25)) and not event and len(themes)>1:
