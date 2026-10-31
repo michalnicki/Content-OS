@@ -6,7 +6,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Asset, EditorialSlot, PostAsset, ReviewOption, SlotAsset
+from ..models import Asset, AssetEmbedding, AssetFingerprint, EditorialSlot, PostAsset, ReviewOption, SlotAsset
 
 ACTIVE_SLOT_STATES={
     "PLANNED","MEDIA_QUEUED","GENERATING","GENERATED","MEDIA_SELECTED",
@@ -90,6 +90,8 @@ def cleanup(db:Session,dry_run:bool=True,retention_days:int|None=None,limit:int=
             # SlotAsset/embeddings/fingerprints cascade only where DB FKs are enforced;
             # explicitly remove slot links to keep SQLite installations clean.
             db.query(SlotAsset).filter(SlotAsset.asset_id==asset.id).delete(synchronize_session=False)
+            db.query(AssetEmbedding).filter(AssetEmbedding.asset_id==asset.id).delete(synchronize_session=False)
+            db.query(AssetFingerprint).filter(AssetFingerprint.asset_id==asset.id).delete(synchronize_session=False)
             db.delete(asset)
             db.commit()
             deleted.append(item)
