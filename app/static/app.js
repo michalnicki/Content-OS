@@ -46,11 +46,13 @@ async function init(){
 }
 
 function switchView(name){
-  $$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name));
-  $$('.view').forEach(v=>v.classList.remove('active'));
-  $(`#${name}View`).classList.add('active');
-  $('#viewTitle').textContent=name==='chat'?'AI Chat':name==='settings'?'Integracje':name.charAt(0).toUpperCase()+name.slice(1);
-  if(name==='chat') setTimeout(()=>$('#chatInput').focus(),50);
+  $('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name));
+  $('.view').forEach(v=>v.classList.remove('active'));
+  $(`#${name}View`)?.classList.add('active');
+  const titles={dashboard:'Review',calendar:'Kalendarz',library:'Biblioteka',analytics:'Analityka',settings:'System',content:'Content',chat:'AI Chat'};
+  $('#viewTitle').textContent=titles[name]||name;
+  $('.view-actions').forEach(x=>x.classList.toggle('active',x.dataset.forView===name));
+  if(name==='chat') setTimeout(()=>$('#chatInput')?.focus(),50);
 }
 
 async function refresh(){
@@ -76,6 +78,7 @@ async function refresh(){
   renderPipelineSessions();
   if(window.renderVisualCalendar) window.renderVisualCalendar(); else renderCalendar();
   renderAssets();
+  renderShellStatus();
   if(window.renderAnalyticsDashboard) window.renderAnalyticsDashboard();
 }
 
@@ -174,9 +177,79 @@ function renderCalendar(){
   const list=[...state.posts].filter(p=>p.publish_at).sort((a,b)=>new Date(a.publish_at)-new Date(b.publish_at));
   $('#calendarList').innerHTML=list.length?list.map(p=>`<div class="calendar-row"><div class="date">${fmtDate(p.publish_at)}</div><div><strong>${esc(p.title)}</strong><div class="caption">${esc(p.category)}</div></div><div>${p.status}</div></div>`).join(''):'<div class="empty">Brak zaplanowanych publikacji.</div>';
 }
-function renderAssets(){
-  $('#assetGrid').innerHTML=state.assets.length?state.assets.map(a=>`<div class="asset"><div style="position:relative"><img class="asset-thumb" src="/api/assets/${a.id}/preview" loading="lazy"/>${a.media_type==='video'?'<span class="video-badge">VIDEO</span>':''}</div><div class="file">${esc(a.filename)}</div><div class="meta"><span class="pill">${a.media_type}</span><span class="pill">${a.status}</span></div><div class="path">${esc(a.path)}</div></div>`).join(''):'<div class="empty">Folder jeszcze nie zawiera zarejestrowanych assetów.</div>';
+let libraryFilter='all';
+
+function assetAnalysisState(a){
+  if(a.ai_score!==null&&a.ai_score!==undefined) return {label:'Gotowe',cls:'ready'};
+  const s=String(a.status||'NEW').toUpperCase();
+  if(['ERROR','FAILED'].includes(s)) return {label:'Błąd',cls:'error'};
+  if(['AI_REVIEWED','ANALYZED'].includes(s)) return {label:'Gotowe',cls:'ready'};
+  return {label:'Do analizy',cls:'pending'};
 }
+function visibleAssets(){
+  return state.assets.filter(a=>{
+    const st=assetAnalysisState(a);
+    if(libraryFilter==='ready') return st.cls==='ready';
+    if(libraryFilter==='unreviewed') return st.cls==='pending';
+    if(libraryFilter==='video') return a.media_type==='video';
+    return true;
+  });
+}
+function renderAssets(){
+  const root=$('#assetGrid'); if(!root)return;
+  const rows=visibleAssets();
+  root.innerHTML=rows.length?rows.map(a=>{
+    const st=assetAnalysisState(a);
+    const score=a.ai_score!==null&&a.ai_score!==undefined?Math.round(Number(a.ai_score)):'';
+    return `<button class="media-card" onclick="openAssetDetail(${a.id})">
+      <div class="media-card-visual">
+        <img src="/api/assets/${a.id}/preview" loading="lazy" alt="${esc(a.filename)}"/>
+        <span class="asset-state ${st.cls}">${esc(st.label)}</span>
+        ${a.media_type==='video'?'<span class="media-type-badge">VIDEO</span>':''}
+        ${score!==''?`<span class="quality-score">${score}</span>`:''}
+      </div>
+      <div class="media-card-meta">
+        <strong title="${esc(a.filename)}">${esc(a.filename)}</strong>
+        <span>${esc(a.media_type)} · ${fmtDate(a.created_at)}</span>
+      </div>
+    </button>`;
+  }).join(''):`<div class="library-empty"><strong>${state.assets.length?'Brak materiałów w tym filtrze':'Biblioteka jest pusta'}</strong><span>${state.assets.length?'Zmień filtr, aby zobaczyć pozostałe assety.':'Dodaj źródło lokalne lub Google Drive. Miniatury pojawią się tutaj od razu po indeksowaniu.'}</span></div>`;
+}
+function openAssetDetail(id){
+  const a=state.assets.find(x=>x.id===id);if(!a)return;
+  const st=assetAnalysisState(a);
+  const score=a.ai_score!==null&&a.ai_score!==undefined?Math.round(Number(a.ai_score)):'—';
+  const root=$('#assetDrawerContent'); if(!root)return;
+  root.innerHTML=`<div class="asset-detail-preview"><img src="/api/assets/${a.id}/preview" alt="${esc(a.filename)}"></div>
+    <div class="asset-detail-body">
+      <div class="asset-detail-title"><div><span class="eyebrow">ASSET #${a.id}</span><h3>${esc(a.filename)}</h3></div><span class="asset-state ${st.cls}">${esc(st.label)}</span></div>
+      <div class="asset-detail-kpis">
+        <article><span>AI quality</span><strong>${score}</strong></article>
+        <article><span>Typ</span><strong>${esc(a.media_type)}</strong></article>
+        <article><span>Status</span><strong>${esc(a.status||'NEW')}</strong></article>
+      </div>
+      <div class="asset-detail-section"><span>Źródło / ścieżka</span><code>${esc(a.path)}</code></div>
+      <div class="asset-detail-section future"><span>Media Intelligence</span><p>Scene grouping, ranking serii, podobne ujęcia i AI culling pojawią się tutaj w kolejnych etapach.</p></div>
+    </div>`;
+  $('#assetModal')?.classList.add('open');
+  $('#assetModal')?.setAttribute('aria-hidden','false');
+}
+function closeAssetDetail(){
+  $('#assetModal')?.classList.remove('open');
+  $('#assetModal')?.setAttribute('aria-hidden','true');
+}
+function renderShellStatus(){
+  const label=$('#sidebarSystemLabel'),detail=$('#sidebarSystemDetail'); if(!label||!detail)return;
+  const active=(state.sessions||[]).find(s=>['NEW','QUEUED','RUNNING','STRATEGY_READY','PLANNED'].includes(String(s.status||'')));
+  if(active){label.textContent='System pracuje';detail.textContent='Produkcja treści w toku';return;}
+  if(state.review?.length){label.textContent='Czeka na Ciebie';detail.textContent=state.review.length+' propozycji do decyzji';return;}
+  label.textContent='System online';detail.textContent=state.assets.length?state.assets.length+' materiałów w bibliotece':'Brak podpiętych mediów';
+}
+window.openAssetDetail=openAssetDetail;window.closeAssetDetail=closeAssetDetail;
+document.addEventListener('click',e=>{
+  const tab=e.target.closest?.('#libraryTabs button:not([disabled])');
+  if(tab){libraryFilter=tab.dataset.filter||'all';$('#libraryTabs button').forEach(x=>x.classList.toggle('active',x===tab));renderAssets();}
+});
 async function setStatus(id,status){
   await api(`/api/posts/${id}/status`,{method:'PATCH',body:JSON.stringify({status})}); toast(status==='APPROVED'?'Zatwierdzone':'Status zmieniony'); await refresh();
 }
@@ -234,7 +307,7 @@ async function loadIntegrations(){
       api('/api/integrations'),api('/api/readiness'),api('/api/system/health'),
       api('/api/publication/unknown?profile_id='+encodeURIComponent(state.profileId))
     ]);
-    renderIntegrations();renderReadiness();renderSystemHealth();renderPublicationExceptions();
+    renderIntegrations();renderReadiness();renderSystemHealth();renderPublicationExceptions();renderShellStatus();
   }catch(e){console.error(e);}
 }
 function renderReadiness(){
