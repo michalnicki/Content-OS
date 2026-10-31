@@ -1,15 +1,16 @@
-# Content OS — V0.3 integration foundation
+# Content OS — autonomous editorial system · active development
 
-Lokalny, wieloprofilowy system do zarządzania treściami i późniejszej automatycznej publikacji.
+Lokalny, wieloprofilowy system do autonomicznego researchu, planowania, produkcji, selekcji, review, publikacji i analizy treści.
 
 ## Co działa
 
 - profile: Michał, Modelka AI, Kulinarny, Publicystyka
-- Dashboard / Content / Calendar / Library / Analytics / AI Chat / Integracje
+- Review / Content / wizualny Calendar / Library / Analytics / Integracje
 - skanowanie lokalnych folderów, deduplikacja SHA-256, miniatury
-- AI Chat / Copy Studio przez OpenAI Responses API
+- lokalny planner/copy/vision/embeddings przez OpenAI-compatible API (np. LM Studio), OpenAI opcjonalnie
 - osobna historia i prompt stylu dla każdego profilu
 - panel statusów i testów integracji
+- trwałe Session/Job Queue, research providers, Strategy Engine, Session Planner, Media Intelligence, AI Quality i scheduler
 - warstwa publikacji `publish(post)`: asset -> R2 -> adapter platformy
 - per-profile konfiguracja kont Meta/TikTok w `secrets/accounts.json`
 
@@ -148,3 +149,36 @@ Dzięki temu Michał, Modelka, Kulinarny i Publicystyka mogą mieć całkowicie 
 - AI Vision i clustering archiwum
 - zapis copy jako draft posta
 - analytics i feedback loop
+
+
+## Autonomia
+
+Po skonfigurowaniu lokalnych modeli można włączyć:
+`CONTENT_OS_AUTONOMY_ENABLED=true`.
+
+Worker:
+1. pobiera własne statystyki i research,
+2. buduje strategię oraz częstotliwość,
+3. tworzy miesięczne sloty,
+4. indeksuje Vision/embeddings,
+5. dobiera media albo wysyła batch promptów do jednego stałego workflow ComfyUI,
+6. przepuszcza wynik przez AI Quality,
+7. pisze copy,
+8. wystawia maksymalnie trzy warianty do Review.
+
+Rolling replenishment pilnuje minimalnego pokrycia kalendarza. Autopublishing jest osobnym przełącznikiem i domyślnie pozostaje wyłączony do testu E2E.
+
+### Research
+
+Źródła są wymienne i normalizowane do `ResearchSignal`. Obecnie obsługiwane lub przygotowane:
+- kalendarz polskich świąt,
+- własne wyniki Instagram/Facebook,
+- Brave News Search (opcjonalny klucz),
+- SerpApi Google Trends (opcjonalny klucz),
+- Reddit Data API po zatwierdzeniu dostępu,
+- oficjalne Google Trends alpha / TikTok Research jako gated providers.
+
+### Stały workflow ComfyUI
+
+Profil modelki AI używa jednego workflow API wskazanego przez `COMFYUI_MODEL_WORKFLOW_FILE`.
+Content OS nie przebudowuje grafu. Podmienia wyłącznie przygotowane sloty promptów/seed/prefix i kolejkowuje batch.
