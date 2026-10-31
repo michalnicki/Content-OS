@@ -7,12 +7,13 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..models import PipelineStatus, Post, PostAsset
 from .publisher import publish_to_platform
+from .time_utils import local_now
 
 def enabled()->bool:
     return os.getenv("CONTENT_OS_AUTOPUBLISH_ENABLED","").strip().lower() in {"1","true","yes"}
 
 def run_due_once(db:Session,limit:int=10)->dict:
-    now=datetime.utcnow()
+    now=local_now()
     posts=db.scalars(
         select(Post).where(
             Post.status==PipelineStatus.SCHEDULED.value,
@@ -38,7 +39,7 @@ def run_due_once(db:Session,limit:int=10)->dict:
                     post.profile_id,platform,post.format,post.caption,asset_paths,post.title
                 ))
             post.status=PipelineStatus.PUBLISHED.value
-            post.published_at=datetime.utcnow()
+            post.published_at=local_now()
             post.external_id=json.dumps(results,ensure_ascii=False)[:4000]
             db.commit()
             published.append({"post_id":post.id,"results":results})
