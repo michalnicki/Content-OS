@@ -300,6 +300,24 @@ class ProfilePolicy(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class BusinessEvent(Base):
+    __tablename__ = "business_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    post_id: Mapped[int | None] = mapped_column(ForeignKey("posts.id", ondelete="SET NULL"), nullable=True, index=True)
+    platform: Mapped[str] = mapped_column(String(32), default="", index=True)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    external_user_id: Mapped[str] = mapped_column(String(250), default="", index=True)
+    tracking_key: Mapped[str] = mapped_column(String(250), default="", index=True)
+    content_tier: Mapped[str] = mapped_column(String(32), default="STANDARD", index=True)
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
+    amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    currency: Mapped[str] = mapped_column(String(8), default="USD")
+    occurred_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    raw_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
 class PublicationAttempt(Base):
     __tablename__ = "publication_attempts"
     __table_args__ = (UniqueConstraint("post_id", "platform", name="uq_post_publication_platform"),)
