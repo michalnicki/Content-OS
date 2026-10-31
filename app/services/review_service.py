@@ -86,6 +86,7 @@ def reject_option(db:Session,option_id:int,note:str="")->dict:
     option.status="REJECTED"
     db.add(option)
     db.add(ReviewFeedback(profile_id=slot.profile_id,slot_id=slot.id,option_id=option.id,action="REJECT",note=note[:2000]))
+    db.flush()
     remaining=db.scalar(select(ReviewOption.id).where(
         ReviewOption.slot_id==slot.id,ReviewOption.status=="READY"
     ))
