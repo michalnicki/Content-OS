@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from ..models import ContentSession, EditorialSlot, ResearchSignal
 from .strategy_engine import build_strategy
 from .time_utils import local_now
+from . import profile_policy
 
 DEFAULT_HOURS=[18,19,17,20,18,19,16]
 
@@ -73,9 +74,13 @@ def _distributed_sequence(weights:dict[str,float],total:int,order:list[str])->li
     positioned.sort()
     return [k for _,_,k in positioned][:total]
 
-def _format_sequence(strategy:dict,total:int)->list[str]:
-    mix=((strategy.get("formats") or {}).get("mix") or {"photo":0.4,"carousel":0.3,"reel":0.3})
-    return _distributed_sequence(mix,total,["photo","carousel","reel"])
+def _format_sequence(strategy:dict,total:int,allowed:list[str])->list[str]:
+    allowed=[x for x in ["photo","carousel","reel"] if x in set(allowed)]
+    if not allowed:
+        allowed=["photo"]
+    raw=((strategy.get("formats") or {}).get("mix") or {"photo":0.4,"carousel":0.3,"reel":0.3})
+    mix={k:float(raw.get(k,0)) for k in allowed}
+    return _distributed_sequence(mix,total,allowed)
 
 def _timing_hours(strategy:dict,weekday:int,count:int)->list[int]:
     slots=((strategy.get("timing") or {}).get("slots") or [])
@@ -123,9 +128,14 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
         start=(existing.scheduled_for+timedelta(days=1)).replace(hour=0,minute=0,second=0,microsecond=0)
     end=start+timedelta(days=horizon_days)
     events=_event_map(db,session.profile_id,start,end)
-    target=int(strategy["frequency"]["target_posts"])
+    policy=profile_policy.get(db,session.profile_id)
+    allowed=profile_policy.allowed_formats(db,session.profile_id)
+    daily_cap=max(1,int(policy.daily_post_cap if policy else 3))
+    target=min(int(strategy["frequency"]["target_posts"]),horizon_days*daily_cap)
     lanes=_lane_sequence(strategy["allocation"],target)
-    formats=_format_sequence(strategy,target)
+    formats=_format_sequence(strategy,target,allowed)
+    platform=(policy.primary_platform if policy else "instagram")
+    generation_mode=(policy.generation_mode if policy else "existing_media")
     themes=strategy.get("themes",[])
     slots=[]
     theme_counts={}
@@ -170,7 +180,7 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
             "theme":theme_name,
             "lane":lane,
             "format":fmt,
-            "platform":"instagram",
+            "platform":platform,
             "objective":objective,
             "rationale":rationale,
             "media_query":theme_name,
@@ -179,13 +189,17 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
                 "objective":objective,
                 "format":fmt,
                 "constraints":["use authentic profile media when available","avoid repetitive concepts","respect event context"],
-                "generation_mode":"existing_media_or_fixed_comfy_workflow"
+                "generation_mode":generation_mode
             },
             "research_refs":refs,
             "strategy_score":theme.get("priority_score",0.0),
         }
         slots.append(slot)
-    return {"strategy":strategy,"slots":slots,"horizon_days":horizon_days,"generated_at":local_now().isoformat()}
+    return {
+        "strategy":strategy,"slots":slots,"horizon_days":horizon_days,
+        "policy":{"allowed_formats":allowed,"daily_post_cap":daily_cap,"primary_platform":platform,"generation_mode":generation_mode},
+        "generated_at":local_now().isoformat()
+    }
 
 def persist_plan(db:Session, session:ContentSession, plan:dict)->list[EditorialSlot]:
     existing={x.slot_key:x for x in db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session.id)).all()}
