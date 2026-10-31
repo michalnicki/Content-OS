@@ -42,12 +42,14 @@ def loaded_managed()->list[dict]:
     out=[]
     for model in list_models():
         key=str(model.get("key") or "")
-        if key not in wanted:
-            continue
         for instance in model.get("loaded_instances") or []:
+            instance_id=str(instance.get("id") or "")
+            if key not in wanted and instance_id not in wanted:
+                continue
             out.append({
                 "model":key,
-                "instance_id":str(instance.get("id") or ""),
+                "requested_name":instance_id if instance_id in wanted else key,
+                "instance_id":instance_id,
                 "config":instance.get("config") or {},
                 "type":model.get("type"),
             })
@@ -79,7 +81,7 @@ def load_model(model:str,context_length:int|None=None)->dict:
         return {"enabled":enabled(),"loaded":False,"model":model}
     # Avoid duplicate instances if JIT or a prior stage already restored it.
     for item in loaded_managed():
-        if item["model"]==model:
+        if item["model"]==model or item.get("instance_id")==model or item.get("requested_name")==model:
             return {"enabled":True,"loaded":True,"already_loaded":True,"model":model,"instance_id":item["instance_id"]}
     payload={"model":model,"flash_attention":True,"echo_load_config":True}
     if context_length:
