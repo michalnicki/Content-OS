@@ -1,0 +1,2 @@
+Temporary CI validation branch for current Content OS main state.
+Review modify path validation.
