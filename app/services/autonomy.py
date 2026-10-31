@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import ContentSession, EditorialSlot, PipelineJob, Profile
+from ..models import ContentSession, EditorialSlot, PipelineJob, Profile, ProfilePolicy
 from ..research import collect_research
 from . import comfy_collector, job_queue, job_runner, library_indexer, performance_ingest, theme_classifier
 from .time_utils import local_now, utc_now
@@ -28,10 +28,13 @@ def _profile_scope(db:Session)->list[Profile]:
     raw=os.getenv("CONTENT_OS_AUTONOMY_PROFILES","").strip()
     stmt=select(Profile).where(Profile.active.is_(True)).order_by(Profile.created_at)
     profiles=db.scalars(stmt).all()
-    if not raw or raw=="*":
-        return profiles
-    allowed={x.strip() for x in raw.split(",") if x.strip()}
-    return [p for p in profiles if p.id in allowed]
+    if raw and raw!="*":
+        allowed={x.strip() for x in raw.split(",") if x.strip()}
+        return [p for p in profiles if p.id in allowed]
+    enabled_ids=set(db.scalars(select(ProfilePolicy.profile_id).where(
+        ProfilePolicy.autonomy_enabled.is_(True)
+    )).all())
+    return [p for p in profiles if p.id in enabled_ids]
 
 def create_cycle(db:Session,profile_id:str,goal:str="Autonomous rolling editorial cycle")->ContentSession:
     session=job_queue.create_session(db,profile_id,goal=goal,kind="editorial_cycle",context={"autonomous":True})
