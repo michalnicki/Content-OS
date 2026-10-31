@@ -1,4 +1,4 @@
-const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString().slice(0,10), chat: [], aiStatus: null, integrations: [], readiness: null };
+const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString().slice(0,10), chat: [], aiStatus: null, integrations: [], readiness: null, sessions: [] };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const fmtDate = (v) => v ? new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)) : 'bez terminu';
@@ -52,21 +52,23 @@ async function refresh(){
   const profile=state.profiles.find(p=>p.id===state.profileId);
   $('#profileDescription').textContent=profile?.description||'';
   const month=state.calendarMonth;
-  const [overview,posts,assets,review,calendar,analytics]=await Promise.all([
+  const [overview,posts,assets,review,calendar,analytics,sessions]=await Promise.all([
     api(`/api/overview/${state.profileId}`),
     api(`/api/posts?profile_id=${state.profileId}`),
     api(`/api/assets?profile_id=${state.profileId}`),
     api(`/api/review/${state.profileId}`),
     api(`/api/calendar/${state.profileId}?month=${encodeURIComponent(month)}`),
-    api(`/api/analytics/${state.profileId}?days=90`)
+    api(`/api/analytics/${state.profileId}?days=90`),
+    api(`/api/sessions?profile_id=${state.profileId}&limit=8`)
   ]);
-  state.posts=posts; state.assets=assets; state.review=review; state.calendar=calendar; state.analytics=analytics;
+  state.posts=posts; state.assets=assets; state.review=review; state.calendar=calendar; state.analytics=analytics; state.sessions=sessions;
   $('#waitingCount').textContent=review.length;
   $('#scheduledCount').textContent=(overview.counts.SCHEDULED||0)+(overview.counts.APPROVED||0);
   $('#publishedCount').textContent=(overview.counts.PUBLISHED||0)+(overview.counts.ANALYZED||0);
   $('#assetCount').textContent=overview.total_assets;
   renderQueue(review);
   renderContent();
+  renderPipelineSessions();
   if(window.renderVisualCalendar) window.renderVisualCalendar(); else renderCalendar();
   renderAssets();
   if(window.renderAnalyticsDashboard) window.renderAnalyticsDashboard();
@@ -145,6 +147,18 @@ function renderQueue(posts){
   const root=$('#queue');
   if(!posts.length){root.innerHTML='<div class="empty">Brak treści wymagających uwagi.</div>';return;}
   root.innerHTML=posts.map(p=>`<article class="post-card"><div><h3>${esc(p.title||'Bez tytułu')}</h3><div class="meta"><span class="pill">${p.format}</span><span class="pill">${esc(p.category||'bez kategorii')}</span><span class="pill">${p.status}</span><span class="pill">${fmtDate(p.publish_at)}</span></div><div class="caption">${esc(p.caption||'Brak copy')}</div></div><div class="card-actions">${p.status==='WAITING_FOR_HUMAN'?`<button class="button primary" onclick="setStatus(${p.id},'APPROVED')">✓ Approve</button><button class="button danger" onclick="setStatus(${p.id},'REJECTED')">Reject</button>`:`<button class="button secondary" onclick="setStatus(${p.id},'WAITING_FOR_HUMAN')">Cofnij</button>`}</div></article>`).join('');
+}
+
+function renderPipelineSessions(){
+  const root=$('#pipelineSessions');if(!root)return;
+  if(!state.sessions.length){root.innerHTML='<div class="empty">Brak sesji pipeline.</div>';return;}
+  root.innerHTML=state.sessions.map(s=>{
+    const stages=(s.jobs||[]).filter((j,i,a)=>i===a.findIndex(x=>x.type===j.type)).map(j=>{
+      const cls=String(j.status||'').toLowerCase().replace('_','-');
+      return `<div class="pipeline-stage ${cls}"><span></span><strong>${esc(j.type)}</strong><small>${esc(j.status)}</small></div>`;
+    }).join('');
+    return `<article class="pipeline-session"><div class="pipeline-session-head"><div><strong>Sesja #${s.id}</strong><span>${esc(s.goal||s.kind)}</span></div><span class="pill">${esc(s.status)}</span></div><div class="pipeline-stages">${stages}</div></article>`;
+  }).join('');
 }
 
 function renderContent(){
