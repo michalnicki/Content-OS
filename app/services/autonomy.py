@@ -9,7 +9,7 @@ from ..models import ContentSession, EditorialSlot, PipelineJob, Profile, Profil
 from ..research import collect_research
 from ..research.topics import build_topics
 from ..research.synthesizer import synthesize
-from . import comfy_collector, job_queue, job_runner, library_indexer, performance_ingest, theme_classifier, profile_policy
+from . import comfy_collector, comfyui_api, job_queue, job_runner, library_indexer, performance_ingest, theme_classifier, profile_policy, lmstudio_manager
 from .time_utils import local_now, utc_now
 
 DEFAULT_STAGES=[
@@ -91,7 +91,17 @@ def collect_external(db:Session,limit:int=4)->dict:
             except Exception:pass
             result=comfy_collector.collect_generated_assets(db,job)
             if result.get("ready_for_quality"):
-                job_queue.finish(db,job,{"generation":old,"collection":result})
+                other_media=db.scalar(select(PipelineJob.id).where(
+                    PipelineJob.session_id==job.session_id,
+                    PipelineJob.job_type=="MEDIA_SELECT_OR_GENERATE",
+                    PipelineJob.id!=job.id,
+                    PipelineJob.status.in_(["PENDING","RUNNING","WAITING_EXTERNAL"])
+                ).limit(1))
+                handoff={}
+                if not other_media:
+                    handoff["comfy_free"]=comfyui_api.free_memory(unload_models=True,free_cache=True)
+                    handoff["lmstudio_restore"]=lmstudio_manager.restore_for_ai_stage("quality")
+                job_queue.finish(db,job,{"generation":old,"collection":result,"gpu_handoff":handoff})
                 completed.append(job.id)
             elif result.get("errors") and not result.get("pending_prompt_ids"):
                 job_queue.fail(db,job,json.dumps(result["errors"],ensure_ascii=False),retry_delay_seconds=120)
@@ -142,6 +152,7 @@ def maintenance_index(db:Session)->dict|None:
     if not os.getenv("CONTENT_OS_VISION_MODEL","").strip():
         return None
     batch=max(1,int(os.getenv("CONTENT_OS_MAINTENANCE_INDEX_BATCH","8") or "8"))
+    lmstudio_manager.restore_for_ai_stage("quality")
     for profile in _profile_scope(db):
         result=library_indexer.process_batch(db,profile.id,batch)
         if result.get("processed") or result.get("errors"):
