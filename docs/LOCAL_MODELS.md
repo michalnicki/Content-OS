@@ -10,10 +10,10 @@ The RTX 5080 is treated as a shared compute device, not as permanently reserved 
 
 Canonical AI-model sequence:
 1. LM Studio loads planner.
-2. ONE Session Prompt Agent call plans prompts for every AI-model slot in the content session.
+2. The editorial cycle is split into bounded generation sessions (default prompt budget: ~60 candidates). ONE Session Prompt Agent call plans every prompt inside each generation session; never one LLM call per image.
 3. Content OS unloads managed LM Studio models through the official LM Studio v1 model-management API.
-4. ComfyUI runs the complete fixed-workflow generation queue.
-5. When every prompt in the generation session is finished, Content OS asks ComfyUI to unload model/cache memory.
+4. ComfyUI runs the complete fixed-workflow queue for that generation session.
+5. When every prompt in that generation session is finished, Content OS asks ComfyUI to unload model/cache memory. If another generation session remains, planner is restored; after the last one, Vision/QA is restored.
 6. Content OS restores the local Vision/generative-QA model.
 7. QA rejects failures and ranks survivors.
 8. Planner/copy model is restored for Copy.
