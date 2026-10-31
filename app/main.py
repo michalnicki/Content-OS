@@ -143,7 +143,7 @@ def serialize_post(post: Post) -> PostOut:
         platforms = []
     return PostOut(
         id=post.id, profile_id=post.profile_id, title=post.title, format=post.format,
-        category=post.category, caption=post.caption, platforms=platforms,
+        category=post.category, content_tier=post.content_tier, caption=post.caption, platforms=platforms,
         status=post.status, publish_at=post.publish_at, published_at=post.published_at,
         created_at=post.created_at, assets=[AssetOut.model_validate(a) for a in assets]
     )
@@ -178,7 +178,7 @@ def create_post(payload: PostCreate, db: Session = Depends(get_db)):
         raise HTTPException(404, "Profile not found")
     post = Post(
         profile_id=payload.profile_id, title=payload.title, format=payload.format,
-        category=payload.category, caption=payload.caption,
+        category=payload.category, content_tier=payload.content_tier, caption=payload.caption,
         platforms=json.dumps(payload.platforms, ensure_ascii=False),
         status=PipelineStatus.WAITING_FOR_HUMAN.value, publish_at=payload.publish_at
     )
@@ -203,6 +203,8 @@ def update_post(post_id: int, payload: PostUpdate, db: Session = Depends(get_db)
         post.title = payload.title.strip()
     if payload.category is not None:
         post.category = payload.category.strip()
+    if payload.content_tier is not None:
+        post.content_tier = payload.content_tier
     if payload.caption is not None:
         post.caption = payload.caption
     if payload.platforms is not None:
@@ -988,10 +990,12 @@ def update_profile_policy(profile_id:str, payload:ProfilePolicyUpdate, db:Sessio
         allowed=[x for x in data.pop("allowed_formats") if x in {"photo","carousel","reel","text"}]
         if not allowed: raise HTTPException(400,"At least one allowed format is required")
         row.allowed_formats_json=json.dumps(allowed,ensure_ascii=False)
-    if "timezone" in data:
+    timezone_keys=[x for x in ("timezone","operator_timezone","audience_timezone") if x in data]
+    if timezone_keys:
         from zoneinfo import ZoneInfo
-        try: ZoneInfo(data["timezone"])
-        except Exception: raise HTTPException(400,"Invalid timezone")
+        for key in timezone_keys:
+            try: ZoneInfo(data[key])
+            except Exception: raise HTTPException(400,f"Invalid {key}")
     for key,value in data.items():
         setattr(row,key,value.strip() if isinstance(value,str) else value)
     db.commit();db.refresh(row)
