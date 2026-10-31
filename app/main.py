@@ -735,18 +735,10 @@ def list_editorial_slots(session_id:int, db:Session=Depends(get_db)):
 
 @app.patch("/api/slots/{slot_id}/schedule")
 def update_editorial_slot_schedule(slot_id:int, payload:SlotScheduleUpdate, db:Session=Depends(get_db)):
-    slot=db.get(EditorialSlot,slot_id)
-    if not slot: raise HTTPException(404,"Editorial slot not found")
-    slot.scheduled_for=payload.scheduled_for
-    if slot.post_id:
-        post=db.get(Post,slot.post_id)
-        if post:
-            post.publish_at=payload.scheduled_for
-            db.add(post)
-    db.add(slot)
-    db.commit()
-    db.refresh(slot)
-    return {"id":slot.id,"scheduled_for":slot.scheduled_for,"post_id":slot.post_id}
+    try:
+        return calendar_service.reschedule_slot(db,slot_id,payload.scheduled_for)
+    except RuntimeError as exc:
+        raise HTTPException(404,str(exc))
 
 
 @app.post("/api/sessions/{session_id}/queue-media")
