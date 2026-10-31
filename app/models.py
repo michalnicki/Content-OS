@@ -231,3 +231,17 @@ class ReviewFeedback(Base):
     action: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     note: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class AssetEmbedding(Base):
+    __tablename__ = "asset_embeddings"
+    __table_args__ = (UniqueConstraint("asset_id", "model", name="uq_asset_embedding_model"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"), index=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    model: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
+    source_text: Mapped[str] = mapped_column(Text, default="")
+    vector_json: Mapped[str] = mapped_column(Text, nullable=False)
+    dimensions: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
