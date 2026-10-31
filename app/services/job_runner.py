@@ -28,11 +28,15 @@ def _profile_topics(profile:Profile)->list[str]:
 def _run_research(db:Session,job:PipelineJob)->dict:
     profile=db.get(Profile,job.profile_id)
     if not profile:raise RuntimeError("Profile not found")
-    performance={"skipped":True}
+    performance={"instagram":{"skipped":True},"facebook":{"skipped":True}}
     try:
-        performance=performance_ingest.ingest_instagram_performance(db,job.profile_id,50)
+        performance["instagram"]=performance_ingest.ingest_instagram_performance(db,job.profile_id,50)
     except Exception as exc:
-        performance={"error":str(exc)}
+        performance["instagram"]={"error":str(exc)}
+    try:
+        performance["facebook"]=performance_ingest.ingest_facebook_performance(db,job.profile_id,50)
+    except Exception as exc:
+        performance["facebook"]={"error":str(exc)}
     classification={"skipped":True}
     try:
         classification=theme_classifier.classify_recent(db,job.profile_id,60)
