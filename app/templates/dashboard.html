@@ -179,6 +179,13 @@
         <div id="integrationsGrid" class="integrations-grid"></div>
       </section>
 
+      <div id="calendarModal" class="asset-modal calendar-modal" aria-hidden="true">
+        <button class="asset-modal-backdrop" onclick="closeCalendarDetail()" aria-label="Zamknij"></button>
+        <aside class="asset-drawer calendar-drawer">
+          <button class="asset-drawer-close" onclick="closeCalendarDetail()">×</button>
+          <div id="calendarDrawerContent"></div>
+        </aside>
+      </div>
       <div id="assetModal" class="asset-modal" aria-hidden="true">
         <button class="asset-modal-backdrop" onclick="closeAssetDetail()" aria-label="Zamknij"></button>
         <aside class="asset-drawer">
