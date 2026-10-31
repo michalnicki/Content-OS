@@ -145,11 +145,11 @@ Dzięki temu Michał, Modelka, Kulinarny i Publicystyka mogą mieć całkowicie 
 
 - lokalny test E2E całego pipeline'u na realnej bibliotece i RTX 5080
 - weryfikacja publikacji Meta na koncie testowym przed włączeniem autopublishing
-- Telegram inline approve/reject
-- perceptual/image clustering i mocniejszy near-duplicate detection
-- zaawansowany identity/anatomy QA dla generacji
-- automatyczna archiwizacja masterów i retencja render scratch
+- lokalna walidacja jednego pełnego AI-model cycle na RTX 5080 i finalnym workflow ComfyUI
+- realny test jakości wybranego planner/Vision/embedding modelu na własnym archiwum
+- końcowe strojenie progów Quality Gate i eksperymentów częstotliwości na rzeczywistych danych
 - OAuth Meta/TikTok z dashboardu zamiast ręcznej konfiguracji tokenów
+- mocniejsza analiza wideo niż pojedynczy poster frame
 - migracja bazy dopiero gdy realna równoległość uzasadni odejście od SQLite
 
 Pełna kolejność: `docs/EXECUTION_PLAN.md`.
@@ -164,11 +164,12 @@ Worker:
 1. pobiera własne statystyki i research,
 2. buduje strategię oraz częstotliwość,
 3. tworzy miesięczne sloty,
-4. indeksuje Vision/embeddings,
-5. dobiera media albo wysyła batch promptów do jednego stałego workflow ComfyUI,
-6. przepuszcza wynik przez AI Quality,
-7. pisze copy,
-8. wystawia maksymalnie trzy warianty do Review.
+4. Creative Planner zamienia abstrakcyjne tematy na konkretne wizualne briefy,
+5. indeksuje Vision/embeddings,
+6. dobiera media albo dzieli modelkę na kontrolowane generation sessions i wysyła je do jednego stałego workflow ComfyUI,
+7. przepuszcza wynik przez AI Quality, w tym generative anatomy/artifact QA,
+8. pisze copy na podstawie finalnych mediów + research provenance,
+9. wystawia maksymalnie trzy warianty do Review.
 
 Rolling replenishment pilnuje minimalnego pokrycia kalendarza. Autopublishing jest osobnym przełącznikiem i domyślnie pozostaje wyłączony do testu E2E.
 
@@ -181,9 +182,10 @@ Rolling replenishment pilnuje minimalnego pokrycia kalendarza. Autopublishing je
 - SerpApi Google Trends (opcjonalny klucz),
 - GDELT news momentum jako publiczny fallback bez klucza,
 - Reddit Data API po zatwierdzeniu dostępu,
+- publiczne discovery Reddit/TikTok przez Brave Search z obniżonym confidence,
 - oficjalne Google Trends alpha / TikTok Research jako gated providers.
 
 ### Stały workflow ComfyUI
 
 Profil modelki AI używa jednego workflow API wskazanego przez `COMFYUI_MODEL_WORKFLOW_FILE`.
-Content OS nie przebudowuje grafu. Podmienia wyłącznie przygotowane sloty promptów/seed/prefix i kolejkowuje batch.
+Content OS nie przebudowuje grafu. Podmienia wyłącznie przygotowane sloty promptów/seed/prefix. Długi cykl dzieli na ograniczone generation sessions; każda session ma jedno wywołanie Prompt Agenta, nigdy jedno wywołanie LLM na zdjęcie.
