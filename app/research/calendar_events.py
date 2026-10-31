@@ -35,6 +35,8 @@ class CalendarEventsProvider:
     key="calendar_pl"
     def available(self)->bool:return True
     def collect(self,topics:list[str],region:str="PL",limit:int=20):
+        if str(region or "").upper()!="PL":
+            return []
         today=date.today()
         end=today+timedelta(days=120)
         rows=[]
