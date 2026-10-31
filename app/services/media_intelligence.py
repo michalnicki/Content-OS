@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Asset, EditorialSlot, Post, PostAsset
+from . import embedding_service
 
 def _norm(v: str) -> str:
     v = unicodedata.normalize("NFKD", (v or "").casefold())
@@ -70,7 +71,12 @@ def rank_assets(db: Session, slot: EditorialSlot, candidate_limit: int = 80) -> 
         quality = max(0.0, min(1.0, float(asset.ai_score or 0) / 100.0))
         issue_penalty = min(0.25, 0.04 * len(meta["issues"]))
         reuse_penalty = min(0.45, 0.15 * used.get(asset.id, 0))
-        relevance = min(1.0, 0.70 * coverage + 0.30 * related)
+        keyword_relevance = min(1.0, 0.70 * coverage + 0.30 * related)
+        semantic_relevance = semantic.get(asset.id)
+        relevance = (
+            0.72 * semantic_relevance + 0.28 * keyword_relevance
+            if semantic_relevance is not None else keyword_relevance
+        )
         total = 0.55 * relevance + 0.38 * quality + format_bonus - issue_penalty - reuse_penalty
         if query_tokens and not (query_tokens & text_tokens):
             total -= 0.20
@@ -80,6 +86,8 @@ def rank_assets(db: Session, slot: EditorialSlot, candidate_limit: int = 80) -> 
             "subject": meta["subject"],
             "tags": meta["tags"],
             "quality_score": asset.ai_score,
+            "keyword_relevance": round(keyword_relevance, 4),
+            "semantic_relevance": semantic_relevance,
             "relevance": round(relevance, 4),
             "reuse_count_60d": used.get(asset.id, 0),
             "score": round(total, 4),
