@@ -1,4 +1,4 @@
-const state = { profiles: [], profileId: 'michal', posts: [], assets: [], chat: [], aiStatus: null, integrations: [] };
+const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString().slice(0,10), chat: [], aiStatus: null, integrations: [] };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const fmtDate = (v) => v ? new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)) : 'bez terminu';
@@ -51,15 +51,25 @@ function switchView(name){
 async function refresh(){
   const profile=state.profiles.find(p=>p.id===state.profileId);
   $('#profileDescription').textContent=profile?.description||'';
-  const [overview,posts,assets]=await Promise.all([
-    api(`/api/overview/${state.profileId}`), api(`/api/posts?profile_id=${state.profileId}`), api(`/api/assets?profile_id=${state.profileId}`)
+  const month=state.calendarMonth;
+  const [overview,posts,assets,review,calendar,analytics]=await Promise.all([
+    api(`/api/overview/${state.profileId}`),
+    api(`/api/posts?profile_id=${state.profileId}`),
+    api(`/api/assets?profile_id=${state.profileId}`),
+    api(`/api/review/${state.profileId}`),
+    api(`/api/calendar/${state.profileId}?month=${encodeURIComponent(month)}`),
+    api(`/api/analytics/${state.profileId}?days=90`)
   ]);
-  state.posts=posts; state.assets=assets;
-  $('#waitingCount').textContent=overview.counts.WAITING_FOR_HUMAN||0;
+  state.posts=posts; state.assets=assets; state.review=review; state.calendar=calendar; state.analytics=analytics;
+  $('#waitingCount').textContent=review.length;
   $('#scheduledCount').textContent=(overview.counts.SCHEDULED||0)+(overview.counts.APPROVED||0);
   $('#publishedCount').textContent=(overview.counts.PUBLISHED||0)+(overview.counts.ANALYZED||0);
   $('#assetCount').textContent=overview.total_assets;
-  renderQueue(overview.next_posts); renderContent(); renderCalendar(); renderAssets();
+  renderQueue(review);
+  renderContent();
+  if(window.renderVisualCalendar) window.renderVisualCalendar(); else renderCalendar();
+  renderAssets();
+  if(window.renderAnalyticsDashboard) window.renderAnalyticsDashboard();
 }
 
 function renderAIStatus(){
