@@ -20,3 +20,12 @@ def test_integrations():
         assert r.status_code == 200
         keys = {x['key'] for x in r.json()}
         assert {'openai','google_drive','meta','tiktok','telegram','r2','comfyui'} <= keys
+
+
+def test_calendar_and_selected_quality_routes_exist():
+    with TestClient(app) as client:
+        calendar = client.get('/api/calendar/michal')
+        assert calendar.status_code == 200
+        selected = client.post('/api/quality/profile/michal/selected?use_vision=false', json=[])
+        assert selected.status_code == 400
+        assert 'No assets selected' in selected.text
