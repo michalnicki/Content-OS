@@ -192,6 +192,7 @@ function renderCalendar(){
   $('#calendarList').innerHTML=list.length?list.map(p=>`<div class="calendar-row"><div class="date">${fmtDate(p.publish_at)}</div><div><strong>${esc(p.title)}</strong><div class="caption">${esc(p.category)}</div></div><div>${p.status}</div></div>`).join(''):'<div class="empty">Brak zaplanowanych publikacji.</div>';
 }
 let libraryFilter='all';
+const librarySelection=new Set();
 
 function assetAnalysisState(a){
   if(a.ai_score!==null&&a.ai_score!==undefined) return {label:'Gotowe',cls:'ready'};
@@ -209,25 +210,56 @@ function visibleAssets(){
     return true;
   });
 }
+function renderLibrarySelection(){
+  const bar=$('#librarySelectionBar'),count=$('#librarySelectionCount');
+  if(!bar||!count)return;
+  count.textContent=librarySelection.size;
+  bar.hidden=librarySelection.size===0;
+}
+function toggleLibrarySelection(id){
+  if(librarySelection.has(id))librarySelection.delete(id);else librarySelection.add(id);
+  renderAssets();renderLibrarySelection();
+}
+async function analyzeSelectedAssets(){
+  const ids=[...librarySelection];
+  if(!ids.length)return;
+  const btn=$('#libraryAnalyzeSelected');if(btn){btn.disabled=true;btn.textContent='Analizuję…';}
+  try{
+    const result=await api('/api/quality/profile/'+encodeURIComponent(state.profileId)+'/selected?use_vision=true',{
+      method:'POST',body:JSON.stringify(ids)
+    });
+    toast('Analiza: '+result.completed+' gotowe · '+result.skipped+' pominięte');
+    librarySelection.clear();
+    await refresh();
+    renderLibrarySelection();
+  }catch(e){toast(e.message||'Nie udało się przeanalizować zaznaczonych');}
+  finally{if(btn){btn.disabled=false;btn.textContent='Analizuj zaznaczone';}}
+}
+function clearLibrarySelection(){librarySelection.clear();renderAssets();renderLibrarySelection();}
 function renderAssets(){
   const root=$('#assetGrid'); if(!root)return;
   const rows=visibleAssets();
   root.innerHTML=rows.length?rows.map(a=>{
     const st=assetAnalysisState(a);
     const score=a.ai_score!==null&&a.ai_score!==undefined?Math.round(Number(a.ai_score)):'';
-    return `<button class="media-card" onclick="openAssetDetail(${a.id})">
-      <div class="media-card-visual">
-        <img src="/api/assets/${a.id}/preview" loading="lazy" alt="${esc(a.filename)}"/>
-        <span class="asset-state ${st.cls}">${esc(st.label)}</span>
-        ${a.media_type==='video'?'<span class="media-type-badge">VIDEO</span>':''}
-        ${score!==''?`<span class="quality-score">${score}</span>`:''}
-      </div>
-      <div class="media-card-meta">
-        <strong title="${esc(a.filename)}">${esc(a.filename)}</strong>
-        <span>${esc(a.media_type)} · ${fmtDate(a.created_at)}</span>
-      </div>
-    </button>`;
+    const selected=librarySelection.has(a.id);
+    return `<article class="media-card ${selected?'selected':''}">
+      <button class="media-card-open" onclick="openAssetDetail(${a.id})">
+        <div class="media-card-visual">
+          <img src="/api/assets/${a.id}/preview" loading="lazy" alt="${esc(a.filename)}"/>
+          <span class="asset-state ${st.cls}">${esc(st.label)}</span>
+          ${a.media_type==='video'?'<span class="media-type-badge">VIDEO</span>':''}
+          ${score!==''?`<span class="quality-score">${score}</span>`:''}
+        </div>
+        <div class="media-card-meta">
+          <strong title="${esc(a.filename)}">${esc(a.filename)}</strong>
+          <span>${esc(a.media_type)} · ${fmtDate(a.created_at)}</span>
+        </div>
+      </button>
+      <button class="media-select ${selected?'active':''}" onclick="toggleLibrarySelection(${a.id})" aria-label="Zaznacz ${esc(a.filename)}">${selected?'✓':''}</button>
+    </article>`;
   }).join(''):`<div class="library-empty"><strong>${state.assets.length?'Brak materiałów w tym filtrze':'Biblioteka jest pusta'}</strong><span>${state.assets.length?'Zmień filtr, aby zobaczyć pozostałe assety.':'Dodaj źródło lokalne lub Google Drive. Miniatury pojawią się tutaj od razu po indeksowaniu.'}</span></div>`;
+  renderLibrarySelection();
 }
 function openAssetDetail(id){
   const a=state.assets.find(x=>x.id===id);if(!a)return;
@@ -260,6 +292,7 @@ function renderShellStatus(){
   label.textContent='System online';detail.textContent=state.assets.length?state.assets.length+' materiałów w bibliotece':'Brak podpiętych mediów';
 }
 window.openAssetDetail=openAssetDetail;window.closeAssetDetail=closeAssetDetail;
+window.toggleLibrarySelection=toggleLibrarySelection;
 document.addEventListener('click',e=>{
   const tab=e.target.closest?.('#libraryTabs button:not([disabled])');
   if(tab){libraryFilter=tab.dataset.filter||'all';$$('#libraryTabs button').forEach(x=>x.classList.toggle('active',x===tab));renderAssets();}
