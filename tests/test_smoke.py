@@ -64,3 +64,14 @@ def test_creator_business_and_reference_endpoints():
         analytics=client.get('/api/analytics/modelka?days=90')
         assert analytics.status_code==200
         assert analytics.json()['business']['funnel']['LINK_CLICK']>=3
+
+
+def test_frontend_product_shell_regressions():
+    from pathlib import Path
+    root=Path(__file__).resolve().parents[1]
+    app_js=(root/"app"/"static"/"app.js").read_text(encoding="utf-8")
+    styles=(root/"app"/"static"/"styles.css").read_text(encoding="utf-8")
+    assert "$$$(" not in app_js
+    assert "--accent:var(--accent)" not in styles.replace(" ","")
+    assert "main{display:flex;align-items:center;gap:16px;border:1px solid #24302a" not in styles
+    assert ".system-overview-main{display:flex;align-items:center;gap:16px;border:1px solid #24302a" in styles
