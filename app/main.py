@@ -7,7 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -119,7 +119,35 @@ async def lifespan(app: FastAPI):
             except asyncio.CancelledError:
                 pass
 
+import base64
+import hmac
+import os
+
 app = FastAPI(title="Content OS", version="0.4.0-dev", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def preview_basic_auth(request:Request,call_next):
+    enabled=os.getenv("CONTENT_OS_PREVIEW_AUTH_ENABLED","").strip().lower() in {"1","true","yes"}
+    if not enabled or request.url.path=="/api/health":
+        return await call_next(request)
+    expected_user=os.getenv("CONTENT_OS_PREVIEW_USER","")
+    expected_password=os.getenv("CONTENT_OS_PREVIEW_PASSWORD","")
+    if not expected_user or not expected_password:
+        return JSONResponse({"detail":"Preview auth is enabled but credentials are not configured"},status_code=503)
+    header=request.headers.get("authorization","")
+    if header.lower().startswith("basic "):
+        try:
+            raw=base64.b64decode(header.split(" ",1)[1]).decode("utf-8")
+            user,password=raw.split(":",1)
+            if hmac.compare_digest(user,expected_user) and hmac.compare_digest(password,expected_password):
+                return await call_next(request)
+        except Exception:
+            pass
+    return Response(
+        status_code=401,
+        headers={"WWW-Authenticate":'Basic realm="Content OS Preview"'},
+    )
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
