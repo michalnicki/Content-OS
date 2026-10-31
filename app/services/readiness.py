@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 from ..research import provider_statuses
-from . import comfy_workflow, embedding_service, scheduler, autonomy
+from . import comfy_workflow, embedding_service, scheduler, autonomy, mobile_review
 from .integrations import all_statuses
 
 def build_readiness()->dict:
@@ -36,6 +36,7 @@ def build_readiness()->dict:
         "ready_for_autonomy":autonomy.enabled() and planner and vision,
         "autonomy_enabled":autonomy.enabled(),
         "autopublish_enabled":scheduler.enabled(),
+        "telegram_review_enabled":mobile_review.enabled(),
         "research_available":ready_research,
         "items":items,
         "blockers":required_blockers,
