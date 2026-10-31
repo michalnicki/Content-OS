@@ -7,7 +7,7 @@ Purpose: implementation order and acceptance criteria. PRODUCT_CONTRACT.md remai
 The user should only need to review/approve content. Everything before Review and, once explicitly enabled, everything after Review should be autonomous.
 
 Canonical loop:
-Research -> Performance ingest -> Strategy -> Editorial plan -> Media index / fixed ComfyUI generation -> AI Quality -> Copy -> Review -> Schedule -> Publish -> Analytics -> feedback -> replenishment.
+Research -> Performance ingest -> Strategy -> Editorial plan -> Creative Plan -> Media index / fixed ComfyUI generation -> AI Quality -> Copy -> Review -> Schedule -> Publish -> Analytics -> feedback -> replenishment.
 
 ## Stage A — Sunday-ready vertical slice
 Status: active.
@@ -47,6 +47,7 @@ Provider hierarchy:
 - Brave News Search when configured;
 - GDELT news momentum as public no-key fallback;
 - TikTok Research only if access is legitimately available; do not depend on it commercially.
+- Brave Search can provide lower-confidence public Reddit/TikTok discovery without pretending to expose platform engagement telemetry.
 
 Rules:
 - normalize all providers to ResearchSignal;
@@ -80,9 +81,9 @@ Rules:
 
 ## Stage F — AI creator / ComfyUI
 Binding rule: one approved fixed workflow.
-- Session Prompt Agent emits one structured prompt batch.
+- A long editorial cycle is split into bounded generation sessions. Session Prompt Agent emits one structured prompt batch per generation session, never one LLM request per image.
 - Content OS substitutes allowed fields only.
-- Queue all candidates through ComfyUI API.
+- Queue all candidates through the same fixed ComfyUI API workflow. Generation sessions are serialized and LM Studio / ComfyUI hand off GPU memory.
 - Collect outputs automatically.
 - AI QA checks technical quality, anatomy/artifacts, identity consistency, aesthetic quality, brief fit and similarity.
 - Keep top candidates only.
@@ -123,7 +124,7 @@ Feedback is persisted and feeds Strategy.
 5. End-to-end publication test on culinary profile before enabling global autopublish.
 6. Google Drive assets are materialized before R2 staging.
 7. Log external IDs and provider responses.
-8. On ambiguous network failure, do not blindly retry a publish without checking remote state.
+8. PublicationAttempt ledger separates safe staging retries from ambiguous remote calls. Ambiguous failures become PUBLISH_UNKNOWN and require explicit reconciliation; never blindly auto-retry.
 9. TikTok publishing only after account/app requirements are satisfied.
 
 ## Stage I — Dashboard / Analytics
