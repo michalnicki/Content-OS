@@ -250,9 +250,12 @@ def asset_preview(asset_id: int, db: Session = Depends(get_db)):
         raise HTTPException(415, "Preview supports image/video assets")
     try:
         if asset.media_type=="video":
-            source=video_intelligence.poster_for(asset)
+            if asset.source in {"google_drive","google_drive_archive"} and asset.path.startswith("drive:"):
+                source=google_drive_api.download_file(asset.path[6:])
+            else:
+                source=video_intelligence.poster_for(asset)
             path=thumbnail_for(asset.id,str(source))
-        elif asset.source == "google_drive" and asset.path.startswith("drive:"):
+        elif asset.source in {"google_drive","google_drive_archive"} and asset.path.startswith("drive:"):
             source = google_drive_api.thumbnail_file(asset.path[6:])
             path = thumbnail_for(asset.id, str(source))
         else:
