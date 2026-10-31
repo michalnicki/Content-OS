@@ -29,14 +29,14 @@ window.renderVisualCalendar=function(){
   let html='';
   for(let d=new Date(start);d<end;d.setDate(d.getDate()+1)){
     const key=localDateKey(d),outside=!key.startsWith(activeMonth),items=byDay[key]||[];
-    html+='<div class="calendar-day '+(outside?'outside ':'')+(key===today?'today':'')+'">';
+    html+='<div class="calendar-day '+(outside?'outside ':'')+(key===today?'today':'')+'" data-date="'+key+'">';
     html+='<div class="calendar-day-number">'+d.getDate()+'</div>';
     html+='<div class="calendar-day-items">';
     for(const item of items.slice(0,5)){
       const post=item.post_id?state.posts.find(p=>p.id===item.post_id):null;
       const asset=(post?.assets||[])[0]||null;
       const thumb=asset?'<img src="/api/assets/'+asset.id+'/preview" loading="lazy" alt="">':'<div class="calendar-item-placeholder">'+(String(item.status||'').toLowerCase().includes('waiting')?'R':'•')+'</div>';
-      html+='<button class="calendar-item '+statusClass(item.status)+'" onclick="openCalendarDetail(\''+item.kind+'\','+item.id+')" title="'+esc(item.status+' · '+(item.objective||''))+'">';
+      html+='<button class="calendar-item '+statusClass(item.status)+'" draggable="true" data-kind="'+item.kind+'" data-id="'+item.id+'" data-at="'+esc(item.at)+'" onclick="openCalendarDetail(\''+item.kind+'\','+item.id+')" title="'+esc(item.status+' · '+(item.objective||''))+'">';
       html+='<div class="calendar-item-thumb">'+thumb+'</div><div class="calendar-item-copy">';
       html+='<span class="calendar-item-time">'+new Intl.DateTimeFormat('pl-PL',{hour:'2-digit',minute:'2-digit'}).format(new Date(item.at))+'</span>';
       html+='<strong>'+esc(item.theme||'Post')+'</strong>';
@@ -46,7 +46,47 @@ window.renderVisualCalendar=function(){
     html+='</div></div>';
   }
   root.innerHTML=html;
+  bindCalendarDragDrop(root);
 };
+
+function sameClockOnDate(originalValue,dateKey){
+  const d=new Date(originalValue);
+  const parts=dateKey.split('-').map(Number);
+  d.setFullYear(parts[0],parts[1]-1,parts[2]);
+  return d.toISOString();
+}
+function bindCalendarDragDrop(root){
+  let payload=null;
+  root.querySelectorAll('.calendar-item[draggable="true"]').forEach(el=>{
+    el.addEventListener('dragstart',e=>{
+      payload={kind:el.dataset.kind,id:Number(el.dataset.id),at:el.dataset.at};
+      el.classList.add('dragging');
+      e.dataTransfer.effectAllowed='move';
+      try{e.dataTransfer.setData('text/plain',JSON.stringify(payload));}catch(_){}
+    });
+    el.addEventListener('dragend',()=>{el.classList.remove('dragging');root.querySelectorAll('.calendar-day.drag-over').forEach(x=>x.classList.remove('drag-over'));payload=null;});
+  });
+  root.querySelectorAll('.calendar-day[data-date]').forEach(day=>{
+    day.addEventListener('dragover',e=>{e.preventDefault();day.classList.add('drag-over');if(e.dataTransfer)e.dataTransfer.dropEffect='move';});
+    day.addEventListener('dragleave',()=>day.classList.remove('drag-over'));
+    day.addEventListener('drop',async e=>{
+      e.preventDefault();day.classList.remove('drag-over');
+      if(!payload)return;
+      const nextAt=sameClockOnDate(payload.at,day.dataset.date);
+      try{
+        if(payload.kind==='slot'){
+          await api('/api/slots/'+payload.id+'/schedule',{method:'PATCH',body:JSON.stringify({scheduled_for:nextAt})});
+        }else{
+          await api('/api/posts/'+payload.id,{method:'PATCH',body:JSON.stringify({publish_at:nextAt})});
+        }
+        toast('Termin zmieniony');
+        state.calendar=await api('/api/calendar/'+state.profileId+'?month='+encodeURIComponent(state.calendarMonth));
+        state.posts=await api('/api/posts?profile_id='+encodeURIComponent(state.profileId));
+        window.renderVisualCalendar();
+      }catch(err){toast(err.message||'Nie udało się zmienić terminu');}
+    });
+  });
+}
 window.openCalendarDetail=function(kind,id){
   const item=(state.calendar?.items||[]).find(x=>x.kind===kind&&Number(x.id)===Number(id)); if(!item)return;
   const post=item.post_id?state.posts.find(p=>p.id===item.post_id):null;
