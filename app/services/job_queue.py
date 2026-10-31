@@ -30,8 +30,11 @@ def claim_next(db:Session)->PipelineJob|None:
     for job in candidates:
         blockers=db.scalar(select(PipelineJob.id).where(
             PipelineJob.session_id==job.session_id,
-            PipelineJob.priority<job.priority,
-            PipelineJob.status!="DONE"
+            PipelineJob.status!="DONE",
+            (
+                (PipelineJob.priority<job.priority)
+                | ((PipelineJob.priority==job.priority) & (PipelineJob.id<job.id))
+            )
         ).limit(1))
         if blockers:
             continue
