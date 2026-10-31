@@ -11,6 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from app.database import Base
 from app.models import Asset, ContentSession, EditorialSlot, PerformanceSnapshot, Profile, ProfilePolicy, ReviewOption
 from app.services import media_intelligence, review_service, session_planner, strategy_engine
+from app.research.topics import build_topics
 
 
 class ContentOSTestCase(unittest.TestCase):
@@ -145,6 +146,19 @@ class ContentOSTestCase(unittest.TestCase):
         ranked=media_intelligence.rank_assets(self.db,slot)
         self.assertTrue(ranked)
         self.assertEqual(ranked[0]["filename"],"reel.mp4")
+
+    def test_research_topics_include_proven_historical_themes(self):
+        now=datetime.utcnow()
+        self.db.add_all([
+            PerformanceSnapshot(profile_id="test",platform="instagram",external_content_id="t1",theme="wedding",format="photo",captured_at=now,views=100),
+            PerformanceSnapshot(profile_id="test",platform="instagram",external_content_id="t2",theme="wedding",format="photo",captured_at=now,views=120),
+            PerformanceSnapshot(profile_id="test",platform="instagram",external_content_id="t3",theme="automotive",format="photo",captured_at=now,views=90),
+        ])
+        self.db.commit()
+        profile=self.db.get(Profile,"test")
+        topics=build_topics(self.db,profile,12)
+        self.assertIn("wedding",topics)
+        self.assertIn("automotive",topics)
 
     def test_last_rejected_review_option_closes_slot(self):
         session=ContentSession(profile_id="test",status="WAITING_FOR_HUMAN")
