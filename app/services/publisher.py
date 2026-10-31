@@ -20,12 +20,19 @@ def stage_media(profile_id: str, local_path: str) -> str:
 
 
 def publish_to_platform(profile_id: str, platform: str, post_format: str, caption: str, asset_paths: list[str], title: str = "") -> dict[str, Any]:
+    urls=prepare_media_urls(profile_id,platform,asset_paths)
+    return publish_prepared(profile_id,platform,post_format,caption,asset_paths,urls,title)
+
+
+def prepare_media_urls(profile_id: str, platform: str, asset_paths: list[str]) -> list[str]:
     platform=platform.lower().strip()
     if platform in {"instagram","facebook","tiktok"} and asset_paths:
-        urls=[stage_media(profile_id,p) for p in asset_paths]
-    else:
-        urls=[]
+        return [stage_media(profile_id,p) for p in asset_paths]
+    return []
 
+def publish_prepared(profile_id: str, platform: str, post_format: str, caption: str,
+                     asset_paths: list[str], urls: list[str], title: str = "") -> dict[str, Any]:
+    platform=platform.lower().strip()
     if platform=="instagram":
         if post_format=="carousel" or len(urls)>1:
             return {"platform":platform,"result":meta_api.publish_instagram_carousel(urls,caption,profile_id=profile_id)}
@@ -34,17 +41,14 @@ def publish_to_platform(profile_id: str, platform: str, post_format: str, captio
             return {"platform":platform,"result":meta_api.publish_instagram_reel(urls[0],caption,profile_id=profile_id)}
         if not urls: raise ValueError("Instagram photo wymaga assetu")
         return {"platform":platform,"result":meta_api.publish_instagram_photo(urls[0],caption,profile_id=profile_id)}
-
     if platform=="facebook":
         if urls:
             return {"platform":platform,"result":meta_api.publish_facebook_photo(urls[0],caption,profile_id=profile_id)}
         return {"platform":platform,"result":meta_api.publish_facebook_text(caption,profile_id=profile_id)}
-
     if platform=="tiktok":
         if post_format=="reel" or (asset_paths and Path(asset_paths[0]).suffix.lower() in {".mp4",".mov",".webm"}):
             if not urls: raise ValueError("TikTok video wymaga pliku")
             return {"platform":platform,"result":tiktok_api.publish_video_url(urls[0],caption,profile_id=profile_id)}
         if not urls: raise ValueError("TikTok photo wymaga assetu")
         return {"platform":platform,"result":tiktok_api.publish_photo(urls,title=title,description=caption,profile_id=profile_id)}
-
     raise ValueError(f"Nieobsługiwana platforma: {platform}")
