@@ -26,7 +26,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -947,3 +947,14 @@ def bootstrap_report(profile_id:str, db:Session=Depends(get_db)):
 @app.get("/api/system/health")
 def system_health_status(db:Session=Depends(get_db)):
     return system_health.build_health(db)
+
+
+@app.get("/api/storage/retention")
+def storage_retention_preview(retention_days:int|None=None, db:Session=Depends(get_db)):
+    return storage_retention.cleanup(db,dry_run=True,retention_days=retention_days)
+
+@app.post("/api/storage/retention/cleanup")
+def storage_retention_cleanup(confirm:bool=False, retention_days:int|None=None, db:Session=Depends(get_db)):
+    if not confirm:
+        raise HTTPException(400,"Set confirm=true after reviewing /api/storage/retention")
+    return storage_retention.cleanup(db,dry_run=False,retention_days=retention_days)
