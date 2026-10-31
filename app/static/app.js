@@ -21,7 +21,7 @@ function applyTheme(name){
   const theme=allowed.includes(name)?name:'soft-ember';
   document.documentElement.dataset.theme=theme;
   try{localStorage.setItem('contentOsTheme',theme);}catch(_){}
-  $$('#themePicker [data-theme-choice]').forEach(b=>b.classList.toggle('active',b.dataset.themeChoice===theme));
+  $$$('#themePicker [data-theme-choice]').forEach(b=>b.classList.toggle('active',b.dataset.themeChoice===theme));
 }
 async function init(){
   let savedTheme='soft-ember';
@@ -49,7 +49,7 @@ async function init(){
   }));
   $$('.nav').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
   $$('.system-tabs button').forEach(b=>b.addEventListener('click',()=>setSystemTab(b.dataset.systemTarget||'overview')));
-  $('#themePicker [data-theme-choice]').forEach(b=>b.addEventListener('click',()=>applyTheme(b.dataset.themeChoice)));
+  $$('#themePicker [data-theme-choice]').forEach(b=>b.addEventListener('click',()=>applyTheme(b.dataset.themeChoice)));
   $('#libraryAnalyzeSelected')?.addEventListener('click',analyzeSelectedAssets);
   $('#libraryClearSelection')?.addEventListener('click',clearLibrarySelection);
   renderAIStatus();
