@@ -28,7 +28,7 @@ def _signal_freshness(sig: ResearchSignal, now: datetime) -> float:
         return 1.0
     age=max(0.0,(now-sig.observed_at).total_seconds()/86400.0)
     kind=(sig.signal_type or "").lower()
-    if kind in {"news_momentum","rising_query","community_momentum"}:
+    if kind in {"news_momentum","rising_query","community_momentum","community_discovery"}:
         half_life=10.0
     elif kind in {"search_interest","synthesized_opportunity"}:
         half_life=21.0
