@@ -77,3 +77,42 @@ A generation session is a bounded batch of related editorial slots/candidates. S
 Generate more candidates than needed; AI QA rejects technical/anatomical/identity failures and ranks survivors. Human Review sees only the top THREE options with actions approve/reject/more-like/modify. On approval: finalization -> copy/format -> schedule/publish -> analytics. Dashboard and Telegram are optional views of the same state.
 
 Never propose a workflow router or dynamically generated ComfyUI graph for this profile. This decision supersedes prior generic 'workflow selection' examples in discussions or docs.
+
+
+## AI creator business priority — binding update (2026-10-31)
+
+The AI creator profile ("modelka") is the primary business use case for Content OS. General social-media functionality remains reusable, but product decisions should not reduce the AI creator pipeline to a generic scheduler.
+
+Current binding policy for the AI creator:
+- content language: English;
+- target market / research region: US-first with global relevance;
+- operator timezone: Europe/Warsaw;
+- audience / publishing timezone: America/New_York;
+- allowed formats: photo, carousel, reel;
+- current production workflow remains ONE approved fixed ComfyUI STILL workflow until locally validated;
+- current generated social slots default to content tier SFW_ACQUISITION;
+- publishing remains disabled until platform-specific E2E tests succeed.
+
+Content tiers are domain data, not UI labels:
+STANDARD, SFW_ACQUISITION, TEASER, SUBSCRIBER, PPV, CUSTOM.
+The current autonomous social pipeline only assigns SFW_ACQUISITION automatically for the AI creator. Premium tiers require explicit platform/monetization workflows before autonomous use.
+
+Review feedback behavior:
+- APPROVE -> scheduled post;
+- REJECT -> rejected option;
+- MORE_LIKE_THIS -> for generative profiles create a tracked revision generation session using the source option and brief, then Comfy -> QA -> Copy -> Review;
+- MODIFY remains direct copy editing; MODIFY_CREATIVE is reserved for natural-language regeneration.
+
+Telegram Review must expose up to the same top three options as Dashboard and support local video review delivery.
+
+Archived generated masters:
+- approved/scheduled/published assets are uploaded to the configured Google Drive master archive;
+- after publication/analysis, archive confirmation and retention window, the local master may be evicted from SSD;
+- the Asset database record and Drive identity must remain so the master can be materialized on demand.
+
+Future extensions, in order after STILL E2E validation:
+1. Visual Reference library / Reference Agent.
+2. Dedicated I2V pipeline with one approved workflow for that production line.
+3. Motion-reference production line.
+4. Platform variants and monetization adapters.
+5. Revenue/conversion analytics feeding Strategy Engine.
