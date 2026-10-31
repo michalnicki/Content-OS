@@ -5,7 +5,7 @@ from statistics import median
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import EditorialSlot, PerformanceSnapshot, Post, ProfilePolicy, ResearchSignal
+from ..models import BusinessEvent, EditorialSlot, PerformanceSnapshot, Post, ProfilePolicy, ResearchSignal
 from . import strategy_engine
 from .time_utils import local_now, utc_naive_to_local
 
@@ -106,6 +106,23 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
     except Exception:
         strategy_summary={}
 
+
+    business_rows=db.scalars(select(BusinessEvent).where(
+        BusinessEvent.profile_id==profile_id,
+        BusinessEvent.occurred_at>=since
+    ).order_by(BusinessEvent.occurred_at)).all()
+    funnel=defaultdict(int)
+    revenue_by_currency=defaultdict(float)
+    revenue_by_tier=defaultdict(float)
+    for event in business_rows:
+        funnel[event.event_type]+=int(event.quantity or 1)
+        if event.amount is not None:
+            revenue_by_currency[event.currency or "USD"]+=float(event.amount or 0)
+            revenue_by_tier[event.content_tier or "STANDARD"]+=float(event.amount or 0)
+    total_views=_sum(posts,"views")
+    usd_revenue=round(revenue_by_currency.get("USD",0.0),2)
+    revenue_per_1000_views=round((usd_revenue/total_views)*1000,2) if total_views>0 and usd_revenue>0 else 0.0
+
     signals=db.scalars(select(ResearchSignal).where(
         ResearchSignal.profile_id==profile_id,
         ResearchSignal.observed_at>=now-timedelta(days=14)
@@ -131,4 +148,11 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
         "strategy":strategy_summary,
         "signals":[{"source":s.source,"topic":s.topic,"score":s.score,"confidence":s.confidence,
                     "valid_from":s.valid_from,"summary":s.summary} for s in signals],
+        "business":{
+            "events":len(business_rows),
+            "funnel":dict(funnel),
+            "revenue_by_currency":{k:round(v,2) for k,v in revenue_by_currency.items()},
+            "revenue_by_tier":{k:round(v,2) for k,v in revenue_by_tier.items()},
+            "revenue_per_1000_views_usd":revenue_per_1000_views,
+        },
     }
