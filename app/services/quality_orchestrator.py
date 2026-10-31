@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Asset, EditorialSlot, ReviewOption, SlotAsset
-from . import ai_quality, video_intelligence
+from . import ai_quality, video_intelligence, generative_qa
 
 def _norm(v:str)->str:
     v=unicodedata.normalize("NFKD",(v or "").casefold())
@@ -55,10 +55,20 @@ def _ensure_quality(db:Session,slot:EditorialSlot,row:SlotAsset,profile_descript
     vision=_vision(asset)
     issue_count=len(vision.get("issues") or []) if isinstance(vision,dict) else 0
     final=max(0.0,final-min(0.25,0.04*issue_count))
+    generated_qa=None
+    if asset.source=="comfyui" and generative_qa.available():
+        generated_qa=generative_qa.assess_generated(asset,profile_description)
+        if generated_qa.get("hard_reject"):
+            final=0.0
+        else:
+            gen_score=max(0.0,min(1.0,float(generated_qa.get("score") or 0)/100.0))
+            final=round(0.44*(quality/100.0)+0.31*relevance+0.25*gen_score,4)
     detail.update({
         "subject":vision.get("subject","") if isinstance(vision,dict) else "",
         "tags":vision.get("tags",[]) if isinstance(vision,dict) else [],
         "issues":vision.get("issues",[]) if isinstance(vision,dict) else [],
+        "generative_qa":generated_qa,
+        "hard_reject":bool(generated_qa and generated_qa.get("hard_reject")),
         "final":round(final,4),
     })
     return relevance,quality,detail
@@ -101,7 +111,7 @@ def build_review_candidates(db:Session,slot:EditorialSlot,profile_description:st
             row.quality_score=quality
             row.final_score=detail["final"]
             row.detail_json=json.dumps(detail,ensure_ascii=False)
-            row.status="AI_REVIEWED"
+            row.status="QA_REJECTED" if detail.get("hard_reject") else "AI_REVIEWED"
             db.add(row);db.commit()
         except Exception as exc:
             db.rollback()
