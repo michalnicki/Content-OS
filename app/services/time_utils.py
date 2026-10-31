@@ -6,23 +6,23 @@ from zoneinfo import ZoneInfo
 def timezone_name()->str:
     return os.getenv("CONTENT_OS_TIMEZONE","Europe/Warsaw").strip() or "Europe/Warsaw"
 
-def zone()->ZoneInfo:
+def zone(name: str | None = None)->ZoneInfo:
     try:
-        return ZoneInfo(timezone_name())
+        return ZoneInfo((name or timezone_name()).strip())
     except Exception:
         return ZoneInfo("UTC")
 
-def local_now()->datetime:
+def local_now(name: str | None = None)->datetime:
     """Naive local datetime used for user-facing schedules stored in SQLite."""
-    return datetime.now(zone()).replace(tzinfo=None)
+    return datetime.now(zone(name)).replace(tzinfo=None)
 
 def utc_now()->datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
-def utc_naive_to_local(value:datetime)->datetime:
+def utc_naive_to_local(value:datetime, name: str | None = None)->datetime:
     if value.tzinfo is None:
         value=value.replace(tzinfo=timezone.utc)
-    return value.astimezone(zone()).replace(tzinfo=None)
+    return value.astimezone(zone(name)).replace(tzinfo=None)
 
 def parse_external_to_utc_naive(value:str)->datetime:
     parsed=datetime.fromisoformat(str(value).replace("Z","+00:00"))
