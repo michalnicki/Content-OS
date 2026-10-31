@@ -9,6 +9,7 @@ from ..models import (
     Asset, ConnectorCursor, EditorialSlot, ReviewDelivery, ReviewOption
 )
 from . import ai_quality, review_service, telegram_api
+from .previews import thumbnail_for
 
 CHANNEL="telegram"
 
@@ -77,7 +78,8 @@ def send_next(db:Session)->dict:
             asset=_first_asset(db,option)
             text=_card_text(slot,option)
             if asset:
-                path=ai_quality.resolve_image(asset)
+                source=ai_quality.resolve_image(asset)
+                path=thumbnail_for(asset.id,str(source),size=720)
                 response=telegram_api.send_photo(str(path),caption=text,chat_id=chat_id,reply_markup=_buttons(option.id))
             else:
                 response=telegram_api.send_message(text,chat_id=chat_id,reply_markup=_buttons(option.id))
