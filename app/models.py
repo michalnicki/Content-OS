@@ -276,3 +276,20 @@ class AssetFingerprint(Base):
     hash_hex: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class ProfilePolicy(Base):
+    __tablename__ = "profile_policies"
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True)
+    primary_platform: Mapped[str] = mapped_column(String(32), default="instagram")
+    allowed_formats_json: Mapped[str] = mapped_column(Text, default='["photo","carousel"]')
+    generation_mode: Mapped[str] = mapped_column(String(64), default="existing_media")
+    region: Mapped[str] = mapped_column(String(32), default="PL")
+    language: Mapped[str] = mapped_column(String(16), default="pl")
+    timezone: Mapped[str] = mapped_column(String(64), default="Europe/Warsaw")
+    autonomy_enabled: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    analytics_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    publishing_enabled: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    daily_post_cap: Mapped[int] = mapped_column(Integer, default=3)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
