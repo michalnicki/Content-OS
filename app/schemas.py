@@ -107,3 +107,29 @@ class IntegrationStatusOut(BaseModel):
     connected: bool
     detail: str = ""
     capabilities: list[str] = Field(default_factory=list)
+
+
+class ProfilePolicyOut(BaseModel):
+    profile_id: str
+    primary_platform: str
+    allowed_formats: list[str]
+    generation_mode: str
+    region: str
+    language: str
+    timezone: str
+    autonomy_enabled: bool
+    analytics_enabled: bool
+    publishing_enabled: bool
+    daily_post_cap: int
+
+class ProfilePolicyUpdate(BaseModel):
+    primary_platform: str | None = None
+    allowed_formats: list[str] | None = None
+    generation_mode: Literal["existing_media", "fixed_comfy_workflow"] | None = None
+    region: str | None = None
+    language: str | None = None
+    timezone: str | None = None
+    autonomy_enabled: bool | None = None
+    analytics_enabled: bool | None = None
+    publishing_enabled: bool | None = None
+    daily_post_cap: int | None = Field(default=None, ge=1, le=10)
