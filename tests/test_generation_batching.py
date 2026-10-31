@@ -47,14 +47,19 @@ def test_ai_creator_queues_one_session_generation_job_for_all_slots():
     result=media_bridge.enqueue_slot_media_jobs(db,session)
     jobs=db.scalars(select(PipelineJob).where(PipelineJob.session_id==session.id)).all()
 
-    assert result["created"]==1
     assert result["mode"]=="fixed_comfy_session"
-    assert len(jobs)==1
-    payload=json.loads(jobs[0].payload_json)
-    assert payload["mode"]=="fixed_comfy_session"
-    assert payload["one_llm_call_for_session"] is True
-    assert len(payload["slot_ids"])==6
-    assert len(set(payload["slot_ids"]))==6
+    assert result["generation_sessions"]>=2
+    assert result["created"]==len(jobs)
+    all_slot_ids=[]
+    for job in jobs:
+        payload=json.loads(job.payload_json)
+        assert payload["mode"]=="fixed_comfy_session"
+        assert payload["one_llm_call_for_session"] is True
+        assert payload["candidate_budget"]<=result["prompt_budget"]
+        assert len(payload["slot_ids"])>=1
+        all_slot_ids.extend(payload["slot_ids"])
+    assert len(all_slot_ids)==6
+    assert len(set(all_slot_ids))==6
 
     slots=db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session.id)).all()
     assert {x.status for x in slots}=={"MEDIA_QUEUED"}
