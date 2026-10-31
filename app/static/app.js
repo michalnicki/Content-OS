@@ -16,7 +16,17 @@ async function api(url, options={}) {
 }
 function toast(msg){ const el=$('#toast'); el.textContent=msg; el.classList.add('show'); setTimeout(()=>el.classList.remove('show'),2600); }
 
+function applyTheme(name){
+  const allowed=['soft-ember','sage-berry','terracotta-calm','indigo-mist'];
+  const theme=allowed.includes(name)?name:'soft-ember';
+  document.documentElement.dataset.theme=theme;
+  try{localStorage.setItem('contentOsTheme',theme);}catch(_){}
+  $('#themePicker [data-theme-choice]').forEach(b=>b.classList.toggle('active',b.dataset.themeChoice===theme));
+}
 async function init(){
+  let savedTheme='soft-ember';
+  try{savedTheme=localStorage.getItem('contentOsTheme')||savedTheme;}catch(_){}
+  applyTheme(savedTheme);
   [state.profiles, state.aiStatus] = await Promise.all([api('/api/profiles'), api('/api/ai/status')]);
   const select=$('#profileSelect');
   select.innerHTML=state.profiles.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
@@ -38,7 +48,8 @@ async function init(){
     input.focus();
   }));
   $$('.nav').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
-  $$('.system-tabs button').forEach(b=>b.addEventListener('click',()=>setSystemTab(b.dataset.systemTarget||'overview')));
+  $('.system-tabs button').forEach(b=>b.addEventListener('click',()=>setSystemTab(b.dataset.systemTarget||'overview')));
+  $('#themePicker [data-theme-choice]').forEach(b=>b.addEventListener('click',()=>applyTheme(b.dataset.themeChoice)));
   renderAIStatus();
   await refresh();
   await loadChat();
@@ -300,7 +311,7 @@ async function scanFolder(){
   catch(e){toast('Błąd skanowania'); console.error(e)} finally{$('#scanBtn').disabled=false;$('#scanBtn').textContent='Skanuj folder';}
 }
 function esc(s=''){return String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
-window.setStatus=setStatus;
+window.setStatus=setStatus;window.applyTheme=applyTheme;
 init().catch(e=>{console.error(e);toast('Nie udało się załadować dashboardu')});
 
 
