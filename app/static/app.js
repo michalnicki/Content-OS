@@ -263,7 +263,7 @@ function renderAssets(){
   }).join(''):`<div class="library-empty"><strong>${state.assets.length?'Brak materiałów w tym filtrze':'Biblioteka jest pusta'}</strong><span>${state.assets.length?'Zmień filtr, aby zobaczyć pozostałe assety.':'Dodaj źródło lokalne lub Google Drive. Miniatury pojawią się tutaj od razu po indeksowaniu.'}</span></div>`;
   renderLibrarySelection();
 }
-function openAssetDetail(id){
+async function openAssetDetail(id){
   const a=state.assets.find(x=>x.id===id);if(!a)return;
   const st=assetAnalysisState(a);
   const score=a.ai_score!==null&&a.ai_score!==undefined?Math.round(Number(a.ai_score)):'—';
@@ -276,11 +276,28 @@ function openAssetDetail(id){
         <article><span>Typ</span><strong>${esc(a.media_type)}</strong></article>
         <article><span>Status</span><strong>${esc(a.status||'NEW')}</strong></article>
       </div>
+      <div id="assetAiDetail" class="asset-ai-detail"><span>Ładuję Media Intelligence…</span></div>
       <div class="asset-detail-section"><span>Źródło / ścieżka</span><code>${esc(a.path)}</code></div>
-      <div class="asset-detail-section future"><span>Media Intelligence</span><p>Scene grouping, ranking serii, podobne ujęcia i AI culling pojawią się tutaj w kolejnych etapach.</p></div>
+      <div class="asset-detail-section future"><span>Następny etap</span><p>Scene grouping, ranking serii, podobne ujęcia i AI culling wykorzystają ten sam panel szczegółów.</p></div>
     </div>`;
   $('#assetModal')?.classList.add('open');
   $('#assetModal')?.setAttribute('aria-hidden','false');
+  try{
+    const detail=await api('/api/quality/'+a.id);
+    const box=$('#assetAiDetail');if(!box)return;
+    const q=detail?.quality||{},vision=q.vision||{};
+    if(!detail?.analyzed||!vision||typeof vision!=='object'){
+      box.innerHTML='<div class="asset-ai-empty"><strong>Brak pełnej analizy AI</strong><span>Zaznacz materiał w Bibliotece i uruchom analizę, aby zobaczyć opis oraz tagi.</span></div>';
+      return;
+    }
+    const tags=(vision.tags||[]).slice(0,12);
+    const issues=(vision.issues||[]).slice(0,6);
+    box.innerHTML='<div class="asset-ai-head"><span>MEDIA INTELLIGENCE</span><strong>'+esc(vision.subject||'Brak opisu')+'</strong></div>'+
+      (tags.length?'<div class="asset-ai-tags">'+tags.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>':'')+
+      (issues.length?'<div class="asset-ai-issues"><span>Wykryte problemy</span>'+issues.map(x=>'<div>• '+esc(x)+'</div>').join('')+'</div>':'<div class="asset-ai-ok">✓ Brak zapisanych problemów jakościowych</div>');
+  }catch(_){
+    const box=$('#assetAiDetail');if(box)box.innerHTML='<div class="asset-ai-empty"><span>Metadane AI są chwilowo niedostępne.</span></div>';
+  }
 }
 function closeAssetDetail(){
   $('#assetModal')?.classList.remove('open');
