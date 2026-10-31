@@ -21,17 +21,19 @@ from . import google_drive_api
 
 def resolve_image(asset) -> Path:
     if asset.source == "google_drive" and asset.path.startswith("drive:"):
-        return google_drive_api.download_file(asset.path[6:])
+        return google_drive_api.thumbnail_file(asset.path[6:])
     path = Path(asset.path)
     if not path.is_file():
         raise FileNotFoundError(f"Brak pliku: {path}")
     return path
 
 
-def technical_quality(path: Path) -> dict[str, Any]:
+def technical_quality(path: Path, source_width: int | None = None, source_height: int | None = None) -> dict[str, Any]:
     with Image.open(path) as original:
         img = ImageOps.exif_transpose(original).convert("RGB")
-        width, height = img.size
+        analyzed_width, analyzed_height = img.size
+        width = int(source_width or analyzed_width)
+        height = int(source_height or analyzed_height)
         sample = img.copy()
         sample.thumbnail((1024, 1024))
         gray = ImageOps.grayscale(sample)
@@ -57,7 +59,7 @@ def technical_quality(path: Path) -> dict[str, Any]:
         if edge_energy < 7:
             warnings.append("Mało detali / możliwa nieostrość")
         return {
-            "width": width, "height": height, "brightness": round(brightness, 1),
+            "width": width, "height": height, "analyzed_width": analyzed_width, "analyzed_height": analyzed_height, "brightness": round(brightness, 1),
             "contrast": round(contrast, 1), "edge_energy": round(edge_energy, 1),
             "technical_score": score, "warnings": warnings,
             "note": "Wynik techniczny jest heurystyką, nie oceną estetyczną ani semantyczną.",
@@ -122,8 +124,22 @@ def assess(asset, profile_description: str = "", use_vision: bool = True) -> dic
     if asset.media_type != "image":
         raise ValueError("AI Quality obsługuje na tym etapie zdjęcia, nie filmy")
     path = resolve_image(asset)
-    technical = technical_quality(path)
-    result: dict[str, Any] = {"asset_id": asset.id, "technical": technical, "vision": None}
+    try:
+        current_tags=json.loads(asset.tags or "{}")
+    except Exception:
+        current_tags={}
+    source_meta=current_tags.get("source_meta",{}) if isinstance(current_tags,dict) else {}
+    technical = technical_quality(
+        path,
+        source_width=source_meta.get("width") if isinstance(source_meta,dict) else None,
+        source_height=source_meta.get("height") if isinstance(source_meta,dict) else None,
+    )
+    result: dict[str, Any] = {
+        "asset_id": asset.id,
+        "technical": technical,
+        "vision": None,
+        "analysis_source": "drive_thumbnail" if asset.source=="google_drive" else "local_original",
+    }
     if use_vision:
         result["vision"] = vision_quality(path, profile_description)
         result["overall_score"] = round(
@@ -135,3 +151,14 @@ def assess(asset, profile_description: str = "", use_vision: bool = True) -> dic
     else:
         result["overall_score"] = None
     return result
+
+
+def merge_quality_tags(asset, result: dict[str, Any]) -> str:
+    try:
+        current=json.loads(asset.tags or "{}")
+    except Exception:
+        current={}
+    if not isinstance(current,dict):
+        current={}
+    current.update({"quality_version":1,**result})
+    return json.dumps(current,ensure_ascii=False)
