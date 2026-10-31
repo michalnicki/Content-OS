@@ -21,7 +21,7 @@ function applyTheme(name){
   const theme=allowed.includes(name)?name:'soft-ember';
   document.documentElement.dataset.theme=theme;
   try{localStorage.setItem('contentOsTheme',theme);}catch(_){}
-  $$$('#themePicker [data-theme-choice]').forEach(b=>b.classList.toggle('active',b.dataset.themeChoice===theme));
+  $('#themePicker [data-theme-choice]').forEach(b=>b.classList.toggle('active',b.dataset.themeChoice===theme));
 }
 async function init(){
   let savedTheme='soft-ember';
