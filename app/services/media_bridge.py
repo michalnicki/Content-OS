@@ -42,19 +42,57 @@ def enqueue_slot_media_jobs(db:Session, session:ContentSession)->dict:
         EditorialSlot.session_id==session.id,
         EditorialSlot.status=="PLANNED"
     ).order_by(EditorialSlot.scheduled_for)).all()
+    if not slots:
+        return {"session_id":session.id,"created":0,"existing":0,"job_ids":[]}
+
+    policy=profile_policy.get(db,session.profile_id)
+    generation_mode=policy.generation_mode if policy else "existing_media"
+
+    # Binding AI-model decision: one LLM prompt-planning call for the WHOLE session,
+    # followed by one fixed ComfyUI workflow applied to every generated candidate.
+    if generation_mode=="fixed_comfy_workflow":
+        key="media-ai-session"
+        job=db.scalar(select(PipelineJob).where(
+            PipelineJob.session_id==session.id,
+            PipelineJob.job_key==key
+        ))
+        if job:
+            return {"session_id":session.id,"created":0,"existing":1,"job_ids":[job.id]}
+        payload={
+            "mode":"fixed_comfy_session",
+            "slot_ids":[x.id for x in slots],
+            "workflow_policy":"single_fixed_workflow_prompt_substitution_only",
+            "one_llm_call_for_session":True,
+        }
+        job=PipelineJob(
+            session_id=session.id,profile_id=session.profile_id,job_key=key,
+            job_type="MEDIA_SELECT_OR_GENERATE",status="PENDING",priority=40,
+            max_attempts=3,payload_json=json.dumps(payload,ensure_ascii=False)
+        )
+        db.add(job);db.flush()
+        for slot in slots:
+            slot.status="MEDIA_QUEUED"
+            db.add(slot)
+        db.commit()
+        return {"session_id":session.id,"created":1,"existing":0,"job_ids":[job.id],"mode":"fixed_comfy_session"}
+
     created=existing=0
     ids=[]
     for slot in slots:
         key=f"media-slot-{slot.id}"
-        job=db.scalar(select(PipelineJob).where(PipelineJob.session_id==session.id,PipelineJob.job_key==key))
+        job=db.scalar(select(PipelineJob).where(
+            PipelineJob.session_id==session.id,PipelineJob.job_key==key
+        ))
         if job:
             existing+=1;ids.append(job.id);continue
         payload=media_job_payload(db,slot)
-        job=PipelineJob(session_id=session.id,profile_id=session.profile_id,job_key=key,
-                        job_type="MEDIA_SELECT_OR_GENERATE",status="PENDING",priority=40,
-                        max_attempts=3,payload_json=json.dumps(payload,ensure_ascii=False))
+        job=PipelineJob(
+            session_id=session.id,profile_id=session.profile_id,job_key=key,
+            job_type="MEDIA_SELECT_OR_GENERATE",status="PENDING",priority=40,
+            max_attempts=3,payload_json=json.dumps(payload,ensure_ascii=False)
+        )
         db.add(job);db.flush()
         slot.status="MEDIA_QUEUED"
         created+=1;ids.append(job.id)
     db.commit()
-    return {"session_id":session.id,"created":created,"existing":existing,"job_ids":ids}
+    return {"session_id":session.id,"created":created,"existing":existing,"job_ids":ids,"mode":"existing_media"}
