@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models import Asset, ContentSession, EditorialSlot, PipelineJob, Profile
-from . import autonomy, scheduler, embedding_service, profile_policy
+from . import autonomy, scheduler, embedding_service, profile_policy, lmstudio_manager
 
 def _env(name:str)->bool:
     return bool(os.getenv(name,"").strip())
@@ -79,6 +79,7 @@ def build_health(db:Session)->dict:
             "vision_model":vision_model,
             "embedding_model":embedding_model,
             "embedding_available":embedding_service.available(),
+            "lmstudio_gpu_handoff":lmstudio_manager.enabled(),
             "comfy_workflow":workflow,
             "comfy_output":comfy_output,
         },
