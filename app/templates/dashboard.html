@@ -53,8 +53,19 @@
       </section>
 
       <section id="calendarView" class="view">
-        <div class="section-head"><div><h2>Kalendarz</h2><p>Na V0 widok listy chronologicznej. Drag & drop dojdzie po schedulerze.</p></div></div>
-        <div id="calendarList" class="calendar-list"></div>
+        <div class="section-head">
+          <div><h2>Kalendarz publikacji</h2><p>Plan, produkcja, review i publikacja w jednej osi czasu.</p></div>
+          <div class="calendar-toolbar">
+            <button id="calendarPrev" class="button secondary">←</button>
+            <button id="calendarToday" class="button secondary">Dzisiaj</button>
+            <strong id="calendarTitle"></strong>
+            <button id="calendarNext" class="button secondary">→</button>
+          </div>
+        </div>
+        <div class="calendar-weekdays">
+          <span>Pon</span><span>Wt</span><span>Śr</span><span>Czw</span><span>Pt</span><span>Sob</span><span>Nd</span>
+        </div>
+        <div id="calendarGrid" class="calendar-grid"></div>
       </section>
 
       <section id="libraryView" class="view">
@@ -73,7 +84,22 @@
       </section>
 
       <section id="analyticsView" class="view">
-        <div class="empty-state"><h2>Analytics</h2><p>Ten moduł zacznie zbierać dane po podpięciu Meta API.</p></div>
+        <div class="section-head"><div><h2>Analytics</h2><p>Wyniki konta, tematy i sygnały używane przez Strategy Engine.</p></div></div>
+        <div id="analyticsKpis" class="stats analytics-kpis"></div>
+        <div class="analytics-layout">
+          <article class="analytics-panel">
+            <div class="panel-head"><h3>Najmocniejsze tematy</h3><span>ostatnie 90 dni</span></div>
+            <div id="themeChart" class="bar-list"></div>
+          </article>
+          <article class="analytics-panel">
+            <div class="panel-head"><h3>Tempo i zasięg</h3><span>tygodniowo</span></div>
+            <div id="weeklyChart" class="weekly-bars"></div>
+          </article>
+        </div>
+        <article class="analytics-panel">
+          <div class="panel-head"><h3>Aktualne sygnały researchu</h3><span>14 dni</span></div>
+          <div id="researchSignals" class="signal-list"></div>
+        </article>
       </section>
 
       <section id="chatView" class="view">
