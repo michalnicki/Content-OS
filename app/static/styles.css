@@ -293,7 +293,7 @@ main{padding:26px 34px 42px}
 
 /* System V1 */
 .system-overview{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(360px,.8fr);gap:12px;margin-bottom:14px}
-.system-overview-.system-overview-main{display:flex;align-items:center;gap:16px;border:1px solid #24302a;background:radial-gradient(circle at 0 0,rgba(110,231,168,.055),transparent 40%),#101419;border-radius:16px;padding:18px}
+.system-overview-main{display:flex;align-items:center;gap:16px;border:1px solid #24302a;background:radial-gradient(circle at 0 0,rgba(110,231,168,.055),transparent 40%),#101419;border-radius:16px;padding:18px}
 .system-overview-main.attention{border-color:#4b3824;background:radial-gradient(circle at 0 0,rgba(239,217,121,.06),transparent 40%),#121410}
 .system-overview-main h2{font-size:20px;letter-spacing:-.03em;margin:4px 0}
 .system-overview-main p{margin:0;font-size:10px;color:#87929e}
@@ -473,3 +473,26 @@ main{padding:26px 34px 42px}
 .business-revenue article{padding:12px;border:1px solid var(--accent-border);border-radius:11px;background:var(--accent-faint);display:grid;gap:5px}
 .business-revenue strong{font-size:15px;color:var(--text)}
 @media(max-width:760px){.business-revenue{grid-template-columns:1fr}.business-funnel{grid-template-columns:repeat(8,110px)}}
+
+
+/* Product shell hardening */
+html,body{width:100%;min-width:0}
+.shell{display:grid!important;grid-template-columns:236px minmax(0,1fr)!important;width:100%;min-width:0}
+.sidebar{grid-column:1;min-width:0}
+.shell>main{grid-column:2;width:100%;max-width:none;min-width:0;box-sizing:border-box;overflow-x:hidden}
+.shell>main>.view{width:100%;max-width:none;min-width:0;box-sizing:border-box}
+.shell>main>.view.active{display:block;width:100%}
+.topbar{width:100%;box-sizing:border-box}
+.analytics-hero,.analytics-kpis,.strategy-summary,.analytics-intelligence-grid,.analytics-layout,.analytics-panel,
+.calendar-hero,.calendar-grid,.library-hero,.library-workspace,.review-hero-head,.queue,.system-overview{min-width:0}
+#analyticsView,#calendarView,#libraryView,#dashboardView{max-width:none;width:100%}
+.sidebar-themes{display:flex;gap:6px;padding:0 5px 9px}
+.sidebar-themes button{width:28px;height:28px;border-radius:8px;border:1px solid #29313a;background:#14181c;display:grid;place-items:center;padding:0;cursor:pointer}
+.sidebar-themes button:hover{border-color:#424a53}
+.sidebar-themes button.active{border-color:var(--accent);background:var(--accent-faint);box-shadow:0 0 0 1px var(--accent-border)}
+.sidebar-themes .theme-swatch{width:12px;height:12px}
+
+@media(max-width:850px){
+  .shell{grid-template-columns:minmax(0,1fr)!important}
+  .shell>main{grid-column:1;width:100%}
+}
