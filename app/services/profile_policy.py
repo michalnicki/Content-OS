@@ -5,6 +5,22 @@ from ..models import ProfilePolicy
 
 DEFAULT_ALLOWED=["photo","carousel"]
 
+
+def ensure(db:Session,profile_id:str)->ProfilePolicy:
+    row=db.get(ProfilePolicy,profile_id)
+    if row:
+        return row
+    row=ProfilePolicy(
+        profile_id=profile_id,
+        primary_platform="instagram",
+        allowed_formats_json=json.dumps(DEFAULT_ALLOWED),
+        generation_mode="existing_media",
+        region="PL",language="pl",timezone="Europe/Warsaw",
+        autonomy_enabled=False,analytics_enabled=True,publishing_enabled=False,daily_post_cap=3,
+    )
+    db.add(row);db.commit();db.refresh(row)
+    return row
+
 def get(db:Session,profile_id:str)->ProfilePolicy|None:
     return db.get(ProfilePolicy,profile_id)
 
