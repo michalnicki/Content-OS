@@ -53,7 +53,8 @@ window.renderAnalyticsDashboard=function(){
   if(strategy){
     const s=data.strategy||{},mix=s.format_mix||{},coverage=data.calendar_coverage_days||0;
     const formats=Object.entries(mix).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<span>'+esc(k)+' '+Math.round(Number(v||0)*100)+'%</span>').join('');
-    strategy.innerHTML='<article><span>Tempo AI</span><strong>'+Number(s.posts_per_week||0).toLocaleString('pl-PL')+' / tydz.</strong><small>'+esc(s.frequency_confidence||'brak danych')+'</small></article>'+
+    const experiment=(s.weekly_targets||[]).length?'test: '+s.weekly_targets.join(' → ')+' / tydz.':esc(s.frequency_confidence||'brak danych');
+    strategy.innerHTML='<article><span>Tempo AI</span><strong>'+Number(s.posts_per_week||0).toLocaleString('pl-PL')+' / tydz.</strong><small>'+experiment+'</small></article>'+
       '<article><span>Cel / 30 dni</span><strong>'+Number(s.target_posts||0).toLocaleString('pl-PL')+'</strong><small>postów</small></article>'+
       '<article><span>Pokrycie kalendarza</span><strong>'+coverage+' dni</strong><small>'+(coverage>=21?'OK':'do uzupełnienia')+'</small></article>'+
       '<article class="strategy-formats"><span>Miks formatów</span><div>'+formats+'</div><small>'+esc(s.format_confidence||'low')+' confidence</small></article>';
