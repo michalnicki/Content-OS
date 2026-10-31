@@ -76,3 +76,6 @@ def test_frontend_product_shell_regressions():
     import re
     assert re.search(r"(^|[}\s])main\{display:flex;align-items:center;gap:16px;border:1px solid #24302a", styles) is None
     assert ".system-overview-main{display:flex;align-items:center;gap:16px;border:1px solid #24302a" in styles
+    assert ".system-overview-.system-overview-main" not in styles
+    assert ".shell{display:grid!important;grid-template-columns:236px minmax(0,1fr)!important" in styles
+    assert ".shell>main{grid-column:2;width:100%;max-width:none;min-width:0" in styles
