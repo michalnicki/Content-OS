@@ -27,7 +27,7 @@ class BraveRedditProvider:
                         "q":f'site:reddit.com "{topic}"',
                         "freshness":"pw",
                         "country":region.upper(),
-                        "search_lang":"en",
+                        
                         "count":per,
                         "safesearch":"moderate",
                         "text_decorations":"false",
