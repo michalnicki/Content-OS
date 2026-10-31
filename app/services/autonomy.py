@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from ..models import ContentSession, EditorialSlot, PipelineJob, Profile
 from ..research import collect_research
 from . import comfy_collector, job_queue, job_runner, library_indexer, performance_ingest, theme_classifier
+from .time_utils import local_now, utc_now
 
 DEFAULT_STAGES=[
     ("research","RESEARCH",10),
@@ -40,7 +41,7 @@ def create_cycle(db:Session,profile_id:str,goal:str="Autonomous rolling editoria
     return session
 
 def _coverage_days(db:Session,profile_id:str)->int:
-    now=datetime.utcnow()
+    now=local_now()
     last=db.scalar(select(EditorialSlot.scheduled_for).where(
         EditorialSlot.profile_id==profile_id,
         EditorialSlot.scheduled_for>=now,
@@ -55,7 +56,7 @@ def ensure_replenishment(db:Session,dry_run:bool=False)->dict:
     minimum=max(7,int(os.getenv("CONTENT_OS_MIN_CALENDAR_DAYS","21") or "21"))
     cooldown=max(15,int(os.getenv("CONTENT_OS_REPLENISH_COOLDOWN_MINUTES","120") or "120"))
     created=[];status=[]
-    now=datetime.utcnow()
+    now=utc_now()
     for profile in _profile_scope(db):
         coverage=_coverage_days(db,profile.id)
         latest=db.scalar(select(ContentSession).where(
