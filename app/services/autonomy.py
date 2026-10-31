@@ -16,6 +16,7 @@ DEFAULT_STAGES=[
     ("research","RESEARCH",10),
     ("strategy","STRATEGY",20),
     ("plan","SESSION_PLAN",30),
+    ("creative","CREATIVE_PLAN",32),
     ("index","MEDIA_INDEX",35),
     ("media","MEDIA",40),
     ("quality","QUALITY",50),
