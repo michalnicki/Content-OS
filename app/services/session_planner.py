@@ -37,9 +37,23 @@ def _lane_sequence(allocation:dict,total:int)->list[str]:
         seq += ["experiment"]*(total-len(seq))
     return seq[:total]
 
-def _schedule_days(target:int,horizon_days:int)->list[int]:
+def _schedule_days(target:int,horizon_days:int,weekly_targets:list[int]|None=None)->list[int]:
     if target<=0:
         return []
+    if weekly_targets:
+        days=[]
+        week_start=0
+        week_index=0
+        while week_start<horizon_days:
+            days_this=min(7,horizon_days-week_start)
+            weekly=max(1,int(weekly_targets[min(week_index,len(weekly_targets)-1)]))
+            count=weekly if days_this==7 else max(1,round(weekly*days_this/7))
+            for i in range(count):
+                offset=min(days_this-1,int(i*days_this/max(1,count)))
+                days.append(week_start+offset)
+            week_start+=7
+            week_index+=1
+        return days[:target]
     return [min(horizon_days-1,int(i*horizon_days/target)) for i in range(target)]
 
 def _hours_for_day(count:int,weekday:int)->list[int]:
@@ -139,7 +153,9 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
     themes=strategy.get("themes",[])
     slots=[]
     theme_counts={}
-    day_indices=_schedule_days(target,horizon_days)
+    day_indices=_schedule_days(
+        target,horizon_days,(strategy.get("frequency") or {}).get("weekly_targets")
+    )
     per_day={}
     for idx in day_indices:
         per_day[idx]=per_day.get(idx,0)+1
