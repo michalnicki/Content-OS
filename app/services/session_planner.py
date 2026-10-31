@@ -132,7 +132,7 @@ def _pick_theme(themes:list[dict], lane:str, index:int)->dict:
 def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)->dict:
     strategy=build_strategy(db,session.profile_id,horizon_days)
     policy=profile_policy.get(db,session.profile_id)
-    timezone_name=policy.timezone if policy else None
+    timezone_name=(policy.audience_timezone or policy.timezone) if policy else None
     start=(local_now(timezone_name)+timedelta(days=1)).replace(minute=0,second=0,microsecond=0)
     existing=db.scalars(select(EditorialSlot).where(
         EditorialSlot.profile_id==session.profile_id,
@@ -151,6 +151,8 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
     formats=_format_sequence(strategy,target,allowed)
     platform=(policy.primary_platform if policy else "instagram")
     generation_mode=(policy.generation_mode if policy else "existing_media")
+    is_ai_creator=bool(policy and policy.generation_mode=="fixed_comfy_workflow")
+    default_tier="SFW_ACQUISITION" if is_ai_creator else "STANDARD"
     themes=strategy.get("themes",[])
     slots=[]
     theme_counts={}
@@ -199,12 +201,14 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
             "format":fmt,
             "platform":platform,
             "objective":objective,
+            "content_tier":default_tier,
             "rationale":rationale,
             "media_query":theme_name,
             "creative_brief":{
                 "theme":theme_name,
                 "objective":objective,
                 "format":fmt,
+                "content_tier":default_tier,
                 "constraints":["use authentic profile media when available","avoid repetitive concepts","respect event context"],
                 "generation_mode":generation_mode
             },
@@ -214,7 +218,7 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
         slots.append(slot)
     return {
         "strategy":strategy,"slots":slots,"horizon_days":horizon_days,
-        "policy":{"allowed_formats":allowed,"daily_post_cap":daily_cap,"primary_platform":platform,"generation_mode":generation_mode},
+        "policy":{"allowed_formats":allowed,"daily_post_cap":daily_cap,"primary_platform":platform,"generation_mode":generation_mode,"audience_timezone":timezone_name},
         "generated_at":local_now(timezone_name).isoformat()
     }
 
@@ -225,7 +229,7 @@ def persist_plan(db:Session, session:ContentSession, plan:dict)->list[EditorialS
         slot=existing.get(item["slot_key"]) or EditorialSlot(session_id=session.id,profile_id=session.profile_id,slot_key=item["slot_key"])
         slot.status="PLANNED";slot.scheduled_for=datetime.fromisoformat(item["scheduled_for"])
         slot.theme=item["theme"];slot.lane=item["lane"];slot.format=item["format"];slot.platform=item["platform"]
-        slot.objective=item["objective"];slot.rationale=item["rationale"];slot.media_query=item["media_query"]
+        slot.objective=item["objective"];slot.content_tier=item.get("content_tier") or "STANDARD";slot.rationale=item["rationale"];slot.media_query=item["media_query"]
         slot.creative_brief_json=json.dumps(item["creative_brief"],ensure_ascii=False)
         slot.research_refs_json=json.dumps(item["research_refs"],ensure_ascii=False)
         slot.strategy_score=float(item.get("strategy_score") or 0)
