@@ -20,8 +20,8 @@ def _new_session():
 
 
 def test_preview_fixture_namespace_is_complete_resettable_and_never_reuses_real_profile(monkeypatch):
-    monkeypatch.setenv("CONTENT_OS_DEMO_FIXTURES_ENABLED", "true")
     with _new_session() as db:
+        monkeypatch.delenv("CONTENT_OS_DEMO_FIXTURES_ENABLED", raising=False)
         seed(db)
         real = db.get(Profile, "michal")
         real_identity = (real.name, real.description, real.media_folder)
@@ -32,6 +32,8 @@ def test_preview_fixture_namespace_is_complete_resettable_and_never_reuses_real_
             real_policy.publishing_enabled,
         )
 
+        monkeypatch.setenv("CONTENT_OS_DEMO_FIXTURES_ENABLED", "true")
+        seed(db)
         preview = db.get(Profile, PREVIEW_PROFILE_ID)
         assert preview is not None
         assert preview.id == "preview_demo"
