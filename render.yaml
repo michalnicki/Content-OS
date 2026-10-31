@@ -23,3 +23,9 @@ services:
         value: "false"
       - key: CONTENT_OS_TELEGRAM_REVIEW_ENABLED
         value: "false"
+      - key: CONTENT_OS_PREVIEW_AUTH_ENABLED
+        value: "true"
+      - key: CONTENT_OS_PREVIEW_USER
+        sync: false
+      - key: CONTENT_OS_PREVIEW_PASSWORD
+        sync: false
