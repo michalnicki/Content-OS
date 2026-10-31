@@ -2,13 +2,15 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from datetime import datetime
 import asyncio
+import base64
+import hmac
 import os
 import hashlib
 import json
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Request
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
@@ -118,10 +120,6 @@ async def lifespan(app: FastAPI):
                 await task
             except asyncio.CancelledError:
                 pass
-
-import base64
-import hmac
-import os
 
 app = FastAPI(title="Content OS", version="0.4.0-dev", lifespan=lifespan)
 
