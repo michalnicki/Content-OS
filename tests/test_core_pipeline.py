@@ -9,7 +9,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
-from app.models import ContentSession, EditorialSlot, PerformanceSnapshot, Profile, ReviewOption
+from app.models import ContentSession, EditorialSlot, PerformanceSnapshot, Profile, ProfilePolicy, ReviewOption
 from app.services import review_service, session_planner, strategy_engine
 
 
@@ -22,6 +22,13 @@ class ContentOSTestCase(unittest.TestCase):
         self.db.add(Profile(
             id="test",name="Test",profile_type="personal_brand",
             description="photo video portfolio",tone_prompt="",media_folder=""
+        ))
+        self.db.flush()
+        self.db.add(ProfilePolicy(
+            profile_id="test",primary_platform="instagram",
+            allowed_formats_json=json.dumps(["photo","carousel","reel"]),
+            generation_mode="existing_media",region="PL",language="pl",timezone="Europe/Warsaw",
+            autonomy_enabled=True,analytics_enabled=True,publishing_enabled=False,daily_post_cap=3
         ))
         self.db.commit()
 
