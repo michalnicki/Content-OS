@@ -95,6 +95,31 @@ class ContentOSTestCase(unittest.TestCase):
         self.assertTrue(experiment_positions)
         self.assertLess(min(experiment_positions),len(lanes)//2)
 
+    def test_ai_creator_reel_is_capability_gated_until_video_pipeline_exists(self):
+        policy=self.db.get(ProfilePolicy,"test")
+        policy.generation_mode="fixed_comfy_workflow"
+        policy.allowed_formats_json=json.dumps(["photo","carousel","reel"])
+        self.db.add(policy);self.db.commit()
+        session=ContentSession(profile_id="test",status="NEW")
+        self.db.add(session);self.db.commit();self.db.refresh(session)
+        fake_strategy={
+            "profile_id":"test","generated_at":datetime.utcnow().isoformat(),"horizon_days":30,
+            "frequency":{"posts_per_week":3.0,"target_posts":6,"confidence":"low","basis":{},"weekly_targets":[3,3,3,3,3]},
+            "allocation":{"proven":0,"adjacent":4,"experiments":2},
+            "formats":{"mix":{"photo":0.1,"carousel":0.1,"reel":0.8},"confidence":"low","performance":[]},
+            "timing":{"slots":[],"confidence":"low"},
+            "themes":[{"theme":"creator lifestyle","performance_score":0.0,"performance_confidence":0.0,
+                       "market_score":1.0,"market_confidence":0.5,"priority_score":2.0,
+                       "events":[],"sources":[]}],
+            "policy":{},
+        }
+        with patch("app.services.session_planner.build_strategy",return_value=fake_strategy), \
+             patch.dict("os.environ",{"CONTENT_OS_AI_CREATOR_REEL_PIPELINE_ENABLED":""}):
+            plan=session_planner.build_session_plan(self.db,session,30)
+        self.assertIn("reel",plan["policy"]["allowed_formats"])
+        self.assertNotIn("reel",plan["policy"]["production_formats"])
+        self.assertTrue(all(x["format"]!="reel" for x in plan["slots"]))
+
     def test_media_ranking_executes_and_matches_visual_metadata(self):
         session=ContentSession(profile_id="test",status="PLANNED")
         self.db.add(session);self.db.flush()
