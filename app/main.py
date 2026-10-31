@@ -20,7 +20,7 @@ from .models import Asset, ChatMessage, ContentSession, EditorialSlot, PipelineJ
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
     OverviewOut, PostCreate, PostOut, PostUpdate, ProfileOut, ProfileUpdate,
-    ScanResult, StatusUpdate, ProfilePolicyOut, ProfilePolicyUpdate
+    ScanResult, StatusUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit
 )
 from .seed import seed
 from .services.previews import thumbnail_for
@@ -798,6 +798,16 @@ def approve_review_option(option_id:int, db:Session=Depends(get_db)):
 def reject_review_option(option_id:int, note:str="", db:Session=Depends(get_db)):
     try:
         return review_service.reject_option(db,option_id,note)
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(422,str(exc))
+
+@app.patch("/api/review/options/{option_id}")
+def edit_review_option(option_id:int, payload:ReviewOptionEdit, db:Session=Depends(get_db)):
+    try:
+        return review_service.modify_option(db,option_id,payload.caption,payload.note)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
     except Exception as exc:
         db.rollback()
         raise HTTPException(422,str(exc))
