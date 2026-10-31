@@ -49,6 +49,15 @@ window.renderAnalyticsDashboard=function(){
   if(root)root.innerHTML=[
     ['Wyświetlenia',k.views||0],['Zasięg',k.reach||0],['Śr. views / post',k.avg_views||0],['Zapisania',k.saves||0]
   ].map(x=>'<article><span>'+esc(x[0])+'</span><strong>'+Number(x[1]).toLocaleString('pl-PL')+'</strong></article>').join('');
+  const strategy=document.getElementById('strategySummary');
+  if(strategy){
+    const s=data.strategy||{},mix=s.format_mix||{},coverage=data.calendar_coverage_days||0;
+    const formats=Object.entries(mix).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<span>'+esc(k)+' '+Math.round(Number(v||0)*100)+'%</span>').join('');
+    strategy.innerHTML='<article><span>Tempo AI</span><strong>'+Number(s.posts_per_week||0).toLocaleString('pl-PL')+' / tydz.</strong><small>'+esc(s.frequency_confidence||'brak danych')+'</small></article>'+
+      '<article><span>Cel / 30 dni</span><strong>'+Number(s.target_posts||0).toLocaleString('pl-PL')+'</strong><small>postów</small></article>'+
+      '<article><span>Pokrycie kalendarza</span><strong>'+coverage+' dni</strong><small>'+(coverage>=21?'OK':'do uzupełnienia')+'</small></article>'+
+      '<article class="strategy-formats"><span>Miks formatów</span><div>'+formats+'</div><small>'+esc(s.format_confidence||'low')+' confidence</small></article>';
+  }
   const themes=document.getElementById('themeChart');
   if(themes){
     const rows=data.top_themes||[],max=Math.max(1,...rows.map(x=>(x.median_views||0)+(x.median_reach||0)+(x.median_engagement||0)));
