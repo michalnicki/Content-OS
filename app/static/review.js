@@ -175,8 +175,9 @@ async function saveCurrentCopy(){
 async function moreLikeCurrent(){
   const option=activeOption();if(!option)return;
   try{
-    await api('/api/review/options/'+option.id+'/feedback?action=MORE_LIKE_THIS',{method:'POST'});
-    toast('Zapisano: więcej podobnych');
+    const result=await api('/api/review/options/'+option.id+'/feedback?action=MORE_LIKE_THIS',{method:'POST'});
+    const revision=result?.revision||{};
+    toast(revision.created?'Generuję nowe warianty na bazie tej propozycji':'Zapisano: więcej podobnych');
   }catch(e){toast(e.message||'Błąd feedbacku');}
 }
 document.addEventListener('keydown',e=>{
