@@ -542,6 +542,45 @@ def quality_batch(profile_id: str, limit: int = Query(10, ge=1, le=50),
             "note": "Batch synchroniczny, maksymalnie 50 zdjęć na wywołanie."}
 
 
+@app.post("/api/quality/profile/{profile_id}/selected")
+def quality_selected_assets(profile_id:str, asset_ids:list[int], use_vision:bool=True,
+                            db:Session=Depends(get_db)):
+    profile=db.get(Profile,profile_id)
+    if not profile:
+        raise HTTPException(404,"Profile not found")
+    unique_ids=list(dict.fromkeys(int(x) for x in asset_ids))
+    if not unique_ids:
+        raise HTTPException(400,"No assets selected")
+    if len(unique_ids)>50:
+        raise HTTPException(400,"Maximum 50 assets per selected batch")
+    completed=skipped=0
+    errors=[]
+    for asset_id in unique_ids:
+        asset=db.get(Asset,asset_id)
+        if not asset or asset.profile_id!=profile_id:
+            errors.append({"asset_id":asset_id,"error":"Asset not found in profile"})
+            continue
+        if asset.media_type!="image":
+            skipped+=1
+            continue
+        try:
+            cached=json.loads(asset.tags or "[]")
+            if isinstance(cached,dict) and cached.get("quality_version")==1 and (not use_vision or cached.get("vision") is not None):
+                skipped+=1
+                continue
+            result=ai_quality.assess(asset,profile.description,use_vision)
+            asset.tags=ai_quality.merge_quality_tags(asset,result)
+            asset.ai_score=result["overall_score"]
+            if use_vision:
+                asset.status="AI_REVIEWED"
+            db.add(asset);db.commit()
+            completed+=1
+        except Exception as exc:
+            db.rollback()
+            errors.append({"asset_id":asset_id,"error":str(exc)})
+    return {"profile_id":profile_id,"requested":len(unique_ids),"completed":completed,"skipped":skipped,"errors":errors}
+
+
 @app.get("/api/quality/profile/{profile_id}/search")
 def search_quality_assets(profile_id: str, q: str = Query(min_length=2, max_length=300),
                           limit: int = Query(30, ge=1, le=100), min_score: float = 0,
