@@ -410,12 +410,30 @@ def import_drive_folder(profile_id: str, folder: str, db: Session = Depends(get_
     for item in media:
         file_id = item["id"]
         digest = hashlib.sha256(("drive:" + file_id).encode()).hexdigest()
-        if db.scalar(select(Asset.id).where(Asset.profile_id == profile_id, Asset.content_hash == digest)):
+        existing_id=db.scalar(select(Asset.id).where(Asset.profile_id == profile_id, Asset.content_hash == digest))
+        media_meta=item.get("videoMediaMetadata") if item.get("mimeType","").startswith("video/") else item.get("imageMediaMetadata")
+        source_meta={
+            "drive_file_id":file_id,
+            "mime_type":item.get("mimeType"),
+            "size":item.get("size"),
+            "modified_time":item.get("modifiedTime"),
+            "width":(media_meta or {}).get("width"),
+            "height":(media_meta or {}).get("height"),
+            "duration_ms":(media_meta or {}).get("durationMillis"),
+        }
+        if existing_id:
+            existing=db.get(Asset,existing_id)
+            try:current=json.loads(existing.tags or "{}")
+            except Exception:current={}
+            if not isinstance(current,dict):current={}
+            current["source_meta"]=source_meta
+            existing.tags=json.dumps(current,ensure_ascii=False)
             skipped += 1
             continue
         kind = "video" if item.get("mimeType", "").startswith("video/") else "image"
         db.add(Asset(profile_id=profile_id, source="google_drive", path="drive:" + file_id,
-                     filename=item.get("name", file_id), media_type=kind, content_hash=digest))
+                     filename=item.get("name", file_id), media_type=kind, content_hash=digest,
+                     tags=json.dumps({"source_meta":source_meta},ensure_ascii=False)))
         added += 1
     db.commit()
     return {"scanned": len(media), "added": added, "skipped": skipped,
