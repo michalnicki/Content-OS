@@ -10,12 +10,14 @@ from .tiktok_research import TikTokResearchProvider
 from .meta_performance import MetaPerformanceProvider
 from .brave_news import BraveNewsProvider
 from .serpapi_trends import SerpApiTrendsProvider
+from .serpapi_discovery import SerpApiDiscoveryProvider
 
 PROVIDERS=[
     CalendarEventsProvider(),
     MetaPerformanceProvider(),
     BraveNewsProvider(),
     SerpApiTrendsProvider(),
+    SerpApiDiscoveryProvider(),
     RedditProvider(),
     GoogleTrendsProvider(),
     TikTokResearchProvider(),
