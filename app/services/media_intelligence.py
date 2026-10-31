@@ -65,7 +65,7 @@ def rank_assets(db: Session, slot: EditorialSlot, candidate_limit: int = 80) -> 
     except Exception:
         semantic={}
     fingerprints={}
-    if desired_media_type=="image" and assets:
+    if assets:
         fingerprints={
             row.asset_id:row.hash_hex
             for row in db.scalars(select(AssetFingerprint).where(
