@@ -31,7 +31,7 @@ def enabled() -> bool:
 def _fixture_start() -> datetime:
     # Stable for a given reset while keeping the calendar useful in every month.
     now = datetime.utcnow().replace(second=0, microsecond=0)
-    return now.replace(hour=15, minute=0) + timedelta(days=2)
+    return now.replace(hour=15, minute=0)
 
 
 def _fixture_hash(filename: str) -> str:
