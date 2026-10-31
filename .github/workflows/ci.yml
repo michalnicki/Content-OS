@@ -28,7 +28,8 @@ jobs:
       - name: Install
         run: |
           pip install -r requirements.txt
-          pip install pytest
+          pip install -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
       - name: Compile
         run: python -m compileall -q app
       - name: JavaScript syntax
@@ -42,6 +43,15 @@ jobs:
         run: |
           python -m unittest discover -s tests -p "test_*.py"
           python -m pytest -q tests
+      - name: Browser UI smoke
+        run: python scripts/ui_smoke.py
+      - name: Upload UI smoke screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: content-os-ui-smoke
+          path: artifacts/
+          if-no-files-found: ignore
       - name: Import and API smoke
         run: |
           python - <<'PY'
