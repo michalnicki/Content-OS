@@ -9,7 +9,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
-from app.models import Asset, ContentSession, EditorialSlot, PerformanceSnapshot, Profile, ProfilePolicy, ReviewOption
+from app.models import Asset, ContentSession, EditorialSlot, PerformanceSnapshot, PipelineJob, Profile, ProfilePolicy, ReviewOption
 from app.services import autonomy, calendar_service, media_intelligence, review_service, session_planner, strategy_engine
 from app.research.topics import build_topics
 
@@ -289,6 +289,53 @@ class ContentOSTestCase(unittest.TestCase):
         self.db.refresh(slot);self.db.refresh(post)
         self.assertEqual(slot.scheduled_for,moved)
         self.assertEqual(post.publish_at,moved)
+
+    def test_ai_creator_revision_feedback_creates_generation_pipeline(self):
+        policy=self.db.get(ProfilePolicy,"test")
+        policy.generation_mode="fixed_comfy_workflow"
+        self.db.add(policy)
+        session=ContentSession(profile_id="test",status="WAITING_FOR_HUMAN")
+        self.db.add(session);self.db.flush()
+        slot=EditorialSlot(
+            session_id=session.id,profile_id="test",slot_key="rev-source",status="WAITING_FOR_HUMAN",
+            scheduled_for=datetime.now()+timedelta(days=2),theme="gym mirror",format="photo",
+            platform="instagram",content_tier="SFW_ACQUISITION",
+            creative_brief_json=json.dumps({"visual_concept":"mirror selfie in gym"})
+        )
+        self.db.add(slot);self.db.flush()
+        option=ReviewOption(
+            slot_id=slot.id,profile_id="test",option_no=1,status="READY",
+            asset_ids_json="[]",caption="source",score=0.9
+        )
+        self.db.add(option);self.db.commit()
+        result=review_service.feedback_action(self.db,option.id,"MORE_LIKE_THIS")
+        self.assertTrue(result["revision"]["created"])
+        revision_session=self.db.get(ContentSession,result["revision"]["session_id"])
+        self.assertEqual(revision_session.kind,"revision")
+        revision_slot=self.db.get(EditorialSlot,result["revision"]["slot_id"])
+        self.assertEqual(revision_slot.content_tier,"SFW_ACQUISITION")
+        self.assertEqual(revision_slot.status,"MEDIA_QUEUED")
+        jobs=self.db.query(PipelineJob).filter(PipelineJob.session_id==revision_session.id).order_by(PipelineJob.priority).all()
+        self.assertEqual([x.job_type for x in jobs],["MEDIA_SELECT_OR_GENERATE","QUALITY","COPY","REVIEW"])
+
+    def test_approve_preserves_content_tier_on_post(self):
+        from app.models import Post
+        session=ContentSession(profile_id="test",status="WAITING_FOR_HUMAN")
+        self.db.add(session);self.db.flush()
+        slot=EditorialSlot(
+            session_id=session.id,profile_id="test",slot_key="tier",status="WAITING_FOR_HUMAN",
+            scheduled_for=datetime.now()+timedelta(days=2),theme="creator",format="photo",
+            platform="instagram",content_tier="SFW_ACQUISITION"
+        )
+        self.db.add(slot);self.db.flush()
+        option=ReviewOption(
+            slot_id=slot.id,profile_id="test",option_no=1,status="READY",
+            asset_ids_json="[]",caption="caption",score=0.9
+        )
+        self.db.add(option);self.db.commit()
+        result=review_service.approve_option(self.db,option.id)
+        post=self.db.get(Post,result["post_id"])
+        self.assertEqual(post.content_tier,"SFW_ACQUISITION")
 
     def test_approve_materializes_scheduled_post(self):
         session=ContentSession(profile_id="test",status="WAITING_FOR_HUMAN")
