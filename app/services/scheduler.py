@@ -5,7 +5,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from ..models import PipelineStatus, Post, PostAsset
+from ..models import PipelineStatus, Post, PostAsset, ProfilePolicy
 from .publisher import publish_to_platform
 from .time_utils import local_now
 
@@ -15,7 +15,8 @@ def enabled()->bool:
 def run_due_once(db:Session,limit:int=10)->dict:
     now=local_now()
     posts=db.scalars(
-        select(Post).where(
+        select(Post).join(ProfilePolicy,ProfilePolicy.profile_id==Post.profile_id).where(
+            ProfilePolicy.publishing_enabled.is_(True),
             Post.status==PipelineStatus.SCHEDULED.value,
             Post.publish_at.is_not(None),
             Post.publish_at<=now,
