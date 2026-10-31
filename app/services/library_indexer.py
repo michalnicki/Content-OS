@@ -41,7 +41,7 @@ def process_batch(db:Session,profile_id:str,limit:int=16)->dict:
     fingerprinted=0
     fingerprint_candidates=db.scalars(select(Asset).where(
         Asset.profile_id==profile_id,
-        Asset.media_type=="image",
+        Asset.media_type.in_(["image","video"]),
         Asset.ai_score.is_not(None)
     ).order_by(Asset.id).limit(5000)).all()
     for asset in fingerprint_candidates:
