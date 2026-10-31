@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Asset, AssetFingerprint, Profile
-from . import ai_quality, embedding_service, fingerprint_service
+from . import ai_quality, embedding_service, fingerprint_service, video_intelligence
 
 def _needs_vision(asset:Asset)->bool:
     try:
@@ -17,13 +17,16 @@ def process_batch(db:Session,profile_id:str,limit:int=16)->dict:
     profile=db.get(Profile,profile_id)
     assets=db.scalars(select(Asset).where(
         Asset.profile_id==profile_id,
-        Asset.media_type=="image"
+        Asset.media_type.in_(["image","video"])
     ).order_by(Asset.ai_score.is_not(None),Asset.id).limit(1000)).all()
     pending=[a for a in assets if a.ai_score is None or _needs_vision(a)][:limit]
     done=[];errors=[]
     for asset in pending:
         try:
-            result=ai_quality.assess(asset,profile.description if profile else "",use_vision=True)
+            if asset.media_type=="video":
+                result=video_intelligence.assess(asset,profile.description if profile else "")
+            else:
+                result=ai_quality.assess(asset,profile.description if profile else "",use_vision=True)
             asset.tags=ai_quality.merge_quality_tags(asset,result)
             asset.ai_score=result["overall_score"]
             asset.status="AI_REVIEWED"
