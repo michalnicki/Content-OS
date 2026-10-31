@@ -4,7 +4,7 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import Asset, ContentSession, EditorialSlot, PipelineJob, Profile
+from ..models import Asset, ContentSession, EditorialSlot, PipelineJob, Profile, PublicationAttempt
 from . import autonomy, scheduler, embedding_service, profile_policy, lmstudio_manager
 
 def _env(name:str)->bool:
@@ -24,6 +24,9 @@ def build_health(db:Session)->dict:
     jobs_failed=db.scalar(select(func.count(PipelineJob.id)).where(PipelineJob.status=="FAILED")) or 0
     sessions_active=db.scalar(select(func.count(ContentSession.id)).where(
         ContentSession.status.in_(["NEW","QUEUED","RUNNING","STRATEGY_READY","PLANNED","WAITING_FOR_HUMAN"])
+    )) or 0
+    publication_unknown=db.scalar(select(func.count(PublicationAttempt.id)).where(
+        PublicationAttempt.status=="UNKNOWN"
     )) or 0
     warnings=[]
     profile_rows=[]
@@ -65,7 +68,9 @@ def build_health(db:Session)->dict:
     if ai_generation and not comfy_output["exists"]:
         warnings.append("Profil generatywny ma autonomię, ale brak COMFYUI_OUTPUT_DIR")
     state="ok"
-    if warnings or jobs_failed:
+    if publication_unknown:
+        warnings.append(f"{publication_unknown} publication attempt(s) require remote-state reconciliation")
+    if warnings or jobs_failed or publication_unknown:
         state="warning"
     if jobs_failed>5:
         state="error"
@@ -87,6 +92,7 @@ def build_health(db:Session)->dict:
             "jobs_total":jobs_total,"jobs_pending":jobs_pending,
             "jobs_running":jobs_running,"jobs_failed":jobs_failed,
             "active_sessions":sessions_active,
+            "publication_unknown":publication_unknown,
         },
         "profiles":profile_rows,
     }
