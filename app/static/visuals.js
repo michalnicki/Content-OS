@@ -1,0 +1,90 @@
+(function(){
+function localDateKey(value){
+  const d=new Date(value);
+  const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');
+  return y+'-'+m+'-'+day;
+}
+function monthLabel(value){
+  const d=new Date(value+'T12:00:00');
+  return new Intl.DateTimeFormat('pl-PL',{month:'long',year:'numeric'}).format(d);
+}
+function statusClass(s=''){
+  s=String(s).toLowerCase();
+  if(s.includes('published'))return 'published';
+  if(s.includes('scheduled')||s.includes('approved'))return 'scheduled';
+  if(s.includes('waiting'))return 'review';
+  if(s.includes('quality'))return 'quality';
+  if(s.includes('generat')||s.includes('media'))return 'production';
+  if(s.includes('error')||s.includes('gap')||s.includes('reject'))return 'problem';
+  return 'planned';
+}
+window.renderVisualCalendar=function(){
+  const data=state.calendar,root=document.getElementById('calendarGrid');
+  if(!data||!root)return;
+  const title=document.getElementById('calendarTitle');if(title)title.textContent=monthLabel(data.month);
+  const byDay={};
+  for(const item of data.items||[]){const key=localDateKey(item.at);(byDay[key]||(byDay[key]=[])).push(item);}
+  const start=new Date(data.grid_start+'T12:00:00'),end=new Date(data.grid_end+'T12:00:00');
+  const activeMonth=data.month.slice(0,7),today=localDateKey(new Date());
+  let html='';
+  for(let d=new Date(start);d<end;d.setDate(d.getDate()+1)){
+    const key=localDateKey(d),outside=!key.startsWith(activeMonth),items=byDay[key]||[];
+    html+='<div class="calendar-day '+(outside?'outside ':'')+(key===today?'today':'')+'">';
+    html+='<div class="calendar-day-number">'+d.getDate()+'</div>';
+    html+='<div class="calendar-day-items">';
+    for(const item of items.slice(0,5)){
+      html+='<div class="calendar-item '+statusClass(item.status)+'" title="'+esc(item.status+' · '+(item.objective||''))+'">';
+      html+='<span class="calendar-item-time">'+new Intl.DateTimeFormat('pl-PL',{hour:'2-digit',minute:'2-digit'}).format(new Date(item.at))+'</span>';
+      html+='<strong>'+esc(item.theme||'Post')+'</strong>';
+      html+='<small>'+esc(item.format||'')+' · '+esc(item.status||'')+'</small></div>';
+    }
+    if(items.length>5)html+='<div class="calendar-more">+'+(items.length-5)+' więcej</div>';
+    html+='</div></div>';
+  }
+  root.innerHTML=html;
+};
+window.renderAnalyticsDashboard=function(){
+  const data=state.analytics;if(!data)return;
+  const k=data.kpis||{},root=document.getElementById('analyticsKpis');
+  if(root)root.innerHTML=[
+    ['Wyświetlenia',k.views||0],['Zasięg',k.reach||0],['Śr. views / post',k.avg_views||0],['Zapisania',k.saves||0]
+  ].map(x=>'<article><span>'+esc(x[0])+'</span><strong>'+Number(x[1]).toLocaleString('pl-PL')+'</strong></article>').join('');
+  const themes=document.getElementById('themeChart');
+  if(themes){
+    const rows=data.top_themes||[],max=Math.max(1,...rows.map(x=>(x.median_views||0)+(x.median_reach||0)+(x.median_engagement||0)));
+    themes.innerHTML=rows.length?rows.map(x=>{
+      const val=(x.median_views||0)+(x.median_reach||0)+(x.median_engagement||0),w=Math.max(3,Math.round(val/max*100));
+      return '<div class="bar-row"><div class="bar-label"><strong>'+esc(x.theme)+'</strong><span>'+x.posts+' prób · med. views '+Number(x.median_views||0).toLocaleString('pl-PL')+'</span></div><div class="bar-track"><span style="width:'+w+'%"></span></div></div>';
+    }).join(''):'<div class="empty">Brak wystarczających danych o tematach.</div>';
+  }
+  const weekly=document.getElementById('weeklyChart');
+  if(weekly){
+    const rows=data.weekly||[],max=Math.max(1,...rows.map(x=>x.views||x.reach||0));
+    weekly.innerHTML=rows.length?rows.map(x=>{
+      const val=x.views||x.reach||0,h=Math.max(4,Math.round(val/max*100));
+      return '<div class="week-column" title="'+esc(x.week+' · '+val+' views/reach · '+x.posts+' postów')+'"><div class="week-bar"><span style="height:'+h+'%"></span></div><small>'+esc(x.week.replace(/^\d{4}-/,''))+'</small></div>';
+    }).join(''):'<div class="empty">Brak tygodniowych danych.</div>';
+  }
+  const sig=document.getElementById('researchSignals');
+  if(sig){
+    const rows=data.signals||[];
+    sig.innerHTML=rows.length?rows.map(x=>'<div class="signal-row"><div><strong>'+esc(x.topic)+'</strong><span>'+esc(x.source)+' · confidence '+Math.round((x.confidence||0)*100)+'%</span></div><div class="signal-score">'+(x.score==null?'—':Number(x.score).toFixed(1))+'</div></div>').join(''):'<div class="empty">Brak świeżych sygnałów researchu.</div>';
+  }
+};
+async function moveMonth(delta){
+  const current=new Date(state.calendarMonth+'T12:00:00');
+  current.setMonth(current.getMonth()+delta,1);
+  state.calendarMonth=current.toISOString().slice(0,10);
+  state.calendar=await api('/api/calendar/'+state.profileId+'?month='+encodeURIComponent(state.calendarMonth));
+  window.renderVisualCalendar();
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  document.getElementById('calendarPrev')?.addEventListener('click',()=>moveMonth(-1).catch(e=>toast(e.message)));
+  document.getElementById('calendarNext')?.addEventListener('click',()=>moveMonth(1).catch(e=>toast(e.message)));
+  document.getElementById('calendarToday')?.addEventListener('click',async()=>{
+    const n=new Date();state.calendarMonth=new Date(n.getFullYear(),n.getMonth(),1).toISOString().slice(0,10);
+    state.calendar=await api('/api/calendar/'+state.profileId+'?month='+encodeURIComponent(state.calendarMonth));
+    window.renderVisualCalendar();
+  });
+});
+})();
