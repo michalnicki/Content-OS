@@ -157,6 +157,29 @@ window.renderAnalyticsDashboard=function(){
     }
     insight.innerHTML='<span class="eyebrow">WNIOSEK AI</span><strong>'+esc(title)+'</strong><p>'+esc(detail)+'</p>';
   }
+  const businessPanel=document.getElementById('businessAnalyticsPanel');
+  const businessRoot=document.getElementById('businessAnalytics');
+  if(businessPanel&&businessRoot){
+    const business=data.business||{},funnel=business.funnel||{},revenue=business.revenue_by_currency||{};
+    const show=state.profileId==='modelka'||Number(business.events||0)>0;
+    businessPanel.hidden=!show;
+    if(show){
+      const steps=[
+        ['Profile visits',funnel.PROFILE_VISIT||0],
+        ['Link clicks',funnel.LINK_CLICK||0],
+        ['Monetization visits',funnel.MONETIZATION_VISIT||0],
+        ['Free follows',funnel.FREE_FOLLOW||0],
+        ['Paid subs',funnel.PAID_SUB||0],
+        ['DM',funnel.DM||0],
+        ['PPV',funnel.PPV_PURCHASE||0],
+        ['Customs',funnel.CUSTOM_PURCHASE||0]
+      ];
+      const revenueText=Object.keys(revenue).length?Object.entries(revenue).map(([cur,val])=>Number(val).toLocaleString('pl-PL',{maximumFractionDigits:2})+' '+cur).join(' · '):'0 USD';
+      businessRoot.innerHTML=
+        '<div class="business-funnel">'+steps.map((x,i)=>'<article><span>'+esc(x[0])+'</span><strong>'+Number(x[1]).toLocaleString('pl-PL')+'</strong><small>'+(i<steps.length-1?'↓':'')+'</small></article>').join('')+'</div>'+
+        '<div class="business-revenue"><article><span>Revenue</span><strong>'+esc(revenueText)+'</strong></article><article><span>Revenue / 1000 views</span><strong>'+Number(business.revenue_per_1000_views_usd||0).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+' USD</strong></article><article><span>Zdarzenia</span><strong>'+Number(business.events||0).toLocaleString('pl-PL')+'</strong></article></div>';
+    }
+  }
   const k=data.kpis||{},root=document.getElementById('analyticsKpis');
   if(root)root.innerHTML=[
     ['Wyświetlenia',k.views||0],['Zasięg',k.reach||0],['Śr. views / post',k.avg_views||0],['Zapisania',k.saves||0]
