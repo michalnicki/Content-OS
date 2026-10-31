@@ -148,3 +148,20 @@ class ProfilePolicyUpdate(BaseModel):
 class ReviewOptionEdit(BaseModel):
     caption: str = Field(min_length=1, max_length=20000)
     note: str = Field(default="", max_length=2000)
+
+
+class BusinessEventCreate(BaseModel):
+    event_type: Literal[
+        "PROFILE_VISIT","LINK_CLICK","MONETIZATION_VISIT","FREE_FOLLOW",
+        "PAID_SUB","DM","PPV_PURCHASE","CUSTOM_PURCHASE","REVENUE"
+    ]
+    platform: str = Field(default="", max_length=32)
+    post_id: int | None = None
+    external_user_id: str = Field(default="", max_length=250)
+    tracking_key: str = Field(default="", max_length=250)
+    content_tier: Literal["STANDARD","SFW_ACQUISITION","TEASER","SUBSCRIBER","PPV","CUSTOM"] = "STANDARD"
+    quantity: int = Field(default=1, ge=1, le=1000000)
+    amount: float | None = Field(default=None, ge=0)
+    currency: str = Field(default="USD", min_length=3, max_length=8)
+    occurred_at: datetime | None = None
+    raw: dict = Field(default_factory=dict)
