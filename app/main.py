@@ -26,9 +26,8 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service
 from .research import collect_research, provider_statuses
-from .services.publisher import publish_to_platform
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -99,6 +98,7 @@ async def lifespan(app: FastAPI):
     db_migrations.apply(engine)
     with SessionLocal() as db:
         seed(db)
+        publication_service.recover_interrupted(db)
     tasks=[]
     if scheduler.enabled():
         tasks.append(asyncio.create_task(_scheduler_loop()))
@@ -301,24 +301,14 @@ def publish_post_now(post_id: int, db: Session = Depends(get_db)):
     if not policy or not policy.publishing_enabled:
         raise HTTPException(409, "Publishing is disabled for this profile")
     try:
-        platforms = json.loads(post.platforms or "[]")
-    except json.JSONDecodeError:
-        platforms = []
-    asset_paths = [link.asset.path for link in sorted(post.asset_links, key=lambda x: x.position)]
-    results=[]
-    try:
-        for platform in platforms:
-            results.append(publish_to_platform(
-                post.profile_id, platform, post.format, post.caption, asset_paths, post.title
-            ))
-        post.status = PipelineStatus.PUBLISHED.value
-        post.published_at = datetime.utcnow()
-        post.external_id = json.dumps(results, ensure_ascii=False)[:4000]
-        db.commit()
-        return {"ok": True, "results": results}
+        result=publication_service.publish_post(db,post)
+        return {"ok": result.get("status")==PipelineStatus.PUBLISHED.value, **result}
     except Exception as exc:
-        post.status = PipelineStatus.ERROR.value
-        db.commit()
+        db.rollback()
+        current=db.get(Post,post_id)
+        if current and current.status==PipelineStatus.PUBLISHING.value:
+            current.status=PipelineStatus.ERROR.value
+            db.add(current);db.commit()
         raise HTTPException(502, f"Publishing error: {exc}")
 
 @app.get("/api/meta/{profile_id}/overview")
@@ -984,3 +974,17 @@ def archive_status():
 @app.post("/api/archive/run")
 def archive_run(db:Session=Depends(get_db)):
     return master_archive.archive_next(db,2)
+
+
+@app.get("/api/publication/unknown")
+def publication_unknown(profile_id:str|None=None, db:Session=Depends(get_db)):
+    return publication_service.unknown_attempts(db,profile_id)
+
+@app.post("/api/publication/attempts/{attempt_id}/resolve")
+def publication_resolve_unknown(attempt_id:int, action:str, external_id:str="", db:Session=Depends(get_db)):
+    try:
+        return publication_service.resolve_unknown(db,attempt_id,action,external_id)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(404,str(exc))
