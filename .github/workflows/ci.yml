@@ -1,0 +1,44 @@
+name: Content OS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: sqlite:///./ci_content_os.db
+      CONTENT_OS_AUTONOMY_ENABLED: "false"
+      CONTENT_OS_AUTOPUBLISH_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Compile
+        run: python -m compileall -q app
+      - name: Import and API smoke
+        run: |
+          python - <<'PY'
+          from fastapi.testclient import TestClient
+          from app.main import app
+          with TestClient(app) as client:
+              assert client.get("/api/health").status_code == 200
+              profiles = client.get("/api/profiles")
+              assert profiles.status_code == 200 and len(profiles.json()) >= 1
+              profile_id = profiles.json()[0]["id"]
+              assert client.get(f"/api/analytics/{profile_id}").status_code == 200
+              assert client.get(f"/api/calendar/{profile_id}").status_code == 200
+              assert client.get(f"/api/review/{profile_id}").status_code == 200
+              session = client.post(f"/api/sessions?profile_id={profile_id}&goal=CI").json()
+              detail = client.get(f"/api/sessions/{session['id']}")
+              assert detail.status_code == 200
+              assert len(detail.json()["jobs"]) >= 7
+          print("Content OS smoke OK")
+          PY
