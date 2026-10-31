@@ -26,7 +26,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, readiness
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, readiness, mobile_review
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -68,6 +68,19 @@ async def _autonomy_loop():
         replenish_elapsed+=interval
         intelligence_elapsed+=interval
 
+async def _telegram_review_loop():
+    interval=max(2,int(os.getenv("CONTENT_OS_TELEGRAM_REVIEW_INTERVAL_SECONDS","4") or "4"))
+    while True:
+        try:
+            with SessionLocal() as db:
+                await asyncio.to_thread(mobile_review.poll_callbacks,db,1)
+                await asyncio.to_thread(mobile_review.send_next,db)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass
+        await asyncio.sleep(interval)
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
@@ -78,6 +91,8 @@ async def lifespan(app: FastAPI):
         tasks.append(asyncio.create_task(_scheduler_loop()))
     if autonomy.enabled():
         tasks.append(asyncio.create_task(_autonomy_loop()))
+    if mobile_review.enabled():
+        tasks.append(asyncio.create_task(_telegram_review_loop()))
     try:
         yield
     finally:
@@ -874,3 +889,12 @@ def list_content_sessions(profile_id:str|None=None, limit:int=Query(20,ge=1,le=1
                      "attempts":j.attempts,"priority":j.priority,"error":j.error} for j in jobs]
         })
     return out
+
+
+@app.get("/api/mobile-review/status")
+def mobile_review_status():
+    return {"enabled":mobile_review.enabled()}
+
+@app.post("/api/mobile-review/send-next")
+def mobile_review_send_next(db:Session=Depends(get_db)):
+    return mobile_review.send_next(db)
