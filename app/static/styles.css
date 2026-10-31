@@ -408,3 +408,36 @@ main{padding:26px 34px 42px}
 .calendar-item.dragging{opacity:.42;transform:scale(.985)}
 .calendar-day.drag-over{background:var(--accent-faint);box-shadow:inset 0 0 0 1px var(--accent-border)}
 .calendar-day.drag-over .calendar-day-number{color:var(--accent)}
+
+
+/* Library batch selection */
+.library-selection-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 12px;margin:-4px 0 12px;border:1px solid var(--accent-border);border-radius:12px;background:var(--accent-faint)}
+.library-selection-bar[hidden]{display:none}
+.library-selection-bar>span{font-size:10px;color:#b9c0c7}
+.library-selection-bar strong{color:var(--text)}
+.library-selection-bar>div{display:flex;gap:7px}
+.media-card{position:relative}
+.media-card-open{display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
+.media-card.selected .media-card-visual{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-border)}
+.media-select{position:absolute;left:8px;bottom:40px;width:24px;height:24px;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(12,14,17,.78);color:var(--accent-ink);display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(8px);z-index:4;font-size:11px;font-weight:800}
+.media-select:hover{border-color:var(--accent-border)}
+.media-select.active{background:var(--accent);border-color:var(--accent)}
+
+/* Trend drill-down */
+.trend-card{width:100%;text-align:left;color:inherit;cursor:pointer;font:inherit}
+.trend-card:hover{border-color:var(--accent-border);transform:translateY(-1px)}
+.trend-detail-title{font-size:25px;letter-spacing:-.035em;margin:7px 0 8px}
+.trend-detail-summary{font-size:12px;line-height:1.6;color:#939da7;margin:0 0 18px}
+.trend-detail-source{padding:13px 0;border-top:1px solid #222a32;display:grid;gap:4px}
+.trend-detail-source span,.trend-detail-impact>span{font-size:8px;color:#73808c;text-transform:uppercase;letter-spacing:.07em}
+.trend-detail-source strong{font-size:11px}
+.trend-detail-impact{margin:10px 0 18px;padding:14px;border:1px solid var(--accent-border);border-radius:12px;background:var(--accent-faint)}
+.trend-detail-impact.muted{border-color:#2a3138;background:#14181c}
+.trend-detail-impact strong{display:block;margin:6px 0 4px;font-size:11px}
+.trend-detail-impact p{margin:0;color:#87929d;font-size:9px;line-height:1.5}
+
+@media(max-width:560px){
+  .library-selection-bar{align-items:flex-start;flex-direction:column}
+  .library-selection-bar>div{width:100%}
+  .library-selection-bar .button{flex:1}
+}
