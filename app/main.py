@@ -20,7 +20,7 @@ from .models import Asset, ChatMessage, ContentSession, EditorialSlot, PipelineJ
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
     OverviewOut, PostCreate, PostOut, PostUpdate, ProfileOut, ProfileUpdate,
-    ScanResult, StatusUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit
+    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit
 )
 from .seed import seed
 from .services.previews import thumbnail_for
@@ -731,6 +731,22 @@ def list_editorial_slots(session_id:int, db:Session=Depends(get_db)):
              "creative_brief":json.loads(x.creative_brief_json or "{}"),
              "research_refs":json.loads(x.research_refs_json or "[]"),
              "strategy_score":x.strategy_score,"post_id":x.post_id} for x in rows]
+
+
+@app.patch("/api/slots/{slot_id}/schedule")
+def update_editorial_slot_schedule(slot_id:int, payload:SlotScheduleUpdate, db:Session=Depends(get_db)):
+    slot=db.get(EditorialSlot,slot_id)
+    if not slot: raise HTTPException(404,"Editorial slot not found")
+    slot.scheduled_for=payload.scheduled_for
+    if slot.post_id:
+        post=db.get(Post,slot.post_id)
+        if post:
+            post.publish_at=payload.scheduled_for
+            db.add(post)
+    db.add(slot)
+    db.commit()
+    db.refresh(slot)
+    return {"id":slot.id,"scheduled_for":slot.scheduled_for,"post_id":slot.post_id}
 
 
 @app.post("/api/sessions/{session_id}/queue-media")
