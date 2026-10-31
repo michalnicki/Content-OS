@@ -87,3 +87,11 @@
 .bootstrap-next{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#10151a;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .bootstrap-next strong{font-size:12px;color:var(--accent)}.bootstrap-blockers{display:grid;gap:6px}.bootstrap-blockers div{font-size:10px;color:#efd979;background:#18150d;border:1px solid #4e421f;border-radius:9px;padding:9px 11px}
 @media(max-width:850px){.bootstrap-cards{grid-template-columns:repeat(2,1fr)}}@media(max-width:520px){.bootstrap-cards{grid-template-columns:1fr}}
+
+
+/* Ambiguous publication reconciliation */
+.publication-exceptions{display:grid;gap:8px;margin-bottom:18px}.section-head.compact{margin:10px 0 4px}
+.publication-exception{display:flex;justify-content:space-between;align-items:center;gap:14px;background:#211719;border:1px solid #5b2b31;border-radius:12px;padding:12px 14px}
+.publication-exception strong{display:block;font-size:12px;color:#ffb1b1;text-transform:capitalize}.publication-exception span{display:block;font-size:10px;color:#b99096;margin-top:4px;max-width:780px}
+.publication-exception-actions{display:flex;gap:7px;flex-shrink:0}
+@media(max-width:760px){.publication-exception{align-items:flex-start;flex-direction:column}.publication-exception-actions{width:100%;flex-wrap:wrap}}
