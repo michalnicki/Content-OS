@@ -853,3 +853,24 @@ def autonomy_refresh_intelligence(db:Session=Depends(get_db)):
 @app.get("/api/readiness")
 def system_readiness():
     return readiness.build_readiness()
+
+
+@app.get("/api/sessions")
+def list_content_sessions(profile_id:str|None=None, limit:int=Query(20,ge=1,le=100),
+                          db:Session=Depends(get_db)):
+    stmt=select(ContentSession).order_by(ContentSession.created_at.desc()).limit(limit)
+    if profile_id:
+        stmt=stmt.where(ContentSession.profile_id==profile_id)
+    sessions=db.scalars(stmt).all()
+    out=[]
+    for session in sessions:
+        jobs=db.scalars(select(PipelineJob).where(
+            PipelineJob.session_id==session.id
+        ).order_by(PipelineJob.priority,PipelineJob.id)).all()
+        out.append({
+            "id":session.id,"profile_id":session.profile_id,"kind":session.kind,
+            "status":session.status,"goal":session.goal,"created_at":session.created_at,
+            "jobs":[{"id":j.id,"key":j.job_key,"type":j.job_type,"status":j.status,
+                     "attempts":j.attempts,"priority":j.priority,"error":j.error} for j in jobs]
+        })
+    return out
