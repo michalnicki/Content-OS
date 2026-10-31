@@ -55,3 +55,19 @@ def build_calendar(db:Session,profile_id:str,month:str|None=None)->dict:
         "grid_end":grid_end.date().isoformat(),
         "items":items,
     }
+
+
+def reschedule_slot(db:Session,slot_id:int,scheduled_for:datetime)->dict:
+    slot=db.get(EditorialSlot,slot_id)
+    if not slot:
+        raise RuntimeError("Editorial slot not found")
+    slot.scheduled_for=scheduled_for
+    db.add(slot)
+    if slot.post_id:
+        post=db.get(Post,slot.post_id)
+        if post:
+            post.publish_at=scheduled_for
+            db.add(post)
+    db.commit()
+    db.refresh(slot)
+    return {"id":slot.id,"scheduled_for":slot.scheduled_for,"post_id":slot.post_id}
