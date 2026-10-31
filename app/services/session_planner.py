@@ -1,5 +1,6 @@
 from __future__ import annotations
 import json
+import os
 from datetime import datetime, timedelta, time
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -148,9 +149,14 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
     daily_cap=max(1,int(policy.daily_post_cap if policy else 3))
     target=min(int(strategy["frequency"]["target_posts"]),horizon_days*daily_cap)
     lanes=_lane_sequence(strategy["allocation"],target)
-    formats=_format_sequence(strategy,target,allowed)
     platform=(policy.primary_platform if policy else "instagram")
     generation_mode=(policy.generation_mode if policy else "existing_media")
+    production_allowed=list(allowed)
+    if generation_mode=="fixed_comfy_workflow" and "reel" in production_allowed:
+        reel_enabled=os.getenv("CONTENT_OS_AI_CREATOR_REEL_PIPELINE_ENABLED","").strip().lower() in {"1","true","yes"}
+        if not reel_enabled:
+            production_allowed=[x for x in production_allowed if x!="reel"]
+    formats=_format_sequence(strategy,target,production_allowed)
     is_ai_creator=bool(policy and policy.generation_mode=="fixed_comfy_workflow")
     default_tier="SFW_ACQUISITION" if is_ai_creator else "STANDARD"
     themes=strategy.get("themes",[])
@@ -218,7 +224,7 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
         slots.append(slot)
     return {
         "strategy":strategy,"slots":slots,"horizon_days":horizon_days,
-        "policy":{"allowed_formats":allowed,"daily_post_cap":daily_cap,"primary_platform":platform,"generation_mode":generation_mode,"audience_timezone":timezone_name},
+        "policy":{"allowed_formats":allowed,"production_formats":production_allowed,"daily_post_cap":daily_cap,"primary_platform":platform,"generation_mode":generation_mode,"audience_timezone":timezone_name},
         "generated_at":local_now(timezone_name).isoformat()
     }
 
