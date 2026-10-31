@@ -110,11 +110,15 @@ def _topics(profile:Profile)->list[str]:
 def refresh_intelligence(db:Session)->dict:
     results=[]
     for profile in _profile_scope(db):
-        perf=None
+        perf={"instagram":{},"facebook":{}}
         try:
-            perf=performance_ingest.ingest_instagram_performance(db,profile.id,50)
+            perf["instagram"]=performance_ingest.ingest_instagram_performance(db,profile.id,50)
         except Exception as exc:
-            perf={"error":str(exc)}
+            perf["instagram"]={"error":str(exc)}
+        try:
+            perf["facebook"]=performance_ingest.ingest_facebook_performance(db,profile.id,50)
+        except Exception as exc:
+            perf["facebook"]={"error":str(exc)}
         try:
             classification=theme_classifier.classify_recent(db,profile.id,60)
         except Exception as exc:
