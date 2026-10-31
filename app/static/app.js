@@ -1,4 +1,6 @@
-const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString().slice(0,10), chat: [], aiStatus: null, integrations: [], readiness: null, sessions: [] };
+const initialNow=new Date();
+const initialMonth=`${initialNow.getFullYear()}-${String(initialNow.getMonth()+1).padStart(2,'0')}-01`;
+const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], readiness: null, sessions: [] };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const fmtDate = (v) => v ? new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)) : 'bez terminu';
