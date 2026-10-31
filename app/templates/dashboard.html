@@ -118,6 +118,25 @@
       <section id="settingsView" class="view">
         <div class="section-head"><div><h2>Integracje</h2><p>Jedno miejsce do podpięcia i testowania usług używanych przez Content OS.</p></div><button id="configureIntegrationsBtn" class="button secondary">Otwórz konfigurację</button></div>
         <div class="integration-note">Klucze i tokeny nie są wyświetlane w przeglądarce.</div>
+        <div class="section-head"><div><h2>Polityka profilu</h2><p>Granice autonomii. Strategia poniżej tych limitów jest dobierana automatycznie.</p></div></div>
+        <article class="policy-card">
+          <div class="policy-grid">
+            <label><span>Autonomia</span><input id="policyAutonomy" type="checkbox"></label>
+            <label><span>Publikowanie</span><input id="policyPublishing" type="checkbox"></label>
+            <label><span>Analytics</span><input id="policyAnalytics" type="checkbox"></label>
+            <label><span>Limit / dzień</span><input id="policyDailyCap" type="number" min="1" max="10"></label>
+            <label><span>Region</span><input id="policyRegion" type="text" maxlength="32"></label>
+            <label><span>Produkcja</span><select id="policyGeneration"><option value="existing_media">Istniejące media</option><option value="fixed_comfy_workflow">Stały ComfyUI workflow</option></select></label>
+          </div>
+          <div class="policy-formats">
+            <strong>Dozwolone formaty</strong>
+            <label><input type="checkbox" class="policyFormat" value="photo"> Photo</label>
+            <label><input type="checkbox" class="policyFormat" value="carousel"> Carousel</label>
+            <label><input type="checkbox" class="policyFormat" value="reel"> Reel</label>
+          </div>
+          <button id="policySaveBtn" class="button primary">Zapisz politykę profilu</button>
+          <span id="policyStatus" class="integration-detail"></span>
+        </article>
         <div class="section-head"><div><h2>Gotowość systemu</h2><p>Co jest gotowe do planowania, generacji i publikacji.</p></div></div>
         <div id="readinessGrid" class="integrations-grid"></div>
         <div class="section-head"><div><h2>Połączenia</h2></div></div>
