@@ -44,6 +44,14 @@ def _pick_theme(themes:list[dict], lane:str, index:int)->dict:
 def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)->dict:
     strategy=build_strategy(db,session.profile_id,horizon_days)
     start=(datetime.utcnow()+timedelta(days=1)).replace(minute=0,second=0,microsecond=0)
+    existing=db.scalars(select(EditorialSlot).where(
+        EditorialSlot.profile_id==session.profile_id,
+        EditorialSlot.session_id!=session.id,
+        EditorialSlot.scheduled_for>=start,
+        EditorialSlot.status.notin_(["REVIEW_REJECTED","ERROR","CANCELLED"])
+    ).order_by(EditorialSlot.scheduled_for.desc()).limit(1)).first()
+    if existing and existing.scheduled_for>=start:
+        start=(existing.scheduled_for+timedelta(days=1)).replace(hour=0,minute=0,second=0,microsecond=0)
     end=start+timedelta(days=horizon_days)
     events=_event_map(db,session.profile_id,start,end)
     target=int(strategy["frequency"]["target_posts"])
