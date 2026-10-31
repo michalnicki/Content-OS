@@ -167,8 +167,23 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
     else:
         recommended_per_week=max(2.0,min(14.0,baseline))
         confidence="medium"
-    # Frequency is still explored around the current winner; it is not a permanent setting.
+    # Frequency is actively explored; it is not a permanent user setting.
     recommended_per_week=max(1.0,min(21.0,recommended_per_week))
+    weeks=max(1,math.ceil(horizon_days/7))
+    base=max(1,int(round(recommended_per_week)))
+    if confidence=="low":
+        offsets=[0,2,-1,4,1]
+    elif confidence=="medium":
+        offsets=[0,1,0,-1,2]
+    else:
+        offsets=[0,0,1,0,-1]
+    weekly_targets=[]
+    for i in range(weeks):
+        target=max(1,min(21,base+offsets[i%len(offsets)]))
+        weekly_targets.append(target)
+    # Avoid only testing one frequency when there is not enough history.
+    if confidence=="low" and len(set(weekly_targets))==1 and weeks>1:
+        weekly_targets[-1]=min(21,weekly_targets[-1]+2)
 
     format_stats=defaultdict(list)
     timing_stats=defaultdict(list)
@@ -213,7 +228,13 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         })
     timing_slots.sort(key=lambda x:(x["samples"]>=2,x["median_outcome"],x["samples"]),reverse=True)
 
-    target_posts=max(1,round(horizon_days/7*recommended_per_week))
+    full_weeks=horizon_days//7
+    remainder=horizon_days%7
+    target_posts=sum(weekly_targets[:full_weeks])
+    if remainder:
+        partial=weekly_targets[min(full_weeks,len(weekly_targets)-1)]
+        target_posts+=max(1,round(partial*remainder/7))
+    target_posts=max(1,target_posts)
     proven=[x for x in ordered if x["performance_confidence"]>=0.5]
     adjacent=[x for x in ordered if 0<x["performance_confidence"]<0.5 or x["market_score"]>0]
     allocation={
@@ -224,8 +245,14 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
 
     return {
         "profile_id":profile_id,"generated_at":now.isoformat(),"horizon_days":horizon_days,
-        "frequency":{"posts_per_week":recommended_per_week,"target_posts":target_posts,"confidence":confidence,
-                     "basis":{"performance_snapshots":sample_count,"observed_weeks":len(observed_freq),"frequency_trials":frequency_trials}},
+        "frequency":{
+            "posts_per_week":recommended_per_week,
+            "target_posts":target_posts,
+            "confidence":confidence,
+            "weekly_targets":weekly_targets,
+            "experiment_active":len(set(weekly_targets))>1,
+            "basis":{"performance_snapshots":sample_count,"observed_weeks":len(observed_freq),"frequency_trials":frequency_trials}
+        },
         "allocation":allocation,
         "formats":{"mix":format_mix,"confidence":format_confidence,"performance":format_performance},
         "timing":{"slots":timing_slots[:28],"confidence":"medium" if any(x["samples"]>=2 for x in timing_slots) else "low"},
