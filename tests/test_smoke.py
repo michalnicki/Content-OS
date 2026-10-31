@@ -87,9 +87,41 @@ def test_critical_product_ui_layer_is_loaded_last():
     html=(root/"app"/"templates"/"dashboard.html").read_text(encoding="utf-8")
     app_js=(root/"app"/"static"/"app.js").read_text(encoding="utf-8")
     critical=(root/"app"/"static"/"product-ui.css").read_text(encoding="utf-8")
-    assert "$('#themePicker [data-theme-choice]').forEach" not in app_js
-    assert "$$('[data-theme-choice]').forEach" in app_js
-    assert 'product-ui.css?v=20261031-2' in html
-    assert html.index('review.css?v=20261031-2') < html.index('product-ui.css?v=20261031-2')
+    assert "$('[data-theme-choice]').forEach" not in app_js
+    assert "$('[data-theme-choice]').forEach" in app_js
+    assert 'product-ui.css?v=20261031-ads1' in html
+    assert html.index('review.css?v=20261031-ads1') < html.index('product-ui.css?v=20261031-ads1')
     assert '.shell>main>.view.active{display:block!important}' in critical
     assert '.mobile-nav{display:none!important}' in critical
+
+
+def test_ads_control_plane_endpoints():
+    with TestClient(app) as client:
+        policy=client.get('/api/ads/modelka/policy')
+        assert policy.status_code==200
+        body=policy.json()
+        assert body['mode']=='RECOMMEND'
+        assert body['external_writes_enabled'] is False
+        assert body['ad_safe_required'] is True
+
+        summary=client.get('/api/ads/modelka/summary?days=30')
+        assert summary.status_code==200
+        data=summary.json()
+        assert 'metrics' in data
+        assert 'pending_recommendations' in data
+        assert data['external_connectors']['meta']=='not_connected'
+
+        updated=client.patch('/api/ads/modelka/policy',json={
+            'mode':'APPROVE',
+            'max_daily_budget':60,
+            'max_test_daily_budget':15,
+            'max_daily_increase_pct':25,
+            'allowed_platforms':['meta','tiktok'],
+            'ad_safe_required':True,
+            'external_writes_enabled':True
+        })
+        assert updated.status_code==200
+        saved=updated.json()
+        assert saved['mode']=='APPROVE'
+        assert saved['external_writes_enabled'] is False
+        assert saved['max_test_daily_budget']==15
