@@ -26,7 +26,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -68,6 +68,18 @@ async def _autonomy_loop():
         replenish_elapsed+=interval
         intelligence_elapsed+=interval
 
+async def _master_archive_loop():
+    interval=max(30,int(os.getenv("CONTENT_OS_MASTER_ARCHIVE_INTERVAL_SECONDS","120") or "120"))
+    while True:
+        try:
+            with SessionLocal() as db:
+                await asyncio.to_thread(master_archive.archive_next,db,2)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass
+        await asyncio.sleep(interval)
+
 async def _telegram_review_loop():
     interval=max(2,int(os.getenv("CONTENT_OS_TELEGRAM_REVIEW_INTERVAL_SECONDS","4") or "4"))
     while True:
@@ -94,6 +106,8 @@ async def lifespan(app: FastAPI):
         tasks.append(asyncio.create_task(_autonomy_loop()))
     if mobile_review.enabled():
         tasks.append(asyncio.create_task(_telegram_review_loop()))
+    if master_archive.enabled():
+        tasks.append(asyncio.create_task(_master_archive_loop()))
     try:
         yield
     finally:
@@ -958,3 +972,15 @@ def storage_retention_cleanup(confirm:bool=False, retention_days:int|None=None, 
     if not confirm:
         raise HTTPException(400,"Set confirm=true after reviewing /api/storage/retention")
     return storage_retention.cleanup(db,dry_run=False,retention_days=retention_days)
+
+
+@app.get("/api/archive/status")
+def archive_status():
+    return {
+        "enabled":master_archive.enabled(),
+        "folder_configured":bool(os.getenv("GOOGLE_DRIVE_MASTER_FOLDER_ID","").strip()),
+    }
+
+@app.post("/api/archive/run")
+def archive_run(db:Session=Depends(get_db)):
+    return master_archive.archive_next(db,2)
