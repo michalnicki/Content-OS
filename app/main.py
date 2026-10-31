@@ -24,7 +24,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -580,3 +580,33 @@ def research_signals(profile_id: str, source: str | None = None,
              "summary":x.summary,"url":x.source_url,"region":x.region,"score":x.score,
              "confidence":x.confidence,"observed_at":x.observed_at,
              "valid_from":x.valid_from,"valid_until":x.valid_until} for x in rows]
+
+
+@app.post("/api/performance/{profile_id}/instagram/ingest")
+def ingest_instagram_metrics(profile_id: str, limit: int = Query(50, ge=1, le=100),
+                             db: Session = Depends(get_db)):
+    if not db.get(Profile, profile_id):
+        raise HTTPException(404, "Profile not found")
+    try:
+        return performance_ingest.ingest_instagram_performance(db, profile_id, limit)
+    except Exception as exc:
+        raise HTTPException(502, str(exc))
+
+@app.get("/api/strategy/{profile_id}")
+def get_strategy(profile_id: str, horizon_days: int = Query(30, ge=7, le=90),
+                 db: Session = Depends(get_db)):
+    if not db.get(Profile, profile_id):
+        raise HTTPException(404, "Profile not found")
+    return strategy_engine.build_strategy(db, profile_id, horizon_days)
+
+@app.post("/api/sessions/{session_id}/build-strategy")
+def build_session_strategy(session_id: int, horizon_days: int = Query(30, ge=7, le=90),
+                           db: Session = Depends(get_db)):
+    session = db.get(ContentSession, session_id)
+    if not session:
+        raise HTTPException(404, "Session not found")
+    strategy = strategy_engine.build_strategy(db, session.profile_id, horizon_days)
+    session.plan_json = json.dumps({"strategy": strategy}, ensure_ascii=False)
+    session.status = "STRATEGY_READY"
+    db.commit()
+    return strategy
