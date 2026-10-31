@@ -1,7 +1,4 @@
-/* Tinder-style Review layer */
-.nav[data-view="dashboard"]{font-size:0}
-.nav[data-view="dashboard"]::after{content:"Review";font-size:14px}
-.nav[data-view="chat"]{display:none}
+/* Review decision surface */
 #dashboardView .stats{display:grid;max-width:760px;margin:14px auto 2px;grid-template-columns:repeat(4,1fr);gap:8px}#dashboardView .stats article{padding:10px 12px}#dashboardView .stats article span{font-size:9px}#dashboardView .stats article strong{font-size:18px}
 #dashboardView>.section-head{max-width:760px;margin:18px auto 12px}
 #dashboardView>.section-head h2{font-size:14px;color:#8f9baa;font-weight:600}
@@ -56,3 +53,43 @@
 
 @media(max-width:650px){#dashboardView .stats{grid-template-columns:repeat(2,1fr);margin:8px 0 10px}}
 .video-badge{position:absolute;right:8px;top:8px;padding:4px 7px;border-radius:999px;background:rgba(10,12,15,.78);border:1px solid rgba(255,255,255,.1);font-size:9px;font-weight:800;color:#e7edf4}
+
+
+/* Persistent Review states */
+.review-hero-head{max-width:920px;margin:0 auto 18px;display:flex;justify-content:space-between;align-items:flex-end;gap:24px}
+.review-hero-head h2{font-size:30px;margin:5px 0 6px;letter-spacing:-.035em}
+.review-hero-head p{margin:0;color:var(--muted);font-size:13px}
+.eyebrow{font-size:9px;letter-spacing:.14em;font-weight:800;color:#778390}
+.review-summary{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.review-summary>span{display:flex;align-items:baseline;gap:5px;padding:7px 10px;border:1px solid var(--line);background:#101419;border-radius:999px;color:var(--muted);font-size:10px}
+.review-summary strong{color:var(--text);font-size:13px}
+#dashboardView>.section-head{display:none}
+#dashboardView .stats{display:none}
+.queue{max-width:920px}
+.review-deck{min-height:calc(100vh - 185px)}
+.review-state-card{width:min(700px,100%);min-height:470px;border:1px solid #252d36;border-radius:28px;background:
+radial-gradient(circle at 50% 0%,rgba(199,243,107,.055),transparent 35%),#11151a;
+display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:54px 48px;box-shadow:0 28px 80px rgba(0,0,0,.22)}
+.review-state-card h3{font-size:25px;letter-spacing:-.035em;margin:10px 0 10px}
+.review-state-card p{max-width:520px;color:#909ba8;font-size:14px;line-height:1.65;margin:0 0 22px}
+.review-state-card .button{margin-top:6px}
+.state-orbit{width:66px;height:66px;border-radius:50%;display:grid;place-items:center;margin-bottom:20px;border:1px solid rgba(199,243,107,.28);background:#172015;color:var(--accent);font-size:25px;font-weight:800;position:relative}
+.state-orbit>span{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 8px rgba(199,243,107,.06);animation:statePulse 1.7s ease-in-out infinite}
+.state-orbit.ok{border-color:rgba(110,231,168,.3);background:#102019;color:#6ee7a8}
+.state-orbit.danger{border-color:rgba(255,112,112,.3);background:#241517;color:#ff8d8d}
+.state-orbit.muted{border-color:#2a323b;background:#171c22;color:#7f8a97}
+@keyframes statePulse{50%{transform:scale(1.35);box-shadow:0 0 0 15px rgba(199,243,107,0)}}
+.production-progress{width:min(430px,100%);display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;margin:4px 0 16px}
+.production-progress>div{height:7px;border-radius:99px;background:#20262e;overflow:hidden}
+.production-progress>div span{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .3s}
+.production-progress strong{font-size:11px;color:#cbd3dc}
+.review-state-meta{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.review-state-meta span,.review-state-foot{font-size:10px;color:#7e8996;padding:6px 9px;background:#171c22;border:1px solid #252d36;border-radius:999px}
+.review-state-foot{margin-top:12px}
+.review-state-card.blocked{background:radial-gradient(circle at 50% 0%,rgba(255,112,112,.06),transparent 35%),#131416}
+
+@media(max-width:700px){
+  .review-hero-head{align-items:flex-start;flex-direction:column}
+  .review-summary{justify-content:flex-start}
+  .review-state-card{min-height:410px;padding:38px 24px;border-radius:20px}
+}
