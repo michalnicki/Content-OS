@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..models import EditorialSlot, PerformanceSnapshot, Post, ProfilePolicy, ResearchSignal
 from . import strategy_engine
-from .time_utils import local_now
+from .time_utils import local_now, utc_naive_to_local
 
 def _sum(rows,field):
     return sum(int(getattr(x,field) or 0) for x in rows)
@@ -52,7 +52,7 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
     theme_rows.sort(key=lambda x:(x["median_views"]+x["median_reach"]+x["median_engagement"]),reverse=True)
 
     policy=db.get(ProfilePolicy,profile_id)
-    profile_timezone=policy.timezone if policy else None
+    profile_timezone=(policy.audience_timezone or policy.timezone) if policy else None
     weekly=defaultdict(lambda:{"posts":0,"views":0,"reach":0})
     for p in posts:
         d=p.published_at or p.captured_at
@@ -65,7 +65,7 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
         weekly[key]["reach"]+=int(p.reach or 0)
     weekly_rows=[{"week":k,**v} for k,v in sorted(weekly.items())]
 
-    local=local_now()
+    local=local_now(profile_timezone)
     slots=db.scalars(select(EditorialSlot).where(
         EditorialSlot.profile_id==profile_id,
         EditorialSlot.scheduled_for>=local,
