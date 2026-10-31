@@ -1,6 +1,8 @@
 from __future__ import annotations
 from contextlib import asynccontextmanager
 from datetime import datetime
+import asyncio
+import os
 import hashlib
 import json
 from pathlib import Path
@@ -24,18 +26,41 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
 BASE_DIR = Path(__file__).resolve().parent
+
+async def _scheduler_loop():
+    interval=max(10,int(os.getenv("CONTENT_OS_SCHEDULER_INTERVAL_SECONDS","30") or "30"))
+    while True:
+        try:
+            with SessionLocal() as db:
+                await asyncio.to_thread(scheduler.run_due_once,db,10)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass
+        await asyncio.sleep(interval)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed(db)
-    yield
+    task=None
+    if scheduler.enabled():
+        task=asyncio.create_task(_scheduler_loop())
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
 app = FastAPI(title="Content OS", version="0.4.0-dev", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
@@ -712,3 +737,15 @@ def review_feedback(option_id:int, action:str, note:str="", db:Session=Depends(g
     except Exception as exc:
         db.rollback()
         raise HTTPException(422,str(exc))
+
+
+@app.get("/api/scheduler/status")
+def scheduler_status():
+    return {
+        "autopublish_enabled":scheduler.enabled(),
+        "interval_seconds":max(10,int(os.getenv("CONTENT_OS_SCHEDULER_INTERVAL_SECONDS","30") or "30")),
+    }
+
+@app.post("/api/scheduler/run-due")
+def scheduler_run_due(db:Session=Depends(get_db)):
+    return scheduler.run_due_once(db,10)
