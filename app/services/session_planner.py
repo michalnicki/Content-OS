@@ -131,7 +131,9 @@ def _pick_theme(themes:list[dict], lane:str, index:int)->dict:
 
 def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)->dict:
     strategy=build_strategy(db,session.profile_id,horizon_days)
-    start=(local_now()+timedelta(days=1)).replace(minute=0,second=0,microsecond=0)
+    policy=profile_policy.get(db,session.profile_id)
+    timezone_name=policy.timezone if policy else None
+    start=(local_now(timezone_name)+timedelta(days=1)).replace(minute=0,second=0,microsecond=0)
     existing=db.scalars(select(EditorialSlot).where(
         EditorialSlot.profile_id==session.profile_id,
         EditorialSlot.session_id!=session.id,
@@ -142,7 +144,6 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
         start=(existing.scheduled_for+timedelta(days=1)).replace(hour=0,minute=0,second=0,microsecond=0)
     end=start+timedelta(days=horizon_days)
     events=_event_map(db,session.profile_id,start,end)
-    policy=profile_policy.get(db,session.profile_id)
     allowed=profile_policy.allowed_formats(db,session.profile_id)
     daily_cap=max(1,int(policy.daily_post_cap if policy else 3))
     target=min(int(strategy["frequency"]["target_posts"]),horizon_days*daily_cap)
@@ -214,7 +215,7 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
     return {
         "strategy":strategy,"slots":slots,"horizon_days":horizon_days,
         "policy":{"allowed_formats":allowed,"daily_post_cap":daily_cap,"primary_platform":platform,"generation_mode":generation_mode},
-        "generated_at":local_now().isoformat()
+        "generated_at":local_now(timezone_name).isoformat()
     }
 
 def persist_plan(db:Session, session:ContentSession, plan:dict)->list[EditorialSlot]:
