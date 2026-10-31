@@ -24,7 +24,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -650,5 +650,15 @@ def run_pipeline_job(job_id:int, db:Session=Depends(get_db)):
         session=db.get(ContentSession,job.session_id)
         if session: job_queue.refresh_session_status(db,session)
         return {"ok":True,"job_id":job.id,"status":job.status,"result":result}
+    except Exception as exc:
+        raise HTTPException(422,str(exc))
+
+
+@app.post("/api/jobs/{job_id}/collect-comfy")
+def collect_comfy_outputs(job_id:int, db:Session=Depends(get_db)):
+    job=db.get(PipelineJob,job_id)
+    if not job: raise HTTPException(404,"Job not found")
+    try:
+        return comfy_collector.collect_generated_assets(db,job)
     except Exception as exc:
         raise HTTPException(422,str(exc))
