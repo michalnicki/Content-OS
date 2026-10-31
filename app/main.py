@@ -26,7 +26,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, readiness
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -848,3 +848,8 @@ def autonomy_refresh_intelligence(db:Session=Depends(get_db)):
     if not autonomy.enabled():
         raise HTTPException(409,"Autonomy is disabled")
     return autonomy.refresh_intelligence(db)
+
+
+@app.get("/api/readiness")
+def system_readiness():
+    return readiness.build_readiness()
