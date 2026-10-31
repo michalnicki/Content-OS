@@ -9,11 +9,11 @@ from ..research.topics import build_topics
 from ..research.synthesizer import synthesize
 from . import (
     copy_agent, job_queue, library_indexer, media_bridge, media_worker, performance_ingest,
-    quality_orchestrator, session_planner, strategy_engine, theme_classifier, profile_policy, lmstudio_manager
+    quality_orchestrator, session_planner, strategy_engine, theme_classifier, profile_policy, lmstudio_manager, creative_planner
 )
 
 SUPPORTED={
-    "RESEARCH","STRATEGY","SESSION_PLAN","MEDIA_INDEX","MEDIA","MEDIA_SELECT_OR_GENERATE",
+    "RESEARCH","STRATEGY","SESSION_PLAN","CREATIVE_PLAN","MEDIA_INDEX","MEDIA","MEDIA_SELECT_OR_GENERATE",
     "QUALITY","COPY","REVIEW"
 }
 
@@ -63,6 +63,9 @@ def _run_plan(db:Session,job:PipelineJob)->dict:
     stored=session_planner.persist_plan(db,session,plan)
     return {"slots":len(stored),"plan":plan}
 
+
+def _run_creative_plan(db:Session,job:PipelineJob)->dict:
+    return creative_planner.enrich_session(db,job.session_id,job.profile_id)
 
 def _run_media_index(db:Session,job:PipelineJob)->dict:
     import os
@@ -144,6 +147,9 @@ def run_job(db:Session,job:PipelineJob)->dict:
             result=_run_research(db,job)
         elif job.job_type=="STRATEGY":result=_run_strategy(db,job)
         elif job.job_type=="SESSION_PLAN":result=_run_plan(db,job)
+        elif job.job_type=="CREATIVE_PLAN":
+            lmstudio_manager.restore_for_ai_stage("plan")
+            result=_run_creative_plan(db,job)
         elif job.job_type=="MEDIA_INDEX":result=_run_media_index(db,job)
         elif job.job_type=="MEDIA":result=_run_media_stage(db,job)
         elif job.job_type=="MEDIA_SELECT_OR_GENERATE":
