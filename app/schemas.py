@@ -133,3 +133,8 @@ class ProfilePolicyUpdate(BaseModel):
     analytics_enabled: bool | None = None
     publishing_enabled: bool | None = None
     daily_post_cap: int | None = Field(default=None, ge=1, le=10)
+
+
+class ReviewOptionEdit(BaseModel):
+    caption: str = Field(min_length=1, max_length=20000)
+    note: str = Field(default="", max_length=2000)
