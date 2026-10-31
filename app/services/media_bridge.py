@@ -1,5 +1,6 @@
 from __future__ import annotations
 import json
+import os
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from ..models import EditorialSlot, PipelineJob, Profile, ContentSession
@@ -51,30 +52,45 @@ def enqueue_slot_media_jobs(db:Session, session:ContentSession)->dict:
     # Binding AI-model decision: one LLM prompt-planning call for the WHOLE session,
     # followed by one fixed ComfyUI workflow applied to every generated candidate.
     if generation_mode=="fixed_comfy_workflow":
-        key="media-ai-session"
-        job=db.scalar(select(PipelineJob).where(
-            PipelineJob.session_id==session.id,
-            PipelineJob.job_key==key
-        ))
-        if job:
-            return {"session_id":session.id,"created":0,"existing":1,"job_ids":[job.id]}
-        payload={
-            "mode":"fixed_comfy_session",
-            "slot_ids":[x.id for x in slots],
-            "workflow_policy":"single_fixed_workflow_prompt_substitution_only",
-            "one_llm_call_for_session":True,
-        }
-        job=PipelineJob(
-            session_id=session.id,profile_id=session.profile_id,job_key=key,
-            job_type="MEDIA_SELECT_OR_GENERATE",status="PENDING",priority=40,
-            max_attempts=3,payload_json=json.dumps(payload,ensure_ascii=False)
-        )
-        db.add(job);db.flush()
+        budget=max(18,int(os.getenv("CONTENT_OS_GENERATION_SESSION_PROMPT_BUDGET","60") or "60"))
+        groups=[];current=[];used=0
         for slot in slots:
-            slot.status="MEDIA_QUEUED"
-            db.add(slot)
+            cost=18 if slot.format=="carousel" else 12
+            if current and used+cost>budget:
+                groups.append(current);current=[];used=0
+            current.append(slot);used+=cost
+        if current:groups.append(current)
+
+        created=existing=0;ids=[]
+        for idx,group in enumerate(groups,start=1):
+            key=f"media-ai-session-{idx:03d}"
+            job=db.scalar(select(PipelineJob).where(
+                PipelineJob.session_id==session.id,
+                PipelineJob.job_key==key
+            ))
+            if job:
+                existing+=1;ids.append(job.id);continue
+            payload={
+                "mode":"fixed_comfy_session",
+                "generation_session_no":idx,
+                "slot_ids":[x.id for x in group],
+                "candidate_budget":sum(18 if x.format=="carousel" else 12 for x in group),
+                "workflow_policy":"single_fixed_workflow_prompt_substitution_only",
+                "one_llm_call_for_session":True,
+            }
+            job=PipelineJob(
+                session_id=session.id,profile_id=session.profile_id,job_key=key,
+                job_type="MEDIA_SELECT_OR_GENERATE",status="PENDING",priority=40,
+                max_attempts=3,payload_json=json.dumps(payload,ensure_ascii=False)
+            )
+            db.add(job);db.flush();ids.append(job.id);created+=1
+            for slot in group:
+                slot.status="MEDIA_QUEUED";db.add(slot)
         db.commit()
-        return {"session_id":session.id,"created":1,"existing":0,"job_ids":[job.id],"mode":"fixed_comfy_session"}
+        return {
+            "session_id":session.id,"created":created,"existing":existing,"job_ids":ids,
+            "mode":"fixed_comfy_session","generation_sessions":len(groups),"prompt_budget":budget
+        }
 
     created=existing=0
     ids=[]
