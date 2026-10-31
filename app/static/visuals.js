@@ -68,6 +68,22 @@ window.closeCalendarDetail=function(){
 };
 window.renderAnalyticsDashboard=function(){
   const data=state.analytics;if(!data)return;
+  const insight=document.getElementById('analyticsInsight');
+  if(insight){
+    const s=data.strategy||{},themes=data.top_themes||[];
+    const top=themes[0];
+    const coverage=Number(data.calendar_coverage_days||0);
+    let title='System zbiera dane';
+    let detail='Gdy pojawi się więcej wyników, Strategy Engine zacznie mocniej różnicować tematy, formaty i tempo publikacji.';
+    if(top){
+      title='Najmocniejszy kierunek: '+String(top.theme||'—');
+      detail='To obecnie najsilniejszy temat w danych z ostatnich 90 dni. '+(coverage<21?'Kalendarz ma tylko '+coverage+' dni pokrycia, więc system powinien uzupełnić plan.':'Kalendarz ma '+coverage+' dni pokrycia.');
+    }else if(Number(s.posts_per_week||0)>0){
+      title='Aktualne tempo: '+Number(s.posts_per_week||0).toLocaleString('pl-PL')+' / tydzień';
+      detail='Strategy Engine ma już aktywne tempo publikacji, ale potrzebuje więcej danych o wynikach tematów.';
+    }
+    insight.innerHTML='<span class="eyebrow">WNIOSEK AI</span><strong>'+esc(title)+'</strong><p>'+esc(detail)+'</p>';
+  }
   const k=data.kpis||{},root=document.getElementById('analyticsKpis');
   if(root)root.innerHTML=[
     ['Wyświetlenia',k.views||0],['Zasięg',k.reach||0],['Śr. views / post',k.avg_views||0],['Zapisania',k.saves||0]
