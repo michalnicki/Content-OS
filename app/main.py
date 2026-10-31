@@ -16,17 +16,17 @@ from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, SessionLocal, engine, get_db
 from .ingest import scan_profile_folder
-from .models import Asset, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile
+from .models import Asset, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
     OverviewOut, PostCreate, PostOut, PostUpdate, ProfileOut, ProfileUpdate,
-    ScanResult, StatusUpdate
+    ScanResult, StatusUpdate, ProfilePolicyOut, ProfilePolicyUpdate
 )
 from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, readiness, mobile_review, db_migrations
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, readiness, mobile_review, db_migrations, profile_policy
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -280,6 +280,9 @@ def publish_post_now(post_id: int, db: Session = Depends(get_db)):
     ))
     if not post:
         raise HTTPException(404, "Post not found")
+    policy=db.get(ProfilePolicy,post.profile_id)
+    if not policy or not policy.publishing_enabled:
+        raise HTTPException(409, "Publishing is disabled for this profile")
     try:
         platforms = json.loads(post.platforms or "[]")
     except json.JSONDecodeError:
@@ -904,3 +907,30 @@ def mobile_review_send_next(db:Session=Depends(get_db)):
 @app.get("/api/database/migrations")
 def database_migrations():
     return db_migrations.status(engine)
+
+
+@app.get("/api/profiles/{profile_id}/policy", response_model=ProfilePolicyOut)
+def get_profile_policy(profile_id:str, db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
+    return profile_policy.as_dict(db.get(ProfilePolicy,profile_id))
+
+@app.patch("/api/profiles/{profile_id}/policy", response_model=ProfilePolicyOut)
+def update_profile_policy(profile_id:str, payload:ProfilePolicyUpdate, db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
+    row=db.get(ProfilePolicy,profile_id)
+    if not row:
+        row=ProfilePolicy(profile_id=profile_id)
+        db.add(row)
+    data=payload.model_dump(exclude_none=True)
+    if "allowed_formats" in data:
+        allowed=[x for x in data.pop("allowed_formats") if x in {"photo","carousel","reel","text"}]
+        if not allowed: raise HTTPException(400,"At least one allowed format is required")
+        row.allowed_formats_json=json.dumps(allowed,ensure_ascii=False)
+    if "timezone" in data:
+        from zoneinfo import ZoneInfo
+        try: ZoneInfo(data["timezone"])
+        except Exception: raise HTTPException(400,"Invalid timezone")
+    for key,value in data.items():
+        setattr(row,key,value.strip() if isinstance(value,str) else value)
+    db.commit();db.refresh(row)
+    return profile_policy.as_dict(row)
