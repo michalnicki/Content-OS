@@ -26,7 +26,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -44,19 +44,40 @@ async def _scheduler_loop():
             pass
         await asyncio.sleep(interval)
 
+async def _autonomy_loop():
+    interval=max(2,int(os.getenv("CONTENT_OS_AUTONOMY_INTERVAL_SECONDS","5") or "5"))
+    replenish_every=max(30,int(os.getenv("CONTENT_OS_REPLENISH_CHECK_SECONDS","120") or "120"))
+    elapsed=replenish_every
+    while True:
+        try:
+            with SessionLocal() as db:
+                if elapsed>=replenish_every:
+                    await asyncio.to_thread(autonomy.ensure_replenishment,db)
+                    elapsed=0
+                await asyncio.to_thread(autonomy.tick,db)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass
+        await asyncio.sleep(interval)
+        elapsed+=interval
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed(db)
-    task=None
+    tasks=[]
     if scheduler.enabled():
-        task=asyncio.create_task(_scheduler_loop())
+        tasks.append(asyncio.create_task(_scheduler_loop()))
+    if autonomy.enabled():
+        tasks.append(asyncio.create_task(_autonomy_loop()))
     try:
         yield
     finally:
-        if task:
+        for task in tasks:
             task.cancel()
+        for task in tasks:
             try:
                 await task
             except asyncio.CancelledError:
@@ -763,3 +784,20 @@ def profile_calendar(profile_id:str, month:str|None=None, db:Session=Depends(get
         return calendar_service.build_calendar(db,profile_id,month)
     except ValueError:
         raise HTTPException(400,"month must be YYYY-MM-01")
+
+
+@app.get("/api/autonomy/status")
+def autonomy_status(db:Session=Depends(get_db)):
+    return {
+        "enabled":autonomy.enabled(),
+        "profiles":autonomy.ensure_replenishment(db) if autonomy.enabled() else {"enabled":False},
+        "interval_seconds":max(2,int(os.getenv("CONTENT_OS_AUTONOMY_INTERVAL_SECONDS","5") or "5")),
+    }
+
+@app.post("/api/autonomy/replenish")
+def autonomy_replenish(db:Session=Depends(get_db)):
+    return autonomy.ensure_replenishment(db)
+
+@app.post("/api/autonomy/tick")
+def autonomy_tick(db:Session=Depends(get_db)):
+    return autonomy.tick(db)
