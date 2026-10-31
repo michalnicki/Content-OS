@@ -16,11 +16,11 @@ from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, SessionLocal, engine, get_db
 from .ingest import scan_profile_folder
-from .models import Asset, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy
+from .models import Asset, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
     OverviewOut, PostCreate, PostOut, PostUpdate, ProfileOut, ProfileUpdate,
-    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit
+    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate
 )
 from .seed import seed
 from .services.previews import thumbnail_for
@@ -886,6 +886,29 @@ def scheduler_status():
 def scheduler_run_due(db:Session=Depends(get_db)):
     return scheduler.run_due_once(db,10)
 
+
+
+
+@app.post("/api/business/{profile_id}/events")
+def record_business_event(profile_id:str, payload:BusinessEventCreate, db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id):
+        raise HTTPException(404,"Profile not found")
+    if payload.post_id is not None:
+        post=db.get(Post,payload.post_id)
+        if not post or post.profile_id!=profile_id:
+            raise HTTPException(400,"post_id does not belong to profile")
+    row=BusinessEvent(
+        profile_id=profile_id,post_id=payload.post_id,platform=payload.platform.strip().lower(),
+        event_type=payload.event_type,external_user_id=payload.external_user_id.strip(),
+        tracking_key=payload.tracking_key.strip(),content_tier=payload.content_tier,
+        quantity=payload.quantity,amount=payload.amount,currency=payload.currency.upper(),
+        occurred_at=payload.occurred_at or datetime.utcnow(),
+        raw_json=json.dumps(payload.raw,ensure_ascii=False),
+    )
+    db.add(row);db.commit();db.refresh(row)
+    return {"id":row.id,"profile_id":row.profile_id,"event_type":row.event_type,
+            "post_id":row.post_id,"content_tier":row.content_tier,"amount":row.amount,
+            "currency":row.currency,"occurred_at":row.occurred_at}
 
 @app.get("/api/analytics/{profile_id}")
 def profile_analytics(profile_id:str, days:int=Query(90,ge=7,le=365), db:Session=Depends(get_db)):
