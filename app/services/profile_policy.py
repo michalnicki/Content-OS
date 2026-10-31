@@ -16,6 +16,7 @@ def ensure(db:Session,profile_id:str)->ProfilePolicy:
         allowed_formats_json=json.dumps(DEFAULT_ALLOWED),
         generation_mode="existing_media",
         region="PL",language="pl",timezone="Europe/Warsaw",
+        operator_timezone="Europe/Warsaw",audience_timezone="Europe/Warsaw",
         autonomy_enabled=False,analytics_enabled=True,publishing_enabled=False,daily_post_cap=3,
     )
     db.add(row);db.commit();db.refresh(row)
@@ -40,7 +41,7 @@ def as_dict(policy:ProfilePolicy|None)->dict:
         return {
             "primary_platform":"instagram","allowed_formats":list(DEFAULT_ALLOWED),
             "generation_mode":"existing_media","region":"PL","language":"pl",
-            "timezone":"Europe/Warsaw","autonomy_enabled":False,
+            "timezone":"Europe/Warsaw","operator_timezone":"Europe/Warsaw","audience_timezone":"Europe/Warsaw","autonomy_enabled":False,
             "analytics_enabled":True,"publishing_enabled":False,"daily_post_cap":3,
         }
     return {
@@ -51,6 +52,8 @@ def as_dict(policy:ProfilePolicy|None)->dict:
         "region":policy.region,
         "language":policy.language,
         "timezone":policy.timezone,
+        "operator_timezone":policy.operator_timezone or policy.timezone,
+        "audience_timezone":policy.audience_timezone or policy.timezone,
         "autonomy_enabled":policy.autonomy_enabled,
         "analytics_enabled":policy.analytics_enabled,
         "publishing_enabled":policy.publishing_enabled,
