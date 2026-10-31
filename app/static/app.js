@@ -37,8 +37,8 @@ async function init(){
     input.value=btn.dataset.prompt;
     input.focus();
   }));
-  $('.nav').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
-  $('.system-tabs button').forEach(b=>b.addEventListener('click',()=>setSystemTab(b.dataset.systemTarget||'overview')));
+  $$('.nav').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
+  $$('.system-tabs button').forEach(b=>b.addEventListener('click',()=>setSystemTab(b.dataset.systemTarget||'overview')));
   renderAIStatus();
   await refresh();
   await loadChat();
@@ -48,12 +48,12 @@ async function init(){
 }
 
 function switchView(name){
-  $('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name));
-  $('.view').forEach(v=>v.classList.remove('active'));
+  $$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name));
+  $$('.view').forEach(v=>v.classList.remove('active'));
   $(`#${name}View`)?.classList.add('active');
   const titles={dashboard:'Review',calendar:'Kalendarz',library:'Biblioteka',analytics:'Analityka',settings:'System',content:'Content',chat:'AI Chat'};
   $('#viewTitle').textContent=titles[name]||name;
-  $('.view-actions').forEach(x=>x.classList.toggle('active',x.dataset.forView===name));
+  $$('.view-actions').forEach(x=>x.classList.toggle('active',x.dataset.forView===name));
   if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');
   if(name==='chat') setTimeout(()=>$('#chatInput')?.focus(),50);
 }
@@ -251,7 +251,7 @@ function renderShellStatus(){
 window.openAssetDetail=openAssetDetail;window.closeAssetDetail=closeAssetDetail;
 document.addEventListener('click',e=>{
   const tab=e.target.closest?.('#libraryTabs button:not([disabled])');
-  if(tab){libraryFilter=tab.dataset.filter||'all';$('#libraryTabs button').forEach(x=>x.classList.toggle('active',x===tab));renderAssets();}
+  if(tab){libraryFilter=tab.dataset.filter||'all';$$('#libraryTabs button').forEach(x=>x.classList.toggle('active',x===tab));renderAssets();}
 });
 async function setStatus(id,status){
   await api(`/api/posts/${id}/status`,{method:'PATCH',body:JSON.stringify({status})}); toast(status==='APPROVED'?'Zatwierdzone':'Status zmieniony'); await refresh();
