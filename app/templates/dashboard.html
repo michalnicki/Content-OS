@@ -12,15 +12,15 @@
     <aside class="sidebar">
       <div class="brand">CONTENT <span>OS</span></div>
       <nav>
-        <button class="nav active" data-view="dashboard">Dashboard</button>
-        <button class="nav" data-view="content">Content</button>
-        <button class="nav" data-view="calendar">Calendar</button>
-        <button class="nav" data-view="library">Library</button>
-        <button class="nav" data-view="analytics">Analytics</button>
-        <button class="nav" data-view="chat">AI Chat</button>
-        <button class="nav" data-view="settings">Integracje</button>
+        <button class="nav active" data-view="dashboard"><span class="nav-icon">◈</span><span>Review</span></button>
+        <button class="nav" data-view="calendar"><span class="nav-icon">▦</span><span>Kalendarz</span></button>
+        <button class="nav" data-view="library"><span class="nav-icon">▧</span><span>Biblioteka</span></button>
+        <button class="nav" data-view="analytics"><span class="nav-icon">⌁</span><span>Analityka</span></button>
+        <button class="nav" data-view="settings"><span class="nav-icon">⚙</span><span>System</span></button>
       </nav>
-      <div class="sidebar-footer"><span class="dot"></span> Local backend online</div>
+      <div class="sidebar-footer">
+        <div class="system-pill"><span class="dot"></span><div><strong id="sidebarSystemLabel">System online</strong><small id="sidebarSystemDetail">Sprawdzam stan…</small></div></div>
+      </div>
     </aside>
 
     <main>
@@ -30,21 +30,30 @@
           <p id="profileDescription">Ładowanie profilu…</p>
         </div>
         <div class="actions">
-          <select id="profileSelect"></select>
-          <button id="buildCalendarBtn" class="button primary">Zbuduj / uzupełnij kalendarz</button>
-          <button id="folderBtn" class="button secondary">Ustaw folder</button>
-          <button id="scanBtn" class="button secondary">Skanuj folder</button>
+          <select id="profileSelect" class="profile-select"></select>
+          <div class="view-actions" data-for-view="dashboard">
+            <button id="buildCalendarBtn" class="button primary">Uzupełnij kalendarz</button>
+          </div>
+          <div class="view-actions" data-for-view="library">
+            <button id="folderBtn" class="button secondary">Źródło lokalne</button>
+            <button id="scanBtn" class="button primary">Skanuj</button>
+          </div>
         </div>
       </header>
 
       <section id="dashboardView" class="view active">
-        <div class="stats">
-          <article><span>Do akceptacji</span><strong id="waitingCount">0</strong></article>
-          <article><span>Zaplanowane</span><strong id="scheduledCount">0</strong></article>
-          <article><span>Opublikowane</span><strong id="publishedCount">0</strong></article>
-          <article><span>Assety</span><strong id="assetCount">0</strong></article>
+        <div class="review-hero-head">
+          <div>
+            <span class="eyebrow">HUMAN CHECKPOINT</span>
+            <h2>Review</h2>
+            <p>Gotowe propozycje i aktualny stan produkcji w jednym miejscu.</p>
+          </div>
+          <div class="review-summary">
+            <span><strong id="waitingCount">0</strong> do decyzji</span>
+            <span><strong id="scheduledCount">0</strong> zaplanowane</span>
+            <span><strong id="publishedCount">0</strong> opublikowane</span>
+          </div>
         </div>
-        <div class="section-head"><div><h2>Review queue</h2><p>Jedna karta, jedna decyzja.</p></div></div>
         <div id="queue" class="queue"></div>
       </section>
 
@@ -72,7 +81,22 @@
       </section>
 
       <section id="libraryView" class="view">
-        <div class="section-head"><div><h2>Library</h2><p>Assety wykryte w folderze profilu.</p></div></div>
+        <div class="library-hero">
+          <div>
+            <span class="eyebrow">MEDIA INTELLIGENCE</span>
+            <h2>Biblioteka</h2>
+            <p>Wszystkie materiały profilu. Podgląd jest dostępny od razu, analiza AI może dołączyć później.</p>
+          </div>
+          <div class="library-count"><strong id="assetCount">0</strong><span>materiałów</span></div>
+        </div>
+        <div class="library-tabs" id="libraryTabs">
+          <button class="active" data-filter="all">Wszystkie</button>
+          <button data-filter="ready">Gotowe</button>
+          <button data-filter="unreviewed">Do analizy</button>
+          <button data-filter="video">Wideo</button>
+          <button data-filter="picks" disabled title="AI Culling - kolejny etap">Picks</button>
+          <button data-filter="duplicates" disabled title="AI Culling - kolejny etap">Podobne</button>
+        </div>
         <div class="integration-note">
           <strong>Google Drive</strong> · wybierz folder lub wklej link do folderu z Drive. Import zapisuje indeks plików, nie pobiera całego archiwum.
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
@@ -83,7 +107,7 @@
           <div id="driveFolders" style="margin-top:10px"></div>
           <div id="driveImportResult" style="margin-top:8px"></div>
         </div>
-        <div id="qualityTools"><button id="qualityBatchBtn" class="button secondary">Analizuj 10 zdjęć</button><label><input type="checkbox" id="qualityVisionToggle" checked> Vision</label><input id="qualitySearchInput" placeholder="Szukaj np. samochód"><button id="qualitySearchBtn" class="button secondary">Szukaj</button><div id="qualityProgress"></div><div id="qualityResults" class="asset-grid"></div></div><div id="assetGrid" class="asset-grid"></div>
+        <div class="library-workspace"><div id="qualityTools"><button id="qualityBatchBtn" class="button secondary">Analizuj 10 zdjęć</button><label><input type="checkbox" id="qualityVisionToggle" checked> Vision</label><input id="qualitySearchInput" placeholder="Szukaj np. samochód"><button id="qualitySearchBtn" class="button secondary">Szukaj</button><div id="qualityProgress"></div><div id="qualityResults" class="asset-grid"></div></div><div id="assetGrid" class="asset-grid"></div></div>
       </section>
 
       <section id="analyticsView" class="view">
@@ -155,6 +179,13 @@
         <div id="integrationsGrid" class="integrations-grid"></div>
       </section>
 
+      <div id="assetModal" class="asset-modal" aria-hidden="true">
+        <button class="asset-modal-backdrop" onclick="closeAssetDetail()" aria-label="Zamknij"></button>
+        <aside class="asset-drawer">
+          <button class="asset-drawer-close" onclick="closeAssetDetail()">×</button>
+          <div id="assetDrawerContent"></div>
+        </aside>
+      </div>
       <div id="toast" class="toast"></div>
     </main>
   </div>
