@@ -10,3 +10,8 @@ secrets/*
 *.log
 Thumbs.db
 .DS_Store
+
+artifacts/
+codex_preview.db
+codex_check.db
+codex_ui_smoke.db
