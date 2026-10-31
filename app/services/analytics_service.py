@@ -78,10 +78,24 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
             "frequency_confidence":strategy["frequency"]["confidence"],
             "frequency_experiment_active":strategy["frequency"].get("experiment_active",False),
             "weekly_targets":strategy["frequency"].get("weekly_targets",[]),
+            "frequency_trials":(strategy["frequency"].get("basis") or {}).get("frequency_trials",[]),
             "format_mix":(strategy.get("formats") or {}).get("mix",{}),
             "format_confidence":(strategy.get("formats") or {}).get("confidence","low"),
+            "format_performance":(strategy.get("formats") or {}).get("performance",[]),
+            "timing_slots":(strategy.get("timing") or {}).get("slots",[])[:8],
+            "timing_confidence":(strategy.get("timing") or {}).get("confidence","low"),
             "top_themes":[
-                {"theme":x.get("theme"),"score":x.get("priority_score"),"confidence":x.get("performance_confidence")}
+                {
+                    "theme":x.get("theme"),
+                    "score":x.get("priority_score"),
+                    "performance_score":x.get("performance_score"),
+                    "performance_confidence":x.get("performance_confidence"),
+                    "market_score":x.get("market_score"),
+                    "market_confidence":x.get("market_confidence"),
+                    "feedback_score":x.get("feedback_score"),
+                    "sources":x.get("sources") or [],
+                    "events":x.get("events") or [],
+                }
                 for x in (strategy.get("themes") or [])[:5]
             ],
         }
