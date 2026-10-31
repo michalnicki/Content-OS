@@ -30,8 +30,8 @@ def status(test: bool = False) -> IntegrationStatus:
                 info=_post("/v2/post/publish/creator_info/query/")
                 connected=True; detail=f"TikTok: {info.get('data',{}).get('creator_username','połączony')}"
             except Exception as exc: detail=str(exc)
-    return IntegrationStatus("tiktok","TikTok Content Posting",configured,connected,detail,
-                             ["Direct Post video", "Direct Post photo", "status publikacji"])
+    return IntegrationStatus("tiktok","TikTok",configured,connected,detail,
+                             ["Direct Post video", "Direct Post photo", "status publikacji", "Display API video.list metrics"])
 
 def creator_info(profile_id: str | None = None): return _post("/v2/post/publish/creator_info/query/",profile_id=profile_id)
 def publish_photo(photo_urls: list[str], title: str = "", description: str = "", privacy: str = "PUBLIC_TO_EVERYONE", auto_add_music: bool = True, profile_id: str | None = None):
@@ -49,3 +49,23 @@ def list_videos(profile_id: str | None = None, max_count: int = 20, cursor: int 
     if cursor is not None:
         payload["cursor"]=int(cursor)
     return _post(f"/v2/video/list/?fields={fields}",payload,profile_id=profile_id)
+
+
+def analytics_status(profile_id: str | None = None) -> dict[str, Any]:
+    if not token(profile_id):
+        return {"configured":False,"available":False,"detail":"Brak tokenu TikTok"}
+    try:
+        data=list_videos(profile_id=profile_id,max_count=1)
+        return {
+            "configured":True,
+            "available":True,
+            "detail":"video.list działa",
+            "sample_count":len(((data.get("data") or {}).get("videos") or (data.get("data") or {}).get("video_list") or [])),
+        }
+    except Exception as exc:
+        return {
+            "configured":True,
+            "available":False,
+            "detail":str(exc),
+            "hint":"Token musi obejmować scope video.list dla własnych statystyk.",
+        }
