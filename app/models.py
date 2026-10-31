@@ -13,6 +13,7 @@ class PipelineStatus(str, Enum):
     REJECTED = "REJECTED"
     SCHEDULED = "SCHEDULED"
     PUBLISHING = "PUBLISHING"
+    PUBLISH_UNKNOWN = "PUBLISH_UNKNOWN"
     PUBLISHED = "PUBLISHED"
     ANALYZED = "ANALYZED"
     ERROR = "ERROR"
@@ -292,4 +293,23 @@ class ProfilePolicy(Base):
     publishing_enabled: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     daily_post_cap: Mapped[int] = mapped_column(Integer, default=3)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class PublicationAttempt(Base):
+    __tablename__ = "publication_attempts"
+    __table_args__ = (UniqueConstraint("post_id", "platform", name="uq_post_publication_platform"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), index=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    platform: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(32), default="PENDING", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    staged_urls_json: Mapped[str] = mapped_column(Text, default="[]")
+    result_json: Mapped[str] = mapped_column(Text, default="{}")
+    error: Mapped[str] = mapped_column(Text, default="")
+    not_before: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
