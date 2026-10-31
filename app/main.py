@@ -25,6 +25,7 @@ from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
 from .services import google_drive_api, meta_api, ai_quality, job_queue
+from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -544,3 +545,38 @@ def fail_pipeline_job(job_id:int, error:str, db: Session = Depends(get_db)):
     session=db.get(ContentSession,job.session_id)
     if session: job_queue.refresh_session_status(db,session)
     return {"ok":True,"status":job.status,"attempts":job.attempts}
+
+
+@app.get("/api/research/providers")
+def research_providers():
+    return provider_statuses()
+
+@app.post("/api/research/{profile_id}/collect")
+def research_collect(profile_id: str, topics: list[str] = Query(default=[]), region: str = "PL",
+                     limit_per_provider: int = Query(20, ge=1, le=100),
+                     db: Session = Depends(get_db)):
+    if not db.get(Profile, profile_id):
+        raise HTTPException(404, "Profile not found")
+    if not topics:
+        profile = db.get(Profile, profile_id)
+        base = [profile.name, profile.profile_type]
+        if profile.description:
+            base += [x.strip() for x in profile.description.split(",") if x.strip()][:8]
+        topics = [x for x in base if x]
+    return collect_research(db, profile_id, topics, region, limit_per_provider)
+
+@app.get("/api/research/{profile_id}/signals")
+def research_signals(profile_id: str, source: str | None = None,
+                     limit: int = Query(100, ge=1, le=500),
+                     db: Session = Depends(get_db)):
+    from .models import ResearchSignal
+    stmt = select(ResearchSignal).where(ResearchSignal.profile_id == profile_id).order_by(
+        ResearchSignal.observed_at.desc(), ResearchSignal.score.desc().nullslast()
+    ).limit(limit)
+    if source:
+        stmt = stmt.where(ResearchSignal.source == source)
+    rows = db.scalars(stmt).all()
+    return [{"id":x.id,"source":x.source,"type":x.signal_type,"topic":x.topic,
+             "summary":x.summary,"url":x.source_url,"region":x.region,"score":x.score,
+             "confidence":x.confidence,"observed_at":x.observed_at,
+             "valid_from":x.valid_from,"valid_until":x.valid_until} for x in rows]
