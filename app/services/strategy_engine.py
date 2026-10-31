@@ -7,7 +7,7 @@ from statistics import median
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import EditorialSlot, PerformanceSnapshot, ResearchSignal, ReviewFeedback
+from ..models import EditorialSlot, PerformanceSnapshot, ProfilePolicy, ResearchSignal, ReviewFeedback
 from .time_utils import utc_naive_to_local
 
 def _safe(v, default=0.0):
@@ -187,10 +187,12 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
 
     format_stats=defaultdict(list)
     timing_stats=defaultdict(list)
+    policy=db.get(ProfilePolicy,profile_id)
+    profile_timezone=policy.timezone if policy else None
     for p in recent:
         outcome=_outcome(p)
         format_stats[_format_key(p.format)].append(outcome)
-        local_time=utc_naive_to_local(p.published_at)
+        local_time=utc_naive_to_local(p.published_at,profile_timezone)
         hour_bucket=(local_time.hour//3)*3
         timing_stats[(local_time.weekday(),hour_bucket)].append(outcome)
     format_performance=[]
