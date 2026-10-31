@@ -1,6 +1,6 @@
 const initialNow=new Date();
 const initialMonth=`${initialNow.getFullYear()}-${String(initialNow.getMonth()+1).padStart(2,'0')}-01`;
-const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], readiness: null, health: null, sessions: [], policy: null };
+const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], readiness: null, health: null, bootstrap: null, sessions: [], policy: null };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const fmtDate = (v) => v ? new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)) : 'bez terminu';
@@ -271,8 +271,12 @@ window.testIntegration=testIntegration; window.authorizeDrive=authorizeDrive;
 
 async function loadProfilePolicy(){
   try{
-    state.policy=await api('/api/profiles/'+state.profileId+'/policy');
+    [state.policy,state.bootstrap]=await Promise.all([
+      api('/api/profiles/'+state.profileId+'/policy'),
+      api('/api/bootstrap/'+state.profileId)
+    ]);
     const p=state.policy;
+    renderProfileBootstrap();
     if($('#policyAutonomy')) $('#policyAutonomy').checked=!!p.autonomy_enabled;
     if($('#policyPublishing')) $('#policyPublishing').checked=!!p.publishing_enabled;
     if($('#policyAnalytics')) $('#policyAnalytics').checked=!!p.analytics_enabled;
@@ -285,6 +289,21 @@ async function loadProfilePolicy(){
     }
   }catch(e){console.error(e);}
 }
+function renderProfileBootstrap(){
+  const b=state.bootstrap,root=$('#profileBootstrap');if(!b||!root)return;
+  const media=b.media||{},cal=b.calendar||{},review=b.review||{},blockers=b.blockers||[];
+  const next=String(b.next_action||'ready');
+  const cards=[
+    ['Media',media.total||0,(media.ai_analyzed||0)+' AI analyzed'],
+    ['Embeddingi',media.embeddings||0,media.embedding_provider_ready?'provider ready':'fallback'],
+    ['Kalendarz',cal.coverage_days||0,'dni pokrycia'],
+    ['Review',review.ready_options||0,'gotowych opcji']
+  ];
+  root.innerHTML='<div class="bootstrap-cards">'+cards.map(x=>`<article><span>${esc(x[0])}</span><strong>${esc(x[1])}</strong><small>${esc(x[2])}</small></article>`).join('')+'</div>'+
+    '<div class="bootstrap-next"><span>Następny krok</span><strong>'+esc(next)+'</strong></div>'+
+    (blockers.length?'<div class="bootstrap-blockers">'+blockers.map(x=>'<div>⚠ '+esc(x.detail||x.key)+'</div>').join('')+'</div>':'<div class="health-ok">✓ Profil nie ma blokera startowego</div>');
+}
+
 async function saveProfilePolicy(){
   const formats=$$('.policyFormat').filter(x=>x.checked).map(x=>x.value);
   if(!formats.length){toast('Wybierz co najmniej jeden format');return;}
