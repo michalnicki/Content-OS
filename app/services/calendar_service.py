@@ -37,14 +37,14 @@ def build_calendar(db:Session,profile_id:str,month:str|None=None)->dict:
     for x in slots:
         items.append({
             "kind":"slot","id":x.id,"post_id":x.post_id,"at":x.scheduled_for,
-            "theme":x.theme,"format":x.format,"platform":x.platform,
+            "theme":x.theme,"format":x.format,"content_tier":x.content_tier,"platform":x.platform,
             "status":x.status,"objective":x.objective,"lane":x.lane
         })
     for p in posts:
         if p.id in slot_post_ids:continue
         items.append({
             "kind":"post","id":p.id,"post_id":p.id,"at":p.publish_at,
-            "theme":p.title or p.category or "Post","format":p.format,
+            "theme":p.title or p.category or "Post","format":p.format,"content_tier":p.content_tier,
             "platform":"instagram","status":p.status,"objective":"","lane":"legacy"
         })
     items.sort(key=lambda x:x["at"])
