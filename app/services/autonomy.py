@@ -47,7 +47,7 @@ def _coverage_days(db:Session,profile_id:str)->int:
     if not last:return 0
     return max(0,(last-now).days)
 
-def ensure_replenishment(db:Session)->dict:
+def ensure_replenishment(db:Session,dry_run:bool=False)->dict:
     if not enabled():
         return {"enabled":False,"created":[]}
     minimum=max(7,int(os.getenv("CONTENT_OS_MIN_CALENDAR_DAYS","21") or "21"))
@@ -64,11 +64,11 @@ def ensure_replenishment(db:Session)->dict:
             ContentSession.profile_id==profile.id,
             ContentSession.status.in_(["NEW","QUEUED","RUNNING","STRATEGY_READY","PLANNED"])
         ).limit(1))
-        if coverage<minimum and not active and not recent:
+        if coverage<minimum and not active and not recent and not dry_run:
             session=create_cycle(db,profile.id)
             created.append(session.id)
         status.append({"profile_id":profile.id,"coverage_days":coverage,"active":bool(active),"recent_cycle":recent})
-    return {"enabled":True,"minimum_days":minimum,"created":created,"profiles":status}
+    return {"enabled":True,"minimum_days":minimum,"created":created,"profiles":status,"dry_run":dry_run}
 
 def collect_external(db:Session,limit:int=4)->dict:
     jobs=db.scalars(select(PipelineJob).where(
