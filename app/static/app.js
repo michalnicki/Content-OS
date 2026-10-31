@@ -1,4 +1,4 @@
-const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString().slice(0,10), chat: [], aiStatus: null, integrations: [] };
+const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString().slice(0,10), chat: [], aiStatus: null, integrations: [], readiness: null };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const fmtDate = (v) => v ? new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)) : 'bez terminu';
@@ -184,8 +184,19 @@ init().catch(e=>{console.error(e);toast('Nie udało się załadować dashboardu'
 
 
 async function loadIntegrations(){
-  try{state.integrations=await api('/api/integrations'); renderIntegrations();}
-  catch(e){console.error(e);}
+  try{
+    [state.integrations,state.readiness]=await Promise.all([api('/api/integrations'),api('/api/readiness')]);
+    renderIntegrations();renderReadiness();
+  }catch(e){console.error(e);}
+}
+function renderReadiness(){
+  const root=$('#readinessGrid');if(!root||!state.readiness)return;
+  const top=state.readiness;
+  root.innerHTML=(top.items||[]).map(i=>{
+    const cls=i.ready?'ok':'';
+    const label=i.ready?'Gotowe':(i.required?'Wymagane':'Opcjonalne');
+    return `<article class="integration-card"><div class="integration-head"><h3>${esc(i.label)}</h3><span class="integration-state ${cls}">${label}</span></div><div class="integration-detail">${esc(i.detail||'')}</div></article>`;
+  }).join('');
 }
 function renderIntegrations(){
   const root=$('#integrationsGrid'); if(!root) return;
