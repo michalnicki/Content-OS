@@ -15,7 +15,7 @@ function statusClass(s=''){
   if(s.includes('waiting'))return 'review';
   if(s.includes('quality'))return 'quality';
   if(s.includes('generat')||s.includes('media'))return 'production';
-  if(s.includes('error')||s.includes('gap')||s.includes('reject'))return 'problem';
+  if(s.includes('error')||s.includes('gap')||s.includes('reject')||s.includes('unknown'))return 'problem';
   return 'planned';
 }
 window.renderVisualCalendar=function(){
