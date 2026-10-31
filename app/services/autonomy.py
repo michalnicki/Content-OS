@@ -1,0 +1,109 @@
+from __future__ import annotations
+import json
+import os
+from datetime import datetime, timedelta
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..models import ContentSession, EditorialSlot, PipelineJob, Profile
+from . import comfy_collector, job_queue, job_runner
+
+DEFAULT_STAGES=[
+    ("research","RESEARCH",10),
+    ("strategy","STRATEGY",20),
+    ("plan","SESSION_PLAN",30),
+    ("media","MEDIA",40),
+    ("quality","QUALITY",50),
+    ("copy","COPY",60),
+    ("review","REVIEW",70),
+]
+
+def enabled()->bool:
+    return os.getenv("CONTENT_OS_AUTONOMY_ENABLED","").strip().lower() in {"1","true","yes"}
+
+def _profile_scope(db:Session)->list[Profile]:
+    raw=os.getenv("CONTENT_OS_AUTONOMY_PROFILES","").strip()
+    stmt=select(Profile).where(Profile.active.is_(True)).order_by(Profile.created_at)
+    profiles=db.scalars(stmt).all()
+    if not raw or raw=="*":
+        return profiles
+    allowed={x.strip() for x in raw.split(",") if x.strip()}
+    return [p for p in profiles if p.id in allowed]
+
+def create_cycle(db:Session,profile_id:str,goal:str="Autonomous rolling editorial cycle")->ContentSession:
+    session=job_queue.create_session(db,profile_id,goal=goal,kind="editorial_cycle",context={"autonomous":True})
+    for key,kind,priority in DEFAULT_STAGES:
+        job_queue.enqueue(db,session,key,kind,priority=priority,max_attempts=3)
+    session.status="QUEUED";db.commit();db.refresh(session)
+    return session
+
+def _coverage_days(db:Session,profile_id:str)->int:
+    now=datetime.utcnow()
+    last=db.scalar(select(EditorialSlot.scheduled_for).where(
+        EditorialSlot.profile_id==profile_id,
+        EditorialSlot.scheduled_for>=now,
+        EditorialSlot.status.notin_(["REVIEW_REJECTED","ERROR","CANCELLED"])
+    ).order_by(EditorialSlot.scheduled_for.desc()).limit(1))
+    if not last:return 0
+    return max(0,(last-now).days)
+
+def ensure_replenishment(db:Session)->dict:
+    if not enabled():
+        return {"enabled":False,"created":[]}
+    minimum=max(7,int(os.getenv("CONTENT_OS_MIN_CALENDAR_DAYS","21") or "21"))
+    cooldown=max(15,int(os.getenv("CONTENT_OS_REPLENISH_COOLDOWN_MINUTES","120") or "120"))
+    created=[];status=[]
+    now=datetime.utcnow()
+    for profile in _profile_scope(db):
+        coverage=_coverage_days(db,profile.id)
+        latest=db.scalar(select(ContentSession).where(
+            ContentSession.profile_id==profile.id
+        ).order_by(ContentSession.created_at.desc()).limit(1))
+        recent=bool(latest and latest.created_at>=now-timedelta(minutes=cooldown))
+        active=db.scalar(select(ContentSession.id).where(
+            ContentSession.profile_id==profile.id,
+            ContentSession.status.in_(["NEW","QUEUED","RUNNING","STRATEGY_READY","PLANNED"])
+        ).limit(1))
+        if coverage<minimum and not active and not recent:
+            session=create_cycle(db,profile.id)
+            created.append(session.id)
+        status.append({"profile_id":profile.id,"coverage_days":coverage,"active":bool(active),"recent_cycle":recent})
+    return {"enabled":True,"minimum_days":minimum,"created":created,"profiles":status}
+
+def collect_external(db:Session,limit:int=4)->dict:
+    jobs=db.scalars(select(PipelineJob).where(
+        PipelineJob.status=="WAITING_EXTERNAL",
+        PipelineJob.job_type=="MEDIA_SELECT_OR_GENERATE"
+    ).order_by(PipelineJob.updated_at).limit(limit)).all()
+    completed=[];pending=[];errors=[]
+    for job in jobs:
+        try:
+            old={}
+            try:old=json.loads(job.result_json or "{}")
+            except Exception:pass
+            result=comfy_collector.collect_generated_assets(db,job)
+            if result.get("ready_for_quality"):
+                job_queue.finish(db,job,{"generation":old,"collection":result})
+                completed.append(job.id)
+            elif result.get("errors") and not result.get("pending_prompt_ids"):
+                job_queue.fail(db,job,json.dumps(result["errors"],ensure_ascii=False),retry_delay_seconds=120)
+                errors.append({"job_id":job.id,"errors":result["errors"]})
+            else:
+                pending.append(job.id)
+        except Exception as exc:
+            db.rollback()
+            pending.append(job.id)
+    return {"completed":completed,"pending":pending,"errors":errors}
+
+def tick(db:Session)->dict:
+    external=collect_external(db)
+    job=job_queue.claim_next(db)
+    ran=None
+    if job:
+        try:
+            ran={"job_id":job.id,"type":job.job_type,"result":job_runner.run_job(db,job)}
+        except Exception as exc:
+            ran={"job_id":job.id,"type":job.job_type,"error":str(exc)}
+        session=db.get(ContentSession,job.session_id)
+        if session:job_queue.refresh_session_status(db,session)
+    return {"external":external,"ran":ran}
