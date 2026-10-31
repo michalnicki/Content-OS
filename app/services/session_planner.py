@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..models import ContentSession, EditorialSlot, ResearchSignal
 from .strategy_engine import build_strategy
+from .time_utils import local_now
 
 DEFAULT_HOURS=[18,19,17,20,18,19,16]
 
@@ -22,13 +23,33 @@ def _event_map(db:Session, profile_id:str, start:datetime, end:datetime):
     return out
 
 def _lane_sequence(allocation:dict,total:int)->list[str]:
-    seq=[]
-    seq += ["proven"]*int(allocation.get("proven",0))
-    seq += ["adjacent"]*int(allocation.get("adjacent",0))
-    seq += ["experiment"]*int(allocation.get("experiments",0))
-    if not seq: seq=["experiment"]*total
-    if len(seq)<total: seq += ["experiment"]*(total-len(seq))
+    weighted=[]
+    for lane,key in (("proven","proven"),("adjacent","adjacent"),("experiment","experiments")):
+        count=max(0,int(allocation.get(key,0)))
+        for i in range(count):
+            weighted.append(((i+0.5)/max(1,count),lane))
+    weighted.sort(key=lambda x:(x[0],{"proven":0,"adjacent":1,"experiment":2}.get(x[1],9)))
+    seq=[lane for _,lane in weighted]
+    if not seq:
+        seq=["experiment"]*total
+    if len(seq)<total:
+        seq += ["experiment"]*(total-len(seq))
     return seq[:total]
+
+def _schedule_days(target:int,horizon_days:int)->list[int]:
+    if target<=0:
+        return []
+    return [min(horizon_days-1,int(i*horizon_days/target)) for i in range(target)]
+
+def _hours_for_day(count:int,weekday:int)->list[int]:
+    if count<=1:
+        return [DEFAULT_HOURS[weekday]]
+    if count==2:
+        return [11,20]
+    if count==3:
+        return [10,16,21]
+    # Strategy currently caps around three/day, but keep deterministic support above it.
+    return [max(8,min(22,8+round(i*14/max(1,count-1)))) for i in range(count)]
 
 def _pick_theme(themes:list[dict], lane:str, index:int)->dict:
     if not themes:
@@ -43,7 +64,7 @@ def _pick_theme(themes:list[dict], lane:str, index:int)->dict:
 
 def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)->dict:
     strategy=build_strategy(db,session.profile_id,horizon_days)
-    start=(datetime.utcnow()+timedelta(days=1)).replace(minute=0,second=0,microsecond=0)
+    start=(local_now()+timedelta(days=1)).replace(minute=0,second=0,microsecond=0)
     existing=db.scalars(select(EditorialSlot).where(
         EditorialSlot.profile_id==session.profile_id,
         EditorialSlot.session_id!=session.id,
@@ -55,25 +76,24 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
     end=start+timedelta(days=horizon_days)
     events=_event_map(db,session.profile_id,start,end)
     target=int(strategy["frequency"]["target_posts"])
-    interval=max(1.0,horizon_days/max(1,target))
     lanes=_lane_sequence(strategy["allocation"],target)
     themes=strategy.get("themes",[])
     slots=[]
-    used_dates=set()
     theme_counts={}
-    for i in range(target):
-        raw_day=min(horizon_days-1,round(i*interval))
+    day_indices=_schedule_days(target,horizon_days)
+    per_day={}
+    for idx in day_indices:
+        per_day[idx]=per_day.get(idx,0)+1
+    used_on_day={}
+    used_event_dates=set()
+    for i,raw_day in enumerate(day_indices):
         day=(start+timedelta(days=raw_day)).date()
-        # spread collisions forward within the horizon
-        while day in used_dates and day < end.date():
-            day += timedelta(days=1)
-        if day>=end.date():
-            day=(start+timedelta(days=min(horizon_days-1,raw_day))).date()
-        used_dates.add(day)
         lane=lanes[i]
         theme=_pick_theme(themes,lane,i)
         day_events=events.get(day,[])
-        event=day_events[0] if day_events else None
+        event=day_events[0] if day_events and day not in used_event_dates else None
+        if event:
+            used_event_dates.add(day)
         if event:
             theme_name=event.topic
             rationale=f"Zweryfikowane wydarzenie kalendarzowe: {event.topic}. Wykorzystać tylko, jeśli media i ton profilu są autentycznie dopasowane."
@@ -88,7 +108,10 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
             theme=_pick_theme(themes,"experiment",i+theme_counts[theme_name])
             theme_name=theme.get("theme","general")
             rationale+=" Diversity override."
-        hour=DEFAULT_HOURS[day.weekday()]
+        occurrence=used_on_day.get(raw_day,0)
+        hours=_hours_for_day(per_day.get(raw_day,1),day.weekday())
+        hour=hours[min(occurrence,len(hours)-1)]
+        used_on_day[raw_day]=occurrence+1
         scheduled=datetime.combine(day,time(hour=hour,minute=10+(i*7)%40))
         fmt="carousel" if i%4==0 else ("reel" if i%7==0 else "photo")
         objective="shares" if event else ("reach" if lane!="proven" else "engagement")
@@ -113,7 +136,7 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
             "strategy_score":theme.get("priority_score",0.0),
         }
         slots.append(slot)
-    return {"strategy":strategy,"slots":slots,"horizon_days":horizon_days,"generated_at":datetime.utcnow().isoformat()}
+    return {"strategy":strategy,"slots":slots,"horizon_days":horizon_days,"generated_at":local_now().isoformat()}
 
 def persist_plan(db:Session, session:ContentSession, plan:dict)->list[EditorialSlot]:
     existing={x.slot_key:x for x in db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session.id)).all()}
