@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..models import ContentSession, EditorialSlot, PipelineJob, Profile
 from ..research import collect_research
-from . import comfy_collector, job_queue, job_runner, library_indexer, performance_ingest
+from . import comfy_collector, job_queue, job_runner, library_indexer, performance_ingest, theme_classifier
 
 DEFAULT_STAGES=[
     ("research","RESEARCH",10),
@@ -116,10 +116,14 @@ def refresh_intelligence(db:Session)->dict:
         except Exception as exc:
             perf={"error":str(exc)}
         try:
+            classification=theme_classifier.classify_recent(db,profile.id,60)
+        except Exception as exc:
+            classification={"error":str(exc)}
+        try:
             research=collect_research(db,profile.id,_topics(profile),"PL",20)
         except Exception as exc:
             research={"error":str(exc)}
-        results.append({"profile_id":profile.id,"performance":perf,"research":research})
+        results.append({"profile_id":profile.id,"performance":perf,"classification":classification,"research":research})
     return {"profiles":results}
 
 def maintenance_index(db:Session)->dict|None:
