@@ -34,13 +34,15 @@ PROFILE_POLICIES = {
         allowed_formats_json=json.dumps(["photo","carousel","reel"]),
         generation_mode="existing_media",
         region="PL", language="pl", timezone="Europe/Warsaw",
+        operator_timezone="Europe/Warsaw", audience_timezone="Europe/Warsaw",
         autonomy_enabled=True, analytics_enabled=True, publishing_enabled=False, daily_post_cap=3
     ),
     "modelka": dict(
         primary_platform="instagram",
-        allowed_formats_json=json.dumps(["photo","carousel"]),
+        allowed_formats_json=json.dumps(["photo","carousel","reel"]),
         generation_mode="fixed_comfy_workflow",
-        region="PL", language="pl", timezone="Europe/Warsaw",
+        region="US", language="en", timezone="America/New_York",
+        operator_timezone="Europe/Warsaw", audience_timezone="America/New_York",
         autonomy_enabled=True, analytics_enabled=True, publishing_enabled=False, daily_post_cap=3
     ),
     "kulinarny": dict(
@@ -48,6 +50,7 @@ PROFILE_POLICIES = {
         allowed_formats_json=json.dumps(["photo","carousel","reel"]),
         generation_mode="existing_media",
         region="PL", language="pl", timezone="Europe/Warsaw",
+        operator_timezone="Europe/Warsaw", audience_timezone="Europe/Warsaw",
         autonomy_enabled=False, analytics_enabled=True, publishing_enabled=True, daily_post_cap=3
     ),
     "publicystyka": dict(
@@ -55,6 +58,7 @@ PROFILE_POLICIES = {
         allowed_formats_json=json.dumps(["photo","carousel"]),
         generation_mode="existing_media",
         region="PL", language="pl", timezone="Europe/Warsaw",
+        operator_timezone="Europe/Warsaw", audience_timezone="Europe/Warsaw",
         autonomy_enabled=False, analytics_enabled=True, publishing_enabled=False, daily_post_cap=3
     ),
 }
