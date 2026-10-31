@@ -9,8 +9,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
-from app.models import ContentSession, EditorialSlot, PerformanceSnapshot, Profile, ProfilePolicy, ReviewOption
-from app.services import review_service, session_planner, strategy_engine
+from app.models import Asset, ContentSession, EditorialSlot, PerformanceSnapshot, Profile, ProfilePolicy, ReviewOption
+from app.services import media_intelligence, review_service, session_planner, strategy_engine
 
 
 class ContentOSTestCase(unittest.TestCase):
@@ -93,6 +93,58 @@ class ContentOSTestCase(unittest.TestCase):
         experiment_positions=[i for i,x in enumerate(lanes) if x=="experiment"]
         self.assertTrue(experiment_positions)
         self.assertLess(min(experiment_positions),len(lanes)//2)
+
+    def test_media_ranking_executes_and_matches_visual_metadata(self):
+        session=ContentSession(profile_id="test",status="PLANNED")
+        self.db.add(session);self.db.flush()
+        slot=EditorialSlot(
+            session_id=session.id,profile_id="test",slot_key="media",status="PLANNED",
+            scheduled_for=datetime.now()+timedelta(days=1),theme="wedding",media_query="wedding couple",
+            format="photo"
+        )
+        self.db.add(slot)
+        self.db.add_all([
+            Asset(
+                profile_id="test",source="local_folder",path="/tmp/a.jpg",filename="a.jpg",
+                media_type="image",content_hash="a",status="AI_REVIEWED",ai_score=91,
+                tags=json.dumps({"vision":{"subject":"wedding couple outdoors","tags":["wedding","couple","outdoor"],"issues":[],"suggested_formats":["photo"]}})
+            ),
+            Asset(
+                profile_id="test",source="local_folder",path="/tmp/b.jpg",filename="b.jpg",
+                media_type="image",content_hash="b",status="AI_REVIEWED",ai_score=95,
+                tags=json.dumps({"vision":{"subject":"sports car at night","tags":["car","automotive","night"],"issues":[],"suggested_formats":["photo"]}})
+            ),
+        ])
+        self.db.commit()
+        ranked=media_intelligence.rank_assets(self.db,slot)
+        self.assertEqual(ranked[0]["filename"],"a.jpg")
+        self.assertIn("semantic_relevance",ranked[0])
+
+    def test_reel_slot_selects_video_not_image(self):
+        session=ContentSession(profile_id="test",status="PLANNED")
+        self.db.add(session);self.db.flush()
+        slot=EditorialSlot(
+            session_id=session.id,profile_id="test",slot_key="reel",status="PLANNED",
+            scheduled_for=datetime.now()+timedelta(days=1),theme="automotive",media_query="sports car",
+            format="reel"
+        )
+        self.db.add(slot)
+        self.db.add_all([
+            Asset(
+                profile_id="test",source="local_folder",path="/tmp/photo.jpg",filename="photo.jpg",
+                media_type="image",content_hash="photo",status="AI_REVIEWED",ai_score=99,
+                tags=json.dumps({"vision":{"subject":"sports car","tags":["car"],"issues":[],"suggested_formats":["photo"]}})
+            ),
+            Asset(
+                profile_id="test",source="local_folder",path="/tmp/reel.mp4",filename="reel.mp4",
+                media_type="video",content_hash="video",status="AI_REVIEWED",ai_score=82,
+                tags=json.dumps({"vision":{"subject":"sports car driving","tags":["car","driving"],"issues":[],"suggested_formats":["reel"]}})
+            ),
+        ])
+        self.db.commit()
+        ranked=media_intelligence.rank_assets(self.db,slot)
+        self.assertTrue(ranked)
+        self.assertEqual(ranked[0]["filename"],"reel.mp4")
 
     def test_last_rejected_review_option_closes_slot(self):
         session=ContentSession(profile_id="test",status="WAITING_FOR_HUMAN")
