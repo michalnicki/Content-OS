@@ -189,3 +189,25 @@ Rolling replenishment pilnuje minimalnego pokrycia kalendarza. Autopublishing je
 
 Profil modelki AI używa jednego workflow API wskazanego przez `COMFYUI_MODEL_WORKFLOW_FILE`.
 Content OS nie przebudowuje grafu. Podmienia wyłącznie przygotowane sloty promptów/seed/prefix. Długi cykl dzieli na ograniczone generation sessions; każda session ma jedno wywołanie Prompt Agenta, nigdy jedno wywołanie LLM na zdjęcie.
+
+
+## Development z Codex Cloud
+
+Repo ma teraz wydzielony workflow developerski:
+
+- `main` — stabilna wersja,
+- `dev` — integracja zmian,
+- `feature/*` — pojedyncze zadania Codexa.
+
+Najważniejsze pliki:
+- `AGENTS.md` — wiążące zasady pracy dla Codexa,
+- `docs/CODEX_WORKFLOW.md` — setup i workflow cloud/mobile,
+- `scripts/codex_setup.sh` — przygotowanie środowiska,
+- `scripts/codex_check.sh` — pełna walidacja kodu,
+- `scripts/codex_preview.sh` — bezpieczny preview na porcie 8000,
+- `scripts/ui_smoke.py` — realny test Chromium desktop + mobile,
+- `render.yaml` — blueprint chronionego preview dostępnego z telefonu.
+
+Zmiany UI nie są uznawane za zakończone wyłącznie na podstawie poprawnej składni. CI uruchamia prawdziwą przeglądarkę, sprawdza layout desktop/mobile, błędy konsoli i zapisuje screenshoty jako artefakty.
+
+Lokalny Windows + RTX pozostaje środowiskiem produkcyjnym dla ComfyUI, LM Studio i realnych mediów.
