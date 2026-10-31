@@ -119,7 +119,7 @@ def _list_children(folder_id: str) -> list[dict[str, Any]]:
             spaces="drive",
             pageSize=1000,
             pageToken=page_token,
-            fields="nextPageToken,files(id,name,mimeType,md5Checksum,size,modifiedTime,parents,thumbnailLink,webViewLink)",
+            fields="nextPageToken,files(id,name,mimeType,md5Checksum,size,modifiedTime,parents,thumbnailLink,webViewLink,imageMediaMetadata(width,height),videoMediaMetadata(width,height,durationMillis))",
         ).execute()
         result.extend(response.get("files", []))
         page_token = response.get("nextPageToken")
