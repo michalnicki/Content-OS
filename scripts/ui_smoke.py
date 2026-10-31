@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+
+from playwright.sync_api import sync_playwright
+
+PORT=int(os.getenv("PORT","8000"))
+BASE=f"http://127.0.0.1:{PORT}"
+
+def wait_for_server(timeout=25):
+    deadline=time.time()+timeout
+    while time.time()<deadline:
+        try:
+            with urllib.request.urlopen(BASE+"/api/health",timeout=1) as r:
+                if r.status==200:
+                    return
+        except Exception:
+            time.sleep(.4)
+    raise RuntimeError("Preview server did not become healthy")
+
+env=os.environ.copy()
+env.update({
+    "PYTHONPATH":".",
+    "DATABASE_URL":"sqlite:///./codex_ui_smoke.db",
+    "CONTENT_OS_AUTONOMY_ENABLED":"false",
+    "CONTENT_OS_AUTOPUBLISH_ENABLED":"false",
+    "CONTENT_OS_BACKGROUND_INDEX_ENABLED":"false",
+    "CONTENT_OS_MASTER_ARCHIVE_ENABLED":"false",
+})
+proc=subprocess.Popen(
+    [sys.executable,"-m","uvicorn","app.main:app","--host","127.0.0.1","--port",str(PORT)],
+    env=env,
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+)
+try:
+    wait_for_server()
+    with sync_playwright() as p:
+        browser=p.chromium.launch()
+
+        # Desktop regression checks
+        page=browser.new_page(viewport={"width":1440,"height":1000})
+        console_errors=[]
+        page.on("console",lambda msg: console_errors.append(msg.text) if msg.type=="error" else None)
+        page.goto(BASE,wait_until="networkidle")
+        page.locator(".sidebar").wait_for(state="visible")
+        assert page.locator(".mobile-nav").evaluate("el => getComputedStyle(el).display")==="none"
+        main_box=page.locator(".shell > main").bounding_box()
+        sidebar_box=page.locator(".sidebar").bounding_box()
+        assert main_box and sidebar_box
+        assert main_box["width"]>900, main_box
+        assert main_box["x"]>=sidebar_box["width"]-2, (main_box,sidebar_box)
+        assert page.locator("[data-view='dashboard']").first.is_visible()
+        assert page.locator("[data-theme-choice='soft-ember']").count()>=1
+        page.locator("[data-view='library']").first.click()
+        page.locator("#libraryView").wait_for(state="visible")
+        lib_box=page.locator("#libraryView").bounding_box()
+        assert lib_box and lib_box["width"]>900, lib_box
+        assert not console_errors, console_errors
+        page.screenshot(path="artifacts/ui-desktop.png",full_page=True)
+
+        # Mobile regression checks
+        mobile=browser.new_page(viewport={"width":390,"height":844})
+        mobile_errors=[]
+        mobile.on("console",lambda msg: mobile_errors.append(msg.text) if msg.type=="error" else None)
+        mobile.goto(BASE,wait_until="networkidle")
+        assert mobile.locator(".sidebar").evaluate("el => getComputedStyle(el).display")==="none"
+        assert mobile.locator(".mobile-nav").evaluate("el => getComputedStyle(el).display")!="none"
+        assert mobile.locator(".mobile-nav [data-view='dashboard']").is_visible()
+        mobile.locator(".mobile-nav [data-view='analytics']").click()
+        mobile.locator("#analyticsView").wait_for(state="visible")
+        main_mobile=mobile.locator(".shell > main").bounding_box()
+        assert main_mobile and main_mobile["width"]>=350, main_mobile
+        assert not mobile_errors, mobile_errors
+        mobile.screenshot(path="artifacts/ui-mobile.png",full_page=True)
+
+        browser.close()
+finally:
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
