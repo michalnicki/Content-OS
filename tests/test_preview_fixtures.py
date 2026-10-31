@@ -78,6 +78,8 @@ def test_preview_fixture_namespace_is_complete_resettable_and_never_reuses_real_
     root = Path(__file__).resolve().parents[1]
     assert (root / "app" / "static" / "demo-fixtures" / "studio-vase.png").is_file()
     assert (root / "app" / "static" / "demo-fixtures" / "pasta-table.png").is_file()
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "profile.id==='preview_demo'" in app_js
 
 
 def test_normal_start_neither_creates_nor_exposes_preview_profile(monkeypatch):

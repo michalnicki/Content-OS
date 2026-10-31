@@ -28,6 +28,8 @@ async function init(){
   try{savedTheme=localStorage.getItem('contentOsTheme')||savedTheme;}catch(_){}
   applyTheme(savedTheme);
   [state.profiles, state.aiStatus] = await Promise.all([api('/api/profiles'), api('/api/ai/status')]);
+  const previewProfile=state.profiles.find(profile=>profile.id==='preview_demo');
+  if(previewProfile) state.profileId=previewProfile.id;
   const select=$('#profileSelect');
   select.innerHTML=state.profiles.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
   select.value=state.profileId;
