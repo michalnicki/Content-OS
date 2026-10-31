@@ -112,7 +112,7 @@ Actions:
 - approve;
 - reject;
 - more like this;
-- modify (later natural-language correction).
+- modify copy directly in Review; broader natural-language creative correction can come later.
 
 Feedback is persisted and feeds Strategy.
 
