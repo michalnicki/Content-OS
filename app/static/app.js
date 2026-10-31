@@ -1,6 +1,6 @@
 const initialNow=new Date();
 const initialMonth=`${initialNow.getFullYear()}-${String(initialNow.getMonth()+1).padStart(2,'0')}-01`;
-const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null };
+const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const fmtDate = (v) => v ? new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)) : 'bez terminu';
@@ -52,6 +52,8 @@ async function init(){
   $$('[data-theme-choice]').forEach(b=>b.addEventListener('click',()=>applyTheme(b.dataset.themeChoice)));
   $('#libraryAnalyzeSelected')?.addEventListener('click',analyzeSelectedAssets);
   $('#libraryClearSelection')?.addEventListener('click',clearLibrarySelection);
+  $('#adsGenerateBtn')?.addEventListener('click',generateAdsRecommendations);
+  $('#adsPolicySaveBtn')?.addEventListener('click',saveAdsPolicy);
   renderAIStatus();
   await refresh();
   await loadChat();
@@ -64,7 +66,7 @@ function switchView(name){
   $$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name));
   $$('.view').forEach(v=>v.classList.remove('active'));
   $(`#${name}View`)?.classList.add('active');
-  const titles={dashboard:'Review',calendar:'Kalendarz',library:'Biblioteka',analytics:'Analityka',settings:'System',content:'Content',chat:'AI Chat'};
+  const titles={dashboard:'Review',calendar:'Kalendarz',library:'Biblioteka',analytics:'Analityka',ads:'Ads',settings:'System',content:'Content',chat:'AI Chat'};
   $('#viewTitle').textContent=titles[name]||name;
   $$('.view-actions').forEach(x=>x.classList.toggle('active',x.dataset.forView===name));
   if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');
@@ -75,16 +77,18 @@ async function refresh(){
   const profile=state.profiles.find(p=>p.id===state.profileId);
   $('#profileDescription').textContent=profile?.description||'';
   const month=state.calendarMonth;
-  const [overview,posts,assets,review,calendar,analytics,sessions]=await Promise.all([
+  const [overview,posts,assets,review,calendar,analytics,sessions,ads,adsRecommendations]=await Promise.all([
     api(`/api/overview/${state.profileId}`),
     api(`/api/posts?profile_id=${state.profileId}`),
     api(`/api/assets?profile_id=${state.profileId}`),
     api(`/api/review/${state.profileId}`),
     api(`/api/calendar/${state.profileId}?month=${encodeURIComponent(month)}`),
     api(`/api/analytics/${state.profileId}?days=90`),
-    api(`/api/sessions?profile_id=${state.profileId}&limit=8`)
+    api(`/api/sessions?profile_id=${state.profileId}&limit=8`),
+    api(`/api/ads/${state.profileId}/summary?days=30`),
+    api(`/api/ads/${state.profileId}/recommendations?status=PENDING&limit=50`)
   ]);
-  state.posts=posts; state.assets=assets; state.review=review; state.calendar=calendar; state.analytics=analytics; state.sessions=sessions;
+  state.posts=posts; state.assets=assets; state.review=review; state.calendar=calendar; state.analytics=analytics; state.sessions=sessions; state.ads=ads; state.adsRecommendations=adsRecommendations;
   $('#waitingCount').textContent=review.length;
   $('#scheduledCount').textContent=(overview.counts.SCHEDULED||0)+(overview.counts.APPROVED||0);
   $('#publishedCount').textContent=(overview.counts.PUBLISHED||0)+(overview.counts.ANALYZED||0);
@@ -96,7 +100,108 @@ async function refresh(){
   renderAssets();
   renderShellStatus();
   if(window.renderAnalyticsDashboard) window.renderAnalyticsDashboard();
+  renderAds();
 }
+
+function renderAds(){
+  const data=state.ads;if(!data)return;
+  const metrics=data.metrics||{},policy=data.policy||{};
+  const kpis=$('#adsKpis');
+  if(kpis){
+    const rows=[
+      ['Spend',Number(metrics.spend||0).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+(policy.currency||'USD')],
+      ['ROAS',Number(metrics.roas||0).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+'×'],
+      ['CTR',Number(metrics.ctr||0).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+'%'],
+      ['CPC',Number(metrics.cpc||0).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+(policy.currency||'USD')],
+      ['CPA',Number(metrics.cpa||0).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+(policy.currency||'USD')],
+      ['Revenue',Number(metrics.revenue||0).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+(policy.currency||'USD')]
+    ];
+    kpis.innerHTML=rows.map(x=>'<article><span>'+esc(x[0])+'</span><strong>'+esc(x[1])+'</strong></article>').join('');
+  }
+  if($('#adsModeLabel'))$('#adsModeLabel').textContent=policy.mode||'RECOMMEND';
+  if($('#adsWriteStatus'))$('#adsWriteStatus').textContent=policy.external_writes_enabled?'Write connector aktywny':'Zewnętrzne write’y wyłączone';
+  if($('#adsPendingCount'))$('#adsPendingCount').textContent=(state.adsRecommendations||[]).length+' oczekujących';
+
+  const recRoot=$('#adsRecommendations');
+  if(recRoot){
+    const rows=state.adsRecommendations||[];
+    recRoot.innerHTML=rows.length?rows.map(r=>{
+      const p=r.proposed||{},e=r.evidence||{};
+      const budget=Number(p.daily_budget||0).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2});
+      return '<article class="ads-rec-card">'+
+        '<div class="ads-rec-score"><span>AI score</span><strong>'+Number(r.score||0).toFixed(2)+'</strong></div>'+
+        '<div class="ads-rec-body"><div class="ads-rec-title"><div><span class="eyebrow">'+esc((r.platform||'meta').toUpperCase())+' · '+esc(r.recommendation_type||'TEST')+'</span><h4>'+esc(e.theme||('Post #'+r.post_id))+'</h4></div><span class="asset-state ready">AD-SAFE</span></div>'+
+        '<p>'+esc(r.rationale||'')+'</p>'+
+        '<div class="ads-rec-evidence"><span>'+Number(e.views||0).toLocaleString('pl-PL')+' views</span><span>'+Number(e.saves||0).toLocaleString('pl-PL')+' saves</span><span>'+Number(e.shares||0).toLocaleString('pl-PL')+' shares</span><span>'+Number(e.revenue_usd||0).toFixed(2)+' USD revenue</span></div>'+
+        '<div class="ads-rec-proposal"><strong>'+budget+' '+esc(policy.currency||'USD')+' / dzień</strong><span>'+Number(p.duration_days||3)+' dni · '+esc(p.objective||'TRAFFIC')+'</span></div>'+
+        '<div class="ads-rec-actions"><button class="button secondary" onclick="decideAdsRecommendation('+r.id+',\'REJECT\')">Odrzuć</button><button class="button primary" onclick="decideAdsRecommendation('+r.id+',\'APPROVE\')">Zatwierdź test</button></div>'+
+        '</div></article>';
+    }).join(''):'<div class="analytics-empty-card"><strong>Brak rekomendacji</strong><span>Uruchom skan organicznych wyników, aby AI znalazło kandydatów do paid testu.</span></div>';
+  }
+
+  const creatives=$('#adsCreatives');
+  if(creatives){
+    const rows=data.recent_creatives||[];
+    creatives.innerHTML=rows.length?rows.map(x=>{
+      const gate=x.policy_gate||{};
+      const cls=x.ad_safe_status==='SAFE'?'ready':'error';
+      const reasons=(gate.reasons||[]).join(' · ');
+      return '<article class="ads-creative-row"><div><strong>'+esc((x.platform||'').toUpperCase())+' · creative #'+x.id+'</strong><span>Post #'+(x.post_id||'—')+' · '+esc(x.content_tier||'STANDARD')+'</span></div><div><span class="asset-state '+cls+'">'+esc(x.ad_safe_status||'UNREVIEWED')+'</span><small>'+esc(reasons||'Brak blockerów policy gate')+'</small></div></article>';
+    }).join(''):'<div class="analytics-empty-card"><strong>Brak kreacji paid</strong><span>Pojawią się tutaj po utworzeniu pierwszego kontrolowanego testu.</span></div>';
+  }
+
+  const connectors=$('#adsConnectors');
+  if(connectors){
+    const rows=Object.entries(data.external_connectors||{});
+    connectors.innerHTML=rows.map(([name,status])=>'<div class="ads-connector-row"><span>'+esc(name.toUpperCase())+'</span><strong>'+esc(status==='not_connected'?'Niepołączone':status)+'</strong></div>').join('');
+  }
+
+  if($('#adsPolicyMode'))$('#adsPolicyMode').value=policy.mode||'RECOMMEND';
+  if($('#adsMaxDaily'))$('#adsMaxDaily').value=policy.max_daily_budget??50;
+  if($('#adsMaxTest'))$('#adsMaxTest').value=policy.max_test_daily_budget??20;
+  if($('#adsMaxIncrease'))$('#adsMaxIncrease').value=policy.max_daily_increase_pct??30;
+  if($('#adsMaxCpa'))$('#adsMaxCpa').value=policy.max_cpa??'';
+  if($('#adsSafeRequired'))$('#adsSafeRequired').checked=policy.ad_safe_required!==false;
+  $('.adsPlatform').forEach(x=>x.checked=(policy.allowed_platforms||[]).includes(x.value));
+}
+
+async function generateAdsRecommendations(){
+  const btn=$('#adsGenerateBtn');if(btn){btn.disabled=true;btn.textContent='Analizuję organic…';}
+  try{
+    const result=await api('/api/ads/'+encodeURIComponent(state.profileId)+'/recommendations/generate?platform=meta&days=30&limit=12',{method:'POST'});
+    toast((result.created||[]).length?'Dodano '+result.created.length+' rekomendacji paid':'Brak nowych kandydatów spełniających warunki');
+    await refresh();
+  }catch(e){toast(e.message||'Nie udało się wygenerować rekomendacji Ads');}
+  finally{if(btn){btn.disabled=false;btn.textContent='Znajdź kandydatów do promocji';}}
+}
+
+async function saveAdsPolicy(){
+  const platforms=$('.adsPlatform').filter(x=>x.checked).map(x=>x.value);
+  const body={
+    mode:$('#adsPolicyMode')?.value||'RECOMMEND',
+    max_daily_budget:Number($('#adsMaxDaily')?.value||0),
+    max_test_daily_budget:Number($('#adsMaxTest')?.value||0),
+    max_daily_increase_pct:Number($('#adsMaxIncrease')?.value||0),
+    max_cpa:$('#adsMaxCpa')?.value?Number($('#adsMaxCpa').value):null,
+    allowed_platforms:platforms,
+    ad_safe_required:!!$('#adsSafeRequired')?.checked,
+    external_writes_enabled:false
+  };
+  try{
+    await api('/api/ads/'+encodeURIComponent(state.profileId)+'/policy',{method:'PATCH',body:JSON.stringify(body)});
+    toast('Limity Ads zapisane');
+    await refresh();
+  }catch(e){toast(e.message||'Nie udało się zapisać polityki Ads');}
+}
+
+async function decideAdsRecommendation(id,decision){
+  try{
+    const result=await api('/api/ads/recommendations/'+id+'/decision',{method:'POST',body:JSON.stringify({decision,note:''})});
+    toast(decision==='APPROVE'?(result.external_action==='NOT_EXECUTED'?'Test zatwierdzony. Zewnętrzny write pozostaje wyłączony.':'Test zatwierdzony'):'Rekomendacja odrzucona');
+    await refresh();
+  }catch(e){toast(e.message||'Nie udało się zapisać decyzji');}
+}
+window.decideAdsRecommendation=decideAdsRecommendation;
 
 function renderAIStatus(){
   const badge=$('#aiStatus');
