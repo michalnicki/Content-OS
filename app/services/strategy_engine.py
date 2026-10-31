@@ -57,9 +57,11 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         ResearchSignal.profile_id==profile_id,
         ResearchSignal.observed_at>=since
     )).all()
+    policy=db.get(ProfilePolicy,profile_id)
+    primary_platform=(policy.primary_platform if policy else "instagram").strip().lower()
     perf_raw=db.scalars(select(PerformanceSnapshot).where(
         PerformanceSnapshot.profile_id==profile_id,
-        PerformanceSnapshot.platform=="instagram",
+        PerformanceSnapshot.platform==primary_platform,
         PerformanceSnapshot.captured_at>=since
     )).all()
     latest_perf={}
@@ -163,7 +165,6 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
     ordered=sorted(candidates.values(),key=lambda x:x["priority_score"],reverse=True)
 
     recent=sorted([p for p in perf if p.published_at],key=lambda x:x.published_at)
-    policy=db.get(ProfilePolicy,profile_id)
     profile_timezone=policy.timezone if policy else None
     weekly=defaultdict(lambda:{"posts":0,"outcome":0.0})
     for p in recent:
