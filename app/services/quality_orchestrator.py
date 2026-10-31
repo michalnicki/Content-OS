@@ -43,8 +43,7 @@ def _ensure_quality(db:Session,slot:EditorialSlot,row:SlotAsset,profile_descript
         return 0.0,0.0,{"unsupported":"video_quality_pending","final":0.0}
     if asset.ai_score is None or not _vision(asset):
         result=ai_quality.assess(asset,profile_description,use_vision=True)
-        stored={"quality_version":1,**result}
-        asset.tags=json.dumps(stored,ensure_ascii=False)
+        asset.tags=ai_quality.merge_quality_tags(asset,result)
         asset.ai_score=result["overall_score"]
         asset.status="AI_REVIEWED"
         db.add(asset)
