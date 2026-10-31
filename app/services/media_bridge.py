@@ -1,0 +1,55 @@
+from __future__ import annotations
+import json
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from ..models import EditorialSlot, PipelineJob, Profile, ContentSession
+
+def media_job_payload(db:Session, slot:EditorialSlot)->dict:
+    profile=db.get(Profile,slot.profile_id)
+    brief=json.loads(slot.creative_brief_json or "{}")
+    is_ai_model = bool(profile and profile.profile_type in {"ai_model","modelka_ai","virtual_model"})
+    if is_ai_model:
+        return {
+            "mode":"fixed_comfy_workflow",
+            "slot_id":slot.id,
+            "theme":slot.theme,
+            "scheduled_for":slot.scheduled_for.isoformat(),
+            "format":slot.format,
+            "objective":slot.objective,
+            "brief":brief,
+            "prompt_batch_required":True,
+            "workflow_policy":"single_fixed_workflow_prompt_substitution_only",
+        }
+    return {
+        "mode":"existing_media",
+        "slot_id":slot.id,
+        "theme":slot.theme,
+        "scheduled_for":slot.scheduled_for.isoformat(),
+        "format":slot.format,
+        "objective":slot.objective,
+        "media_query":slot.media_query,
+        "brief":brief,
+        "ranking":["semantic_relevance","ai_quality","diversity","recent_usage_penalty"],
+    }
+
+def enqueue_slot_media_jobs(db:Session, session:ContentSession)->dict:
+    slots=db.scalars(select(EditorialSlot).where(
+        EditorialSlot.session_id==session.id,
+        EditorialSlot.status=="PLANNED"
+    ).order_by(EditorialSlot.scheduled_for)).all()
+    created=existing=0
+    ids=[]
+    for slot in slots:
+        key=f"media-slot-{slot.id}"
+        job=db.scalar(select(PipelineJob).where(PipelineJob.session_id==session.id,PipelineJob.job_key==key))
+        if job:
+            existing+=1;ids.append(job.id);continue
+        payload=media_job_payload(db,slot)
+        job=PipelineJob(session_id=session.id,profile_id=session.profile_id,job_key=key,
+                        job_type="MEDIA_SELECT_OR_GENERATE",status="PENDING",priority=40,
+                        max_attempts=3,payload_json=json.dumps(payload,ensure_ascii=False))
+        db.add(job);db.flush()
+        slot.status="MEDIA_QUEUED"
+        created+=1;ids.append(job.id)
+    db.commit()
+    return {"session_id":session.id,"created":created,"existing":existing,"job_ids":ids}
