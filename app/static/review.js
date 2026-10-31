@@ -60,7 +60,7 @@ function renderCurrentReview(){
               '<div class="review-card-head"><div class="review-card-title">'+
                 '<span class="eyebrow">PROPOZYCJA '+(reviewPosition+1)+' / '+reviewItems.length+'</span>'+
                 '<h3>'+esc(group.theme||"Bez tematu")+'</h3>'+
-                '<span>'+esc(group.platform||"instagram")+' · '+esc(group.format||"photo")+' · '+esc(when)+'</span>'+
+                '<span>'+esc(group.platform||"instagram")+' · '+esc(group.format||"photo")+' · '+esc(group.content_tier||"STANDARD")+' · '+esc(when)+'</span>'+
               '</div><span class="pill">QA '+Math.round((option.score||0)*100)+'/100</span></div>'+
               '<div class="review-variants"><div class="review-subhead"><span>Warianty</span><small>'+group.options.length+' propozycje</small></div>'+variants+'</div>'+
               '<div class="review-subhead"><span>Copy</span><small>możesz edytować przed akceptacją</small></div>'+
