@@ -59,9 +59,9 @@ def _asset_vision(asset:Asset|None)->dict:
     return tags.get("vision") if isinstance(tags,dict) and isinstance(tags.get("vision"),dict) else {}
 
 
-def policy_gate(db:Session,profile_id:str,post:Post|None,asset:Asset|None,copy:str="",cta:str="",landing_url:str="")->dict:
+def policy_gate(db:Session,profile_id:str,post:Post|None,asset:Asset|None,copy:str="",cta:str="",landing_url:str="",content_tier:str|None=None)->dict:
     reasons=[]
-    tier=(post.content_tier if post else "STANDARD") or "STANDARD"
+    tier=(content_tier or (post.content_tier if post else "STANDARD") or "STANDARD")
     if tier not in SAFE_TIERS:
         reasons.append(f"content_tier:{tier}")
     text=" ".join([copy or "",cta or "",landing_url or ""]).casefold()
@@ -99,7 +99,7 @@ def create_creative(db:Session,profile_id:str,platform:str,post_id:int|None=None
         raise ValueError("Asset does not belong to profile")
     if post and content_tier=="STANDARD":
         content_tier=post.content_tier or content_tier
-    gate=policy_gate(db,profile_id,post,asset,copy,cta,landing_url)
+    gate=policy_gate(db,profile_id,post,asset,copy,cta,landing_url,content_tier)
     row=AdCreative(
         profile_id=profile_id,platform=platform,post_id=post_id,asset_id=asset_id,
         content_tier=content_tier,status="DRAFT",
@@ -172,6 +172,10 @@ def generate_recommendations(db:Session,profile_id:str,days:int=30,limit:int=12,
     policy=ensure_policy(db,profile_id)
     if not policy.enabled:
         return {"profile_id":profile_id,"created":[],"candidates":[],"reason":"ads_disabled"}
+    try: allowed_platforms=json.loads(policy.allowed_platforms_json or "[]")
+    except Exception: allowed_platforms=[]
+    if platform not in allowed_platforms:
+        return {"profile_id":profile_id,"created":[],"candidates":[],"reason":"platform_not_allowed"}
     since=datetime.utcnow()-timedelta(days=max(7,min(days,365)))
     organic=_organic_by_post(db,profile_id,since)
     revenue=_revenue_by_post(db,profile_id,since)
@@ -186,7 +190,11 @@ def generate_recommendations(db:Session,profile_id:str,days:int=30,limit:int=12,
         rev=float(revenue.get(post.id,0.0))
         asset_id=_latest_asset_id(db,post.id)
         asset=db.get(Asset,asset_id) if asset_id else None
-        gate=policy_gate(db,profile_id,post,asset,post.caption,"","")
+        if platform in {"meta","tiktok"} and not asset:
+            continue
+        if not any([views,saves,shares,follows,rev]):
+            continue
+        gate=policy_gate(db,profile_id,post,asset,post.caption,"","",post.content_tier)
         if policy.ad_safe_required and not gate["ad_safe"]:
             continue
         engagement_value=saves*3+shares*4+follows*5
