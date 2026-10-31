@@ -79,3 +79,17 @@ def test_frontend_product_shell_regressions():
     assert ".system-overview-.system-overview-main" not in styles
     assert ".shell{display:grid!important;grid-template-columns:236px minmax(0,1fr)!important" in styles
     assert ".shell>main{grid-column:2;width:100%;max-width:none;min-width:0" in styles
+
+
+def test_critical_product_ui_layer_is_loaded_last():
+    from pathlib import Path
+    root=Path(__file__).resolve().parents[1]
+    html=(root/"app"/"templates"/"dashboard.html").read_text(encoding="utf-8")
+    app_js=(root/"app"/"static"/"app.js").read_text(encoding="utf-8")
+    critical=(root/"app"/"static"/"product-ui.css").read_text(encoding="utf-8")
+    assert "$('#themePicker [data-theme-choice]').forEach" not in app_js
+    assert "$$('[data-theme-choice]').forEach" in app_js
+    assert 'product-ui.css?v=20261031-2' in html
+    assert html.index('review.css?v=20261031-2') < html.index('product-ui.css?v=20261031-2')
+    assert '.shell>main>.view.active{display:block!important}' in critical
+    assert '.mobile-nav{display:none!important}' in critical
