@@ -8,10 +8,14 @@ from .reddit_api import RedditProvider
 from .google_trends import GoogleTrendsProvider
 from .tiktok_research import TikTokResearchProvider
 from .meta_performance import MetaPerformanceProvider
+from .brave_news import BraveNewsProvider
+from .serpapi_trends import SerpApiTrendsProvider
 
 PROVIDERS=[
     CalendarEventsProvider(),
     MetaPerformanceProvider(),
+    BraveNewsProvider(),
+    SerpApiTrendsProvider(),
     RedditProvider(),
     GoogleTrendsProvider(),
     TikTokResearchProvider(),
