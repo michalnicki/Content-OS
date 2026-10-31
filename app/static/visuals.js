@@ -135,6 +135,40 @@ window.renderAnalyticsDashboard=function(){
     const rows=data.signals||[];
     sig.innerHTML=rows.length?rows.map(x=>'<div class="signal-row"><div><strong>'+esc(x.topic)+'</strong><span>'+esc(x.source)+' · confidence '+Math.round((x.confidence||0)*100)+'%</span></div><div class="signal-score">'+(x.score==null?'—':Number(x.score).toFixed(1))+'</div></div>').join(''):'<div class="empty">Brak świeżych sygnałów researchu.</div>';
   }
+  const radar=document.getElementById('trendRadar');
+  const radarCount=document.getElementById('trendRadarCount');
+  if(radar){
+    const signals=(data.signals||[]).slice(0,6);
+    if(radarCount)radarCount.textContent=signals.length+' sygnałów';
+    radar.innerHTML=signals.length?signals.map((x,i)=>{
+      const confidence=Math.round((x.confidence||0)*100);
+      const score=x.score==null?0:Number(x.score);
+      const strength=score>=8?'Silny':score>=5?'Średni':'Wczesny';
+      const cls=score>=8?'hot':score>=5?'warm':'early';
+      return '<article class="trend-card '+cls+'"><div class="trend-card-head"><span class="trend-rank">#'+(i+1)+'</span><span class="trend-strength">'+strength+'</span></div><strong>'+esc(x.topic||'Sygnał')+'</strong><p>'+esc(x.summary||'AI wykryło świeży sygnał, który może mieć znaczenie dla tego profilu.')+'</p><div class="trend-meta"><span>'+esc(x.source||'research')+'</span><span>'+confidence+'% pewności</span></div></article>';
+    }).join(''):'<div class="analytics-empty-card"><strong>Brak świeżych trendów</strong><span>AI nie znalazło jeszcze wystarczająco mocnych sygnałów dla tego profilu.</span></div>';
+  }
+  const impact=document.getElementById('strategyImpact');
+  if(impact){
+    const s=data.strategy||{};
+    const themes=(s.top_themes||[]).slice(0,4);
+    const formats=(s.format_performance||[]).slice(0,3);
+    const rows=[];
+    if(themes[0]){
+      rows.push({type:'theme',title:'Priorytet tematu',text:(themes[0].theme||'—'),note:'performance '+Number(themes[0].performance_score||0).toFixed(2)+' · market '+Number(themes[0].market_score||0).toFixed(1)});
+    }
+    if(s.posts_per_week){
+      rows.push({type:'pace',title:'Tempo publikacji',text:Number(s.posts_per_week).toLocaleString('pl-PL')+' / tydzień',note:(s.frequency_confidence||'low')+' confidence'});
+    }
+    if(formats[0]){
+      rows.push({type:'format',title:'Najmocniejszy format',text:formats[0].format||'—',note:'n='+Number(formats[0].samples||0)+' · med '+Number(formats[0].median_outcome||0).toFixed(0)});
+    }
+    const marketThemes=themes.filter(x=>Number(x.market_score||0)>0);
+    if(marketThemes[0]){
+      rows.push({type:'trend',title:'Trend wpływa na plan',text:marketThemes[0].theme||'—',note:'market '+Number(marketThemes[0].market_score||0).toFixed(1)+' · źródła: '+((marketThemes[0].sources||[]).join(', ')||'research')});
+    }
+    impact.innerHTML=rows.length?rows.map(x=>'<div class="impact-row '+x.type+'"><span class="impact-dot"></span><div><span>'+esc(x.title)+'</span><strong>'+esc(x.text)+'</strong><small>'+esc(x.note)+'</small></div></div>').join(''):'<div class="analytics-empty-card"><strong>Strategia jeszcze się uczy</strong><span>Gdy pojawi się więcej danych, zobaczysz tutaj konkretne zmiany wynikające z trendów i performance.</span></div>';
+  }
 };
 async function moveMonth(delta){
   const current=new Date(state.calendarMonth+'T12:00:00');
