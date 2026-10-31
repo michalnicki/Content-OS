@@ -8,7 +8,7 @@
 - [x] visual monthly calendar
 - [x] analytics dashboard foundation
 - [ ] Meta publication verified end-to-end on test account
-- [ ] Telegram approve/reject
+- [x] Telegram approve/reject
 
 ## V0.5 — intelligence
 - [x] local OpenAI-compatible planner adapter
@@ -21,8 +21,8 @@
 - [x] Brave News + SerpApi Trends + GDELT fallback providers
 - [x] fixed ComfyUI batch adapter
 - [x] Copy Agent -> Review
-- [ ] perceptual/visual near-duplicate clustering
-- [ ] advanced generated-image identity/anatomy QA
+- [x] perceptual near-duplicate filtering (dHash)
+- [x] generated-image anatomy/artifact QA + optional identity reference
 - [x] stable theme classification from historical content
 - [x] first frequency experiments from weekly total outcome
 
@@ -32,10 +32,10 @@
 - [x] rolling calendar replenishment
 - [x] ComfyUI external-job polling
 - [x] background maintenance indexing
-- [ ] periodic research/performance refresh
+- [x] periodic research/performance refresh
 - [x] dashboard worker diagnostics
 - [x] configuration readiness + System Health report
-- [ ] database migrations
+- [x] database migration framework
 
 ## V1
 - [ ] proven multi-profile autonomous publishing
