@@ -1,25 +1,132 @@
 from __future__ import annotations
+import json
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import PipelineJob
-from . import job_queue, media_worker
+from ..models import ContentSession, EditorialSlot, PipelineJob, Profile
+from ..research import collect_research
+from . import (
+    copy_agent, job_queue, media_bridge, media_worker, performance_ingest,
+    quality_orchestrator, session_planner, strategy_engine
+)
 
-SUPPORTED = {"MEDIA_SELECT_OR_GENERATE"}
+SUPPORTED={
+    "RESEARCH","STRATEGY","SESSION_PLAN","MEDIA","MEDIA_SELECT_OR_GENERATE",
+    "QUALITY","COPY","REVIEW"
+}
 
-def run_job(db: Session, job: PipelineJob) -> dict:
+def _profile_topics(profile:Profile)->list[str]:
+    topics=[profile.name,profile.profile_type]
+    desc=(profile.description or "").replace("; ",",")
+    topics += [x.strip() for x in desc.split(",") if x.strip()]
+    seen=[]
+    for x in topics:
+        if x and x.casefold() not in {y.casefold() for y in seen}:
+            seen.append(x)
+    return seen[:12]
+
+def _run_research(db:Session,job:PipelineJob)->dict:
+    profile=db.get(Profile,job.profile_id)
+    if not profile:raise RuntimeError("Profile not found")
+    performance={"skipped":True}
+    try:
+        performance=performance_ingest.ingest_instagram_performance(db,job.profile_id,50)
+    except Exception as exc:
+        performance={"error":str(exc)}
+    research=collect_research(db,job.profile_id,_profile_topics(profile),"PL",20)
+    return {"performance":performance,"research":research}
+
+def _run_strategy(db:Session,job:PipelineJob)->dict:
+    session=db.get(ContentSession,job.session_id)
+    strategy=strategy_engine.build_strategy(db,job.profile_id,30)
+    if session:
+        current={}
+        try:current=json.loads(session.plan_json or "{}")
+        except Exception:pass
+        current["strategy"]=strategy
+        session.plan_json=json.dumps(current,ensure_ascii=False)
+        session.status="STRATEGY_READY";db.commit()
+    return strategy
+
+def _run_plan(db:Session,job:PipelineJob)->dict:
+    session=db.get(ContentSession,job.session_id)
+    if not session:raise RuntimeError("Session not found")
+    plan=session_planner.build_session_plan(db,session,30)
+    stored=session_planner.persist_plan(db,session,plan)
+    return {"slots":len(stored),"plan":plan}
+
+def _run_media_stage(db:Session,job:PipelineJob)->dict:
+    session=db.get(ContentSession,job.session_id)
+    if not session:raise RuntimeError("Session not found")
+    return media_bridge.enqueue_slot_media_jobs(db,session)
+
+def _run_quality(db:Session,job:PipelineJob)->dict:
+    profile=db.get(Profile,job.profile_id)
+    slots=db.scalars(select(EditorialSlot).where(
+        EditorialSlot.session_id==job.session_id,
+        EditorialSlot.status.in_(["MEDIA_SELECTED","GENERATED","MEDIA_GAP"])
+    ).order_by(EditorialSlot.scheduled_for)).all()
+    done=[];errors=[]
+    for slot in slots:
+        if slot.status=="MEDIA_GAP":
+            errors.append({"slot_id":slot.id,"error":"Brak wystarczających materiałów"})
+            continue
+        try:
+            done.append(quality_orchestrator.build_review_candidates(
+                db,slot,profile.description if profile else ""
+            ))
+        except Exception as exc:
+            db.rollback();errors.append({"slot_id":slot.id,"error":str(exc)})
+    return {"processed":len(done),"results":done,"errors":errors}
+
+def _run_copy(db:Session,job:PipelineJob)->dict:
+    slots=db.scalars(select(EditorialSlot).where(
+        EditorialSlot.session_id==job.session_id,
+        EditorialSlot.status=="QUALITY_READY"
+    ).order_by(EditorialSlot.scheduled_for)).all()
+    results=[];errors=[]
+    for slot in slots:
+        try:results.append(copy_agent.write_slot_copy(db,slot))
+        except Exception as exc:
+            db.rollback();errors.append({"slot_id":slot.id,"error":str(exc)})
+    return {"processed":len(results),"results":results,"errors":errors}
+
+def _run_review(db:Session,job:PipelineJob)->dict:
+    session=db.get(ContentSession,job.session_id)
+    ready=db.scalars(select(EditorialSlot).where(
+        EditorialSlot.session_id==job.session_id,
+        EditorialSlot.status=="WAITING_FOR_HUMAN"
+    )).all()
+    if session:
+        session.status="WAITING_FOR_HUMAN";db.commit()
+    return {"ready_slots":len(ready),"slot_ids":[x.id for x in ready]}
+
+def run_job(db:Session,job:PipelineJob)->dict:
     if job.job_type not in SUPPORTED:
         raise RuntimeError(f"Brak wykonawcy dla job_type={job.job_type}")
     try:
-        if job.status != "RUNNING":
-            job.status = "RUNNING"
-            job.attempts += 1
-            db.commit()
-        if job.job_type == "MEDIA_SELECT_OR_GENERATE":
-            result = media_worker.execute_media_job(db, job)
-        else:
-            raise RuntimeError(f"Nieobsługiwany job_type={job.job_type}")
-        job_queue.finish(db, job, result)
-        return result
+        if job.status!="RUNNING":
+            job.status="RUNNING";job.attempts+=1;db.commit()
+        deferred=False
+        if job.job_type=="RESEARCH":result=_run_research(db,job)
+        elif job.job_type=="STRATEGY":result=_run_strategy(db,job)
+        elif job.job_type=="SESSION_PLAN":result=_run_plan(db,job)
+        elif job.job_type=="MEDIA":result=_run_media_stage(db,job)
+        elif job.job_type=="MEDIA_SELECT_OR_GENERATE":
+            result=media_worker.execute_media_job(db,job)
+            if result.get("mode")=="fixed_comfy_workflow":
+                job.status="WAITING_EXTERNAL"
+                job.result_json=json.dumps(result,ensure_ascii=False)
+                job.error=""
+                db.commit()
+                deferred=True
+        elif job.job_type=="QUALITY":result=_run_quality(db,job)
+        elif job.job_type=="COPY":result=_run_copy(db,job)
+        elif job.job_type=="REVIEW":result=_run_review(db,job)
+        else:raise RuntimeError(f"Nieobsługiwany job_type={job.job_type}")
+        if not deferred:
+            job_queue.finish(db,job,result)
+        return {"deferred":deferred,**result}
     except Exception as exc:
-        job_queue.fail(db, job, str(exc))
+        job_queue.fail(db,job,str(exc))
         raise
