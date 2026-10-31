@@ -396,7 +396,8 @@ def import_drive_folder(profile_id: str, folder: str, db: Session = Depends(get_
         raise HTTPException(404, "Profile not found")
     try:
         folder_id = google_drive_api.extract_folder_id(folder)
-        media = google_drive_api.list_media_recursive(folder_id, max_files=1000)
+        max_files=max(1000,int(os.getenv("CONTENT_OS_DRIVE_IMPORT_LIMIT","20000") or "20000"))
+        media = google_drive_api.list_media_recursive(folder_id, max_files=max_files)
     except Exception as exc:
         raise HTTPException(502, str(exc))
     added = skipped = 0
@@ -412,7 +413,7 @@ def import_drive_folder(profile_id: str, folder: str, db: Session = Depends(get_
         added += 1
     db.commit()
     return {"scanned": len(media), "added": added, "skipped": skipped,
-            "limited": len(media) >= 1000}
+            "limited": len(media) >= max_files, "limit": max_files}
 
 @app.get("/api/drive/assets/{asset_id}/download")
 def download_drive_asset(asset_id: int, db: Session = Depends(get_db)):
