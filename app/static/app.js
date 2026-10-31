@@ -1,6 +1,6 @@
 const initialNow=new Date();
 const initialMonth=`${initialNow.getFullYear()}-${String(initialNow.getMonth()+1).padStart(2,'0')}-01`;
-const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], readiness: null, sessions: [] };
+const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], readiness: null, sessions: [], policy: null };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const fmtDate = (v) => v ? new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)) : 'bez terminu';
@@ -21,12 +21,13 @@ async function init(){
   const select=$('#profileSelect');
   select.innerHTML=state.profiles.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
   select.value=state.profileId;
-  select.addEventListener('change', async e=>{state.profileId=e.target.value; await refresh(); await loadChat();});
+  select.addEventListener('change', async e=>{state.profileId=e.target.value; await refresh(); await loadChat(); await loadProfilePolicy();});
   $('#scanBtn').addEventListener('click', scanFolder);
   $('#folderBtn').addEventListener('click', setFolder);
   $('#chatSendBtn').addEventListener('click', sendChat);
   $('#chatClearBtn').addEventListener('click', clearChat);
   $('#configureIntegrationsBtn')?.addEventListener('click',()=>toast('Uruchom configure_integrations.bat w folderze aplikacji.'));
+  $('#policySaveBtn')?.addEventListener('click',saveProfilePolicy);
   $('#chatInput').addEventListener('keydown', e=>{
     if(e.key==='Enter' && !e.shiftKey){e.preventDefault(); sendChat();}
   });
@@ -40,6 +41,7 @@ async function init(){
   await refresh();
   await loadChat();
   await loadIntegrations();
+  await loadProfilePolicy();
 }
 
 function switchView(name){
@@ -238,3 +240,39 @@ async function authorizeDrive(){
   catch(e){toast(e.message||'Nie udało się autoryzować Drive');}
 }
 window.testIntegration=testIntegration; window.authorizeDrive=authorizeDrive;
+
+
+async function loadProfilePolicy(){
+  try{
+    state.policy=await api('/api/profiles/'+state.profileId+'/policy');
+    const p=state.policy;
+    if($('#policyAutonomy')) $('#policyAutonomy').checked=!!p.autonomy_enabled;
+    if($('#policyPublishing')) $('#policyPublishing').checked=!!p.publishing_enabled;
+    if($('#policyAnalytics')) $('#policyAnalytics').checked=!!p.analytics_enabled;
+    if($('#policyDailyCap')) $('#policyDailyCap').value=p.daily_post_cap||3;
+    if($('#policyRegion')) $('#policyRegion').value=p.region||'PL';
+    if($('#policyGeneration')) $('#policyGeneration').value=p.generation_mode||'existing_media';
+    $$('.policyFormat').forEach(x=>x.checked=(p.allowed_formats||[]).includes(x.value));
+    if($('#policyStatus')){
+      $('#policyStatus').textContent=p.publishing_enabled?'Publikowanie dozwolone dla tego profilu.':'Publikowanie zablokowane dla tego profilu.';
+    }
+  }catch(e){console.error(e);}
+}
+async function saveProfilePolicy(){
+  const formats=$$('.policyFormat').filter(x=>x.checked).map(x=>x.value);
+  if(!formats.length){toast('Wybierz co najmniej jeden format');return;}
+  const body={
+    autonomy_enabled:$('#policyAutonomy').checked,
+    publishing_enabled:$('#policyPublishing').checked,
+    analytics_enabled:$('#policyAnalytics').checked,
+    daily_post_cap:Number($('#policyDailyCap').value||3),
+    region:$('#policyRegion').value.trim()||'PL',
+    generation_mode:$('#policyGeneration').value,
+    allowed_formats:formats
+  };
+  try{
+    state.policy=await api('/api/profiles/'+state.profileId+'/policy',{method:'PATCH',body:JSON.stringify(body)});
+    toast('Polityka profilu zapisana');
+    await loadProfilePolicy();await loadIntegrations();
+  }catch(e){toast(e.message||'Nie udało się zapisać polityki');}
+}
