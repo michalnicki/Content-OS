@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Asset, EditorialSlot, ReviewOption, SlotAsset
-from . import ai_quality
+from . import ai_quality, video_intelligence
 
 def _norm(v:str)->str:
     v=unicodedata.normalize("NFKD",(v or "").casefold())
@@ -39,10 +39,11 @@ def _ensure_quality(db:Session,slot:EditorialSlot,row:SlotAsset,profile_descript
     if not asset:
         raise RuntimeError(f"Brak assetu {row.asset_id}")
     detail={}
-    if asset.media_type!="image":
-        return 0.0,0.0,{"unsupported":"video_quality_pending","final":0.0}
     if asset.ai_score is None or not _vision(asset):
-        result=ai_quality.assess(asset,profile_description,use_vision=True)
+        if asset.media_type=="video":
+            result=video_intelligence.assess(asset,profile_description)
+        else:
+            result=ai_quality.assess(asset,profile_description,use_vision=True)
         asset.tags=ai_quality.merge_quality_tags(asset,result)
         asset.ai_score=result["overall_score"]
         asset.status="AI_REVIEWED"
