@@ -13,17 +13,23 @@ def enabled()->bool:
     return os.getenv("CONTENT_OS_AUTOPUBLISH_ENABLED","").strip().lower() in {"1","true","yes"}
 
 def run_due_once(db:Session,limit:int=10)->dict:
-    now=local_now()
-    posts=db.scalars(
+    candidates=db.scalars(
         select(Post).join(ProfilePolicy,ProfilePolicy.profile_id==Post.profile_id).where(
             ProfilePolicy.publishing_enabled.is_(True),
             Post.status==PipelineStatus.SCHEDULED.value,
             Post.publish_at.is_not(None),
-            Post.publish_at<=now,
         ).options(selectinload(Post.asset_links).selectinload(PostAsset.asset))
         .order_by(Post.publish_at.asc())
-        .limit(limit)
+        .limit(max(limit*5,25))
     ).unique().all()
+    posts=[]
+    for post in candidates:
+        policy=db.get(ProfilePolicy,post.profile_id)
+        now=local_now(policy.timezone if policy else None)
+        if post.publish_at<=now:
+            posts.append(post)
+        if len(posts)>=limit:
+            break
     published=[];errors=[]
     for post in posts:
         post.status=PipelineStatus.PUBLISHING.value
@@ -40,7 +46,8 @@ def run_due_once(db:Session,limit:int=10)->dict:
                     post.profile_id,platform,post.format,post.caption,asset_paths,post.title
                 ))
             post.status=PipelineStatus.PUBLISHED.value
-            post.published_at=local_now()
+            policy=db.get(ProfilePolicy,post.profile_id)
+            post.published_at=local_now(policy.timezone if policy else None)
             post.external_id=json.dumps(results,ensure_ascii=False)[:4000]
             db.commit()
             published.append({"post_id":post.id,"results":results})
