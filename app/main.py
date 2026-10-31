@@ -790,7 +790,7 @@ def profile_calendar(profile_id:str, month:str|None=None, db:Session=Depends(get
 def autonomy_status(db:Session=Depends(get_db)):
     return {
         "enabled":autonomy.enabled(),
-        "profiles":autonomy.ensure_replenishment(db) if autonomy.enabled() else {"enabled":False},
+        "profiles":autonomy.ensure_replenishment(db,dry_run=True) if autonomy.enabled() else {"enabled":False},
         "interval_seconds":max(2,int(os.getenv("CONTENT_OS_AUTONOMY_INTERVAL_SECONDS","5") or "5")),
     }
 
