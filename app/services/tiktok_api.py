@@ -41,3 +41,11 @@ def publish_video_url(video_url: str, caption: str = "", privacy: str = "PUBLIC_
     payload={"post_info":{"title":caption,"privacy_level":privacy,"disable_duet":False,"disable_comment":False,"disable_stitch":False},"source_info":{"source":"PULL_FROM_URL","video_url":video_url}}
     return _post("/v2/post/publish/video/init/",payload,profile_id=profile_id)
 def fetch_status(publish_id: str, profile_id: str | None = None): return _post("/v2/post/publish/status/fetch/",{"publish_id":publish_id},profile_id=profile_id)
+
+
+def list_videos(profile_id: str | None = None, max_count: int = 20, cursor: int | None = None):
+    fields="id,create_time,title,video_description,duration,share_url,like_count,comment_count,share_count,view_count,is_aigc"
+    payload={"max_count":max(1,min(int(max_count),20))}
+    if cursor is not None:
+        payload["cursor"]=int(cursor)
+    return _post(f"/v2/video/list/?fields={fields}",payload,profile_id=profile_id)
