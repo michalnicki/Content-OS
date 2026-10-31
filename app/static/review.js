@@ -10,11 +10,12 @@ function activeOption(){
   return group.options[optionPosition];
 }
 function reviewMedia(option){
-  const assets=(option?.assets||[]).filter(a=>a.media_type==="image");
+  const assets=(option?.assets||[]).filter(a=>["image","video"].includes(a.media_type));
   if(!assets.length) return '<div class="review-card-media empty">Brak podglądu materiału</div>';
   const first=assets[0];
   const thumbs=assets.length>1?'<div class="review-thumbs">'+assets.map((a,i)=>'<img src="'+a.preview_url+'" alt="'+esc(a.filename)+'" class="'+(i===0?'active':'')+'">').join('')+'</div>':'';
-  const counter=assets.length>1?'<div class="review-counter">'+assets.length+' zdjęć</div>':'';
+  const video=assets.some(a=>a.media_type==="video");
+  const counter=video?'<div class="review-counter">REEL / VIDEO</div>':(assets.length>1?'<div class="review-counter">'+assets.length+' zdjęć</div>':'');
   return '<div class="review-card-media"><img src="'+first.preview_url+'" alt="'+esc(first.filename)+'">'+counter+'</div>'+thumbs;
 }
 function renderReviewDeck(groups){
