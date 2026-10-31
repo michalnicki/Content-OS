@@ -22,6 +22,13 @@
         <div class="system-pill"><span class="dot"></span><div><strong id="sidebarSystemLabel">System online</strong><small id="sidebarSystemDetail">Sprawdzam stan…</small></div></div>
       </div>
     </aside>
+    <div class="mobile-nav">
+      <button class="nav active" data-view="dashboard"><span>◈</span><small>Review</small></button>
+      <button class="nav" data-view="calendar"><span>▦</span><small>Kalendarz</small></button>
+      <button class="nav" data-view="library"><span>▧</span><small>Biblioteka</small></button>
+      <button class="nav" data-view="analytics"><span>⌁</span><small>Analityka</small></button>
+      <button class="nav" data-view="settings"><span>⚙</span><small>System</small></button>
+    </div>
 
     <main>
       <header class="topbar">
@@ -111,7 +118,10 @@
       </section>
 
       <section id="analyticsView" class="view">
-        <div class="section-head"><div><h2>Analytics</h2><p>Wyniki konta, tematy i sygnały używane przez Strategy Engine.</p></div></div>
+        <div class="analytics-hero">
+          <div><span class="eyebrow">PERFORMANCE + STRATEGY</span><h2>Analityka</h2><p>Nie tylko wyniki. Tak Content OS interpretuje dane i zmienia strategię.</p></div>
+          <div id="analyticsInsight" class="analytics-insight"></div>
+        </div>
         <div id="analyticsKpis" class="stats analytics-kpis"></div>
         <div id="strategySummary" class="strategy-summary"></div>
         <article class="analytics-panel strategy-evidence-panel">
@@ -146,10 +156,16 @@
       </section>
 
       <section id="settingsView" class="view">
-        <div class="section-head"><div><h2>Integracje</h2><p>Jedno miejsce do podpięcia i testowania usług używanych przez Content OS.</p></div><button id="configureIntegrationsBtn" class="button secondary">Otwórz konfigurację</button></div>
-        <div class="integration-note">Klucze i tokeny nie są wyświetlane w przeglądarce.</div>
-        <div class="section-head"><div><h2>Polityka profilu</h2><p>Granice autonomii. Strategia poniżej tych limitów jest dobierana automatycznie.</p></div></div>
-        <article class="policy-card">
+        <div id="systemOverview" class="system-overview"></div>
+        <div class="system-tabs">
+          <button class="active" data-system-target="overview">Przegląd</button>
+          <button data-system-target="connections">Połączenia</button>
+          <button data-system-target="advanced">Zaawansowane</button>
+        </div>
+        <div class="section-head system-section connections"><div><h2>Integracje</h2><p>Połączenia z usługami używanymi przez Content OS.</p></div><button id="configureIntegrationsBtn" class="button secondary">Otwórz konfigurację</button></div>
+        <div class="integration-note system-section connections">Klucze i tokeny nie są wyświetlane w przeglądarce.</div>
+        <div class="section-head system-section advanced"><div><h2>Polityka profilu</h2><p>Granice autonomii. Strategia poniżej tych limitów jest dobierana automatycznie.</p></div></div>
+        <article class="policy-card system-section advanced">
           <div class="policy-grid">
             <label><span>Autonomia</span><input id="policyAutonomy" type="checkbox"></label>
             <label><span>Publikowanie</span><input id="policyPublishing" type="checkbox"></label>
@@ -167,16 +183,16 @@
           <button id="policySaveBtn" class="button primary">Zapisz politykę profilu</button>
           <span id="policyStatus" class="integration-detail"></span>
         </article>
-        <div class="section-head"><div><h2>Stan profilu</h2><p>Media, kalendarz, Review i następny krok.</p></div></div>
-        <div id="profileBootstrap" class="profile-bootstrap"></div>
-        <div class="section-head"><div><h2>Gotowość systemu</h2><p>Co jest gotowe do planowania, generacji i publikacji.</p></div></div>
-        <div id="readinessGrid" class="integrations-grid"></div>
-        <div class="section-head"><div><h2>Stan systemu</h2><p>Pipeline, modele lokalne i ostrzeżenia operacyjne.</p></div></div>
-        <div id="systemHealthSummary" class="system-health-summary"></div>
-        <div id="systemHealthWarnings" class="health-warnings"></div>
-        <div id="publicationExceptions" class="publication-exceptions"></div>
-        <div class="section-head"><div><h2>Połączenia</h2></div></div>
-        <div id="integrationsGrid" class="integrations-grid"></div>
+        <div class="section-head system-section overview"><div><h2>Stan profilu</h2><p>Media, kalendarz, Review i następny krok.</p></div></div>
+        <div id="profileBootstrap" class="profile-bootstrap system-section overview"></div>
+        <div class="section-head system-section advanced"><div><h2>Gotowość systemu</h2><p>Co jest gotowe do planowania, generacji i publikacji.</p></div></div>
+        <div id="readinessGrid" class="integrations-grid system-section advanced"></div>
+        <div class="section-head system-section advanced"><div><h2>Diagnostyka</h2><p>Pipeline, modele lokalne i ostrzeżenia operacyjne.</p></div></div>
+        <div id="systemHealthSummary" class="system-health-summary system-section advanced"></div>
+        <div id="systemHealthWarnings" class="health-warnings system-section advanced"></div>
+        <div id="publicationExceptions" class="publication-exceptions system-section overview"></div>
+        <div class="section-head system-section connections"><div><h2>Połączenia</h2></div></div>
+        <div id="integrationsGrid" class="integrations-grid system-section connections"></div>
       </section>
 
       <div id="calendarModal" class="asset-modal calendar-modal" aria-hidden="true">
