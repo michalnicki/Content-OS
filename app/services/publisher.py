@@ -3,7 +3,7 @@ import mimetypes
 import uuid
 from pathlib import Path
 from typing import Any
-from . import meta_api, tiktok_api, r2_api
+from . import meta_api, tiktok_api, r2_api, google_drive_api
 
 
 def _publish_key(profile_id: str, path: str) -> str:
@@ -12,6 +12,9 @@ def _publish_key(profile_id: str, path: str) -> str:
 
 
 def stage_media(profile_id: str, local_path: str) -> str:
+    if local_path.startswith("drive:"):
+        resolved = google_drive_api.download_file(local_path[6:])
+        local_path = str(resolved)
     mime,_=mimetypes.guess_type(local_path)
     return r2_api.upload(local_path, _publish_key(profile_id, local_path), mime)
 
