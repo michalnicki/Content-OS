@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from ..models import PipelineStatus, Post, PostAsset, ProfilePolicy
-from .publisher import publish_to_platform
+from . import publication_service
 from .time_utils import local_now
 
 def enabled()->bool:
@@ -30,32 +30,25 @@ def run_due_once(db:Session,limit:int=10)->dict:
             posts.append(post)
         if len(posts)>=limit:
             break
-    published=[];errors=[]
+    published=[];deferred=[];unknown=[];errors=[]
     for post in posts:
-        post.status=PipelineStatus.PUBLISHING.value
-        db.commit()
         try:
-            try:
-                platforms=json.loads(post.platforms or "[]")
-            except Exception:
-                platforms=[]
-            asset_paths=[link.asset.path for link in sorted(post.asset_links,key=lambda x:x.position)]
-            results=[]
-            for platform in platforms:
-                results.append(publish_to_platform(
-                    post.profile_id,platform,post.format,post.caption,asset_paths,post.title
-                ))
-            post.status=PipelineStatus.PUBLISHED.value
-            policy=db.get(ProfilePolicy,post.profile_id)
-            post.published_at=local_now(policy.timezone if policy else None)
-            post.external_id=json.dumps(results,ensure_ascii=False)[:4000]
-            db.commit()
-            published.append({"post_id":post.id,"results":results})
+            result=publication_service.publish_post(db,post)
+            status=result.get("status")
+            if status==PipelineStatus.PUBLISHED.value:
+                published.append(result)
+            elif status==PipelineStatus.PUBLISH_UNKNOWN.value:
+                unknown.append(result)
+            elif result.get("deferred"):
+                deferred.append(result)
         except Exception as exc:
             db.rollback()
             current=db.get(Post,post.id)
-            if current:
+            if current and current.status==PipelineStatus.PUBLISHING.value:
                 current.status=PipelineStatus.ERROR.value
-                db.commit()
+                db.add(current);db.commit()
             errors.append({"post_id":post.id,"error":str(exc)})
-    return {"checked":len(posts),"published":published,"errors":errors}
+    return {
+        "checked":len(posts),"published":published,"deferred":deferred,
+        "unknown":unknown,"errors":errors
+    }
