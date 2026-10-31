@@ -176,3 +176,42 @@ class ReferenceItemCreate(BaseModel):
     license_usage: str = Field(default="", max_length=250)
     performance_context: dict = Field(default_factory=dict)
     status: Literal["DISCOVERED","SHORTLISTED","APPROVED","REJECTED"] = "DISCOVERED"
+
+
+class AdPolicyUpdate(BaseModel):
+    enabled: bool | None = None
+    mode: Literal["OBSERVE","RECOMMEND","APPROVE","AUTOPILOT"] | None = None
+    external_writes_enabled: bool | None = None
+    currency: str | None = Field(default=None,min_length=3,max_length=8)
+    max_daily_budget: float | None = Field(default=None,ge=0,le=1000000)
+    max_test_daily_budget: float | None = Field(default=None,ge=0,le=1000000)
+    max_daily_increase_pct: float | None = Field(default=None,ge=0,le=500)
+    max_cpa: float | None = Field(default=None,ge=0,le=1000000)
+    allowed_platforms: list[Literal["meta","tiktok","google"]] | None = None
+    ad_safe_required: bool | None = None
+
+class AdRecommendationDecision(BaseModel):
+    decision: Literal["APPROVE","REJECT"]
+    note: str = Field(default="",max_length=2000)
+
+class AdCreativeCreate(BaseModel):
+    platform: Literal["meta","tiktok","google"]
+    post_id: int | None = None
+    asset_id: int | None = None
+    content_tier: Literal["STANDARD","SFW_ACQUISITION","TEASER","SUBSCRIBER","PPV","CUSTOM"] = "STANDARD"
+    copy: str = Field(default="",max_length=20000)
+    cta: str = Field(default="",max_length=64)
+    landing_url: str = Field(default="",max_length=1500)
+
+class AdPerformanceCreate(BaseModel):
+    platform: Literal["meta","tiktok","google"]
+    campaign_id: int | None = None
+    creative_id: int | None = None
+    impressions: int | None = Field(default=None,ge=0)
+    clicks: int | None = Field(default=None,ge=0)
+    spend: float | None = Field(default=None,ge=0)
+    conversions: int | None = Field(default=None,ge=0)
+    revenue: float | None = Field(default=None,ge=0)
+    currency: str = Field(default="USD",min_length=3,max_length=8)
+    captured_at: datetime | None = None
+    raw: dict = Field(default_factory=dict)
