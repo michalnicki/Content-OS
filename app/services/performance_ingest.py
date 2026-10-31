@@ -4,7 +4,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from ..models import PerformanceSnapshot
-from . import meta_api
+from . import meta_api, tiktok_api
 from .time_utils import parse_external_to_utc_naive
 
 SAFE_MEDIA_METRICS = ["views","reach","total_interactions","saved","shares"]
@@ -135,3 +135,49 @@ def ingest_facebook_performance(db: Session, profile_id: str, limit: int=50) -> 
         except Exception as exc:
             db.rollback();errors.append({"post_id":pid,"stage":"persist","error":str(exc)})
     return {"profile_id":profile_id,"platform":"facebook","created":created,"errors":errors}
+
+
+def ingest_tiktok_performance(db: Session, profile_id: str, limit: int=50) -> dict:
+    captured=datetime.utcnow()
+    created=0;errors=[];cursor=None;remaining=max(1,min(int(limit),100))
+    while remaining>0:
+        count=min(20,remaining)
+        try:
+            payload=tiktok_api.list_videos(profile_id=profile_id,max_count=count,cursor=cursor)
+        except Exception as exc:
+            errors.append({"stage":"video.list","error":str(exc)})
+            break
+        data=payload.get("data") or {}
+        videos=data.get("videos") or data.get("video_list") or []
+        if not videos:
+            break
+        for item in videos:
+            vid=str(item.get("id") or "")
+            if not vid:
+                continue
+            try:
+                published=None
+                if item.get("create_time") is not None:
+                    published=datetime.utcfromtimestamp(int(item["create_time"]))
+                title=str(item.get("title") or item.get("video_description") or "").strip()
+                row=PerformanceSnapshot(
+                    profile_id=profile_id,platform="tiktok",external_content_id=vid,
+                    theme=(title[:120] if title else "tiktok video"),format="reel",
+                    published_at=published,captured_at=captured,
+                    views=int(item.get("view_count") or 0),
+                    likes=int(item.get("like_count") or 0),
+                    comments=int(item.get("comment_count") or 0),
+                    shares=int(item.get("share_count") or 0),
+                    raw_json=json.dumps({"video":item},ensure_ascii=False),
+                )
+                db.add(row);db.commit();created+=1
+            except Exception as exc:
+                db.rollback();errors.append({"video_id":vid,"stage":"persist","error":str(exc)})
+        remaining-=len(videos)
+        if not data.get("has_more"):
+            break
+        next_cursor=data.get("cursor")
+        if next_cursor is None or next_cursor==cursor:
+            break
+        cursor=next_cursor
+    return {"profile_id":profile_id,"platform":"tiktok","created":created,"errors":errors}
