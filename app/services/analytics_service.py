@@ -6,6 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import EditorialSlot, PerformanceSnapshot, Post, ResearchSignal
+from . import strategy_engine
+from .time_utils import local_now
 
 def _sum(rows,field):
     return sum(int(getattr(x,field) or 0) for x in rows)
@@ -59,13 +61,30 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
         weekly[key]["reach"]+=int(p.reach or 0)
     weekly_rows=[{"week":k,**v} for k,v in sorted(weekly.items())]
 
+    local=local_now()
     slots=db.scalars(select(EditorialSlot).where(
         EditorialSlot.profile_id==profile_id,
-        EditorialSlot.scheduled_for>=now,
-        EditorialSlot.scheduled_for<=now+timedelta(days=30)
-    )).all()
+        EditorialSlot.scheduled_for>=local,
+        EditorialSlot.scheduled_for<=local+timedelta(days=90)
+    ).order_by(EditorialSlot.scheduled_for)).all()
     upcoming=defaultdict(int)
     for slot in slots:upcoming[slot.status]+=1
+    coverage_days=max(0,(slots[-1].scheduled_for-local).days) if slots else 0
+    try:
+        strategy=strategy_engine.build_strategy(db,profile_id,30)
+        strategy_summary={
+            "posts_per_week":strategy["frequency"]["posts_per_week"],
+            "target_posts":strategy["frequency"]["target_posts"],
+            "frequency_confidence":strategy["frequency"]["confidence"],
+            "format_mix":(strategy.get("formats") or {}).get("mix",{}),
+            "format_confidence":(strategy.get("formats") or {}).get("confidence","low"),
+            "top_themes":[
+                {"theme":x.get("theme"),"score":x.get("priority_score"),"confidence":x.get("performance_confidence")}
+                for x in (strategy.get("themes") or [])[:5]
+            ],
+        }
+    except Exception:
+        strategy_summary={}
 
     signals=db.scalars(select(ResearchSignal).where(
         ResearchSignal.profile_id==profile_id,
@@ -88,6 +107,8 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
         "top_themes":theme_rows[:10],
         "weekly":weekly_rows[-12:],
         "upcoming_status":dict(upcoming),
+        "calendar_coverage_days":coverage_days,
+        "strategy":strategy_summary,
         "signals":[{"source":s.source,"topic":s.topic,"score":s.score,"confidence":s.confidence,
                     "valid_from":s.valid_from,"summary":s.summary} for s in signals],
     }
