@@ -9,6 +9,7 @@ from .google_trends import GoogleTrendsProvider
 from .tiktok_research import TikTokResearchProvider
 from .meta_performance import MetaPerformanceProvider
 from .brave_news import BraveNewsProvider
+from .brave_reddit import BraveRedditProvider
 from .serpapi_trends import SerpApiTrendsProvider
 from .serpapi_discovery import SerpApiDiscoveryProvider
 from .gdelt_news import GdeltNewsProvider
@@ -18,6 +19,7 @@ PROVIDERS=[
     MetaPerformanceProvider(),
     GdeltNewsProvider(),
     BraveNewsProvider(),
+    BraveRedditProvider(),
     SerpApiTrendsProvider(),
     SerpApiDiscoveryProvider(),
     RedditProvider(),
