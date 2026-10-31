@@ -7,7 +7,7 @@ from statistics import median
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import PerformanceSnapshot, ResearchSignal
+from ..models import EditorialSlot, PerformanceSnapshot, ResearchSignal, ReviewFeedback
 
 def _safe(v, default=0.0):
     try:
@@ -81,6 +81,18 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         if sig.valid_from:
             m["events"].append(sig.valid_from.isoformat())
 
+    feedback_scores=defaultdict(float)
+    feedback_rows=db.scalars(select(ReviewFeedback).where(
+        ReviewFeedback.profile_id==profile_id,
+        ReviewFeedback.created_at>=since
+    )).all()
+    for fb in feedback_rows:
+        slot=db.get(EditorialSlot,fb.slot_id)
+        if not slot:
+            continue
+        delta={"APPROVE":1.0,"MORE_LIKE_THIS":1.5,"REJECT":-1.0,"MODIFY":-0.25}.get(fb.action,0.0)
+        feedback_scores[_theme_key(slot.theme)]+=delta
+
     candidates={}
     for r in ranked:
         candidates[r["theme"]]={
@@ -102,7 +114,14 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         market_weight=0.35+0.25*(1-row["performance_confidence"])
         exploration_bonus=0.75 if row["performance_confidence"]<0.34 else 0.0
         event_bonus=1.25 if row["events"] else 0.0
-        row["priority_score"]=round(owned_weight*row["performance_score"] + market_weight*math.log1p(row["market_score"]) + exploration_bonus + event_bonus,4)
+        feedback=max(-4.0,min(4.0,feedback_scores.get(row["theme"],0.0)))
+        row["feedback_score"]=feedback
+        row["priority_score"]=round(
+            owned_weight*row["performance_score"]
+            + market_weight*math.log1p(row["market_score"])
+            + exploration_bonus + event_bonus + 0.35*feedback,
+            4
+        )
 
     ordered=sorted(candidates.values(),key=lambda x:x["priority_score"],reverse=True)
 
