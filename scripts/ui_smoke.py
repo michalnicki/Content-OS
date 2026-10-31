@@ -69,7 +69,7 @@ try:
         mobile_errors=[]
         mobile.on("console",lambda msg: mobile_errors.append(msg.text) if msg.type=="error" else None)
         mobile.goto(BASE,wait_until="networkidle")
-        assert mobile.locator(".sidebar").evaluate("el => getComputedStyle(el).display")==="none"
+        assert mobile.locator(".sidebar").evaluate("el => getComputedStyle(el).display")=="none"
         assert mobile.locator(".mobile-nav").evaluate("el => getComputedStyle(el).display")!="none"
         assert mobile.locator(".mobile-nav [data-view='dashboard']").is_visible()
         mobile.locator(".mobile-nav [data-view='analytics']").click()
