@@ -116,7 +116,8 @@ def build_session_prompt_batch(slots:list[dict],profile:dict)->dict:
         "slots":normalized,
         "requirements":{
             "same_fixed_identity":True,
-            "sfw_feed":all(str(x.get("content_tier") or "SFW_ACQUISITION")=="SFW_ACQUISITION" for x in normalized),
+            "sfw_feed":True,
+            "current_generation_policy":"SFW only until a separately approved production line exists",
             "content_tiers":[x.get("content_tier") for x in normalized],
             "one_fixed_workflow":True,
             "schema":{
