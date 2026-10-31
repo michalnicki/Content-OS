@@ -96,6 +96,7 @@ def build_session_prompt_batch(slots:list[dict],profile:dict)->dict:
             "theme":slot.get("theme",""),
             "format":fmt,
             "objective":slot.get("objective",""),
+            "content_tier":slot.get("content_tier","STANDARD"),
             "scheduled_for":slot.get("scheduled_for"),
             "rationale":slot.get("rationale",""),
             "creative_brief":slot.get("creative_brief") or {},
@@ -115,7 +116,8 @@ def build_session_prompt_batch(slots:list[dict],profile:dict)->dict:
         "slots":normalized,
         "requirements":{
             "same_fixed_identity":True,
-            "sfw_feed":True,
+            "sfw_feed":all(str(x.get("content_tier") or "SFW_ACQUISITION")=="SFW_ACQUISITION" for x in normalized),
+            "content_tiers":[x.get("content_tier") for x in normalized],
             "one_fixed_workflow":True,
             "schema":{
                 "slots":[{
