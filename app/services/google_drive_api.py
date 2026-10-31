@@ -9,7 +9,6 @@ from .integration_base import IntegrationStatus
 SCOPES = [
     "https://www.googleapis.com/auth/drive.readonly",
     "https://www.googleapis.com/auth/drive.file",
-    "https://www.googleapis.com/auth/photospicker.mediaitems.readonly",
 ]
 ROOT = Path(__file__).resolve().parents[2]
 CREDENTIALS_FILE = Path(os.getenv("GOOGLE_DRIVE_CREDENTIALS_FILE", ROOT / "secrets" / "google_drive_credentials.json"))
