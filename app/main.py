@@ -26,7 +26,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, readiness, mobile_review
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, readiness, mobile_review, db_migrations
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -84,6 +84,7 @@ async def _telegram_review_loop():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    db_migrations.apply(engine)
     with SessionLocal() as db:
         seed(db)
     tasks=[]
@@ -898,3 +899,8 @@ def mobile_review_status():
 @app.post("/api/mobile-review/send-next")
 def mobile_review_send_next(db:Session=Depends(get_db)):
     return mobile_review.send_next(db)
+
+
+@app.get("/api/database/migrations")
+def database_migrations():
+    return db_migrations.status(engine)
