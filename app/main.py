@@ -16,17 +16,17 @@ from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, SessionLocal, engine, get_db
 from .ingest import scan_profile_folder
-from .models import Asset, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy
+from .models import Asset, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy, ReferenceItem
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
     OverviewOut, PostCreate, PostOut, PostUpdate, ProfileOut, ProfileUpdate,
-    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate
+    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate
 )
 from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library
 from .research import collect_research, provider_statuses
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -888,6 +888,31 @@ def scheduler_run_due(db:Session=Depends(get_db)):
 
 
 
+
+
+
+@app.get("/api/references/{profile_id}")
+def list_reference_items(profile_id:str, q:str="", limit:int=Query(12,ge=1,le=50), db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id):
+        raise HTTPException(404,"Profile not found")
+    return reference_library.search(db,profile_id,q,limit)
+
+@app.post("/api/references/{profile_id}")
+def create_reference_item(profile_id:str, payload:ReferenceItemCreate, db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id):
+        raise HTTPException(404,"Profile not found")
+    row=ReferenceItem(
+        profile_id=profile_id,source_url=payload.source_url,reference_type=payload.reference_type,
+        thumbnail_url=payload.thumbnail_url,description=payload.description,
+        tags_json=json.dumps(payload.tags,ensure_ascii=False),
+        license_usage=payload.license_usage,
+        performance_context_json=json.dumps(payload.performance_context,ensure_ascii=False),
+        status=payload.status,
+    )
+    db.add(row);db.commit();db.refresh(row)
+    return {"id":row.id,"profile_id":row.profile_id,"reference_type":row.reference_type,
+            "description":row.description,"tags":payload.tags,"status":row.status,
+            "source_url":row.source_url,"thumbnail_url":row.thumbnail_url}
 
 @app.post("/api/business/{profile_id}/events")
 def record_business_event(profile_id:str, payload:BusinessEventCreate, db:Session=Depends(get_db)):
