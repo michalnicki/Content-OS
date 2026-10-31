@@ -26,7 +26,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, readiness, mobile_review, db_migrations, profile_policy, video_intelligence
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -934,3 +934,11 @@ def update_profile_policy(profile_id:str, payload:ProfilePolicyUpdate, db:Sessio
         setattr(row,key,value.strip() if isinstance(value,str) else value)
     db.commit();db.refresh(row)
     return profile_policy.as_dict(row)
+
+
+@app.get("/api/bootstrap/{profile_id}")
+def bootstrap_report(profile_id:str, db:Session=Depends(get_db)):
+    try:
+        return bootstrap.report(db,profile_id)
+    except RuntimeError as exc:
+        raise HTTPException(404,str(exc))
