@@ -33,15 +33,38 @@ window.renderVisualCalendar=function(){
     html+='<div class="calendar-day-number">'+d.getDate()+'</div>';
     html+='<div class="calendar-day-items">';
     for(const item of items.slice(0,5)){
-      html+='<div class="calendar-item '+statusClass(item.status)+'" title="'+esc(item.status+' · '+(item.objective||''))+'">';
+      const post=item.post_id?state.posts.find(p=>p.id===item.post_id):null;
+      const asset=(post?.assets||[])[0]||null;
+      const thumb=asset?'<img src="/api/assets/'+asset.id+'/preview" loading="lazy" alt="">':'<div class="calendar-item-placeholder">'+(String(item.status||'').toLowerCase().includes('waiting')?'R':'•')+'</div>';
+      html+='<button class="calendar-item '+statusClass(item.status)+'" onclick="openCalendarDetail(\''+item.kind+'\','+item.id+')" title="'+esc(item.status+' · '+(item.objective||''))+'">';
+      html+='<div class="calendar-item-thumb">'+thumb+'</div><div class="calendar-item-copy">';
       html+='<span class="calendar-item-time">'+new Intl.DateTimeFormat('pl-PL',{hour:'2-digit',minute:'2-digit'}).format(new Date(item.at))+'</span>';
       html+='<strong>'+esc(item.theme||'Post')+'</strong>';
-      html+='<small>'+esc(item.format||'')+' · '+esc(item.status||'')+'</small></div>';
+      html+='<small>'+esc(item.format||'')+' · '+esc(item.status||'')+'</small></div></button>';
     }
     if(items.length>5)html+='<div class="calendar-more">+'+(items.length-5)+' więcej</div>';
     html+='</div></div>';
   }
   root.innerHTML=html;
+};
+window.openCalendarDetail=function(kind,id){
+  const item=(state.calendar?.items||[]).find(x=>x.kind===kind&&Number(x.id)===Number(id)); if(!item)return;
+  const post=item.post_id?state.posts.find(p=>p.id===item.post_id):null;
+  const assets=post?.assets||[];
+  const preview=assets.length?'<div class="calendar-detail-media">'+assets.map(a=>'<img src="/api/assets/'+a.id+'/preview" alt="'+esc(a.filename)+'">').join('')+'</div>':'<div class="calendar-detail-empty">Materiał jest jeszcze w produkcji albo nie został przypisany.</div>';
+  const copy=post?.caption?'<div class="calendar-detail-section"><span>Copy</span><p>'+esc(post.caption)+'</p></div>':'';
+  const root=document.getElementById('calendarDrawerContent'); if(!root)return;
+  root.innerHTML=preview+'<div class="asset-detail-body"><div class="asset-detail-title"><div><span class="eyebrow">'+esc(item.platform||'CONTENT OS')+'</span><h3>'+esc(item.theme||'Post')+'</h3></div><span class="asset-state '+statusClass(item.status)+'">'+esc(item.status||'')+'</span></div>'+
+  '<div class="asset-detail-kpis"><article><span>Termin</span><strong>'+esc(new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(item.at)))+'</strong></article><article><span>Format</span><strong>'+esc(item.format||'—')+'</strong></article><article><span>Cel</span><strong>'+esc(item.objective||'—')+'</strong></article></div>'+
+  copy+'<div class="calendar-detail-section"><span>Stan pipeline</span><p>'+esc(item.status||'')+'</p></div>'+
+  (item.lane?'<div class="calendar-detail-section"><span>Strategia</span><p>Lane: '+esc(item.lane)+'</p></div>':'')+
+  '</div>';
+  document.getElementById('calendarModal')?.classList.add('open');
+  document.getElementById('calendarModal')?.setAttribute('aria-hidden','false');
+};
+window.closeCalendarDetail=function(){
+  document.getElementById('calendarModal')?.classList.remove('open');
+  document.getElementById('calendarModal')?.setAttribute('aria-hidden','true');
 };
 window.renderAnalyticsDashboard=function(){
   const data=state.analytics;if(!data)return;
