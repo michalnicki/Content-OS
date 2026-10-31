@@ -20,13 +20,13 @@ from .models import Asset, BusinessEvent, ChatMessage, ContentSession, Editorial
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
     OverviewOut, PostCreate, PostOut, PostUpdate, ProfileOut, ProfileUpdate,
-    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate
+    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate, AdPolicyUpdate, AdRecommendationDecision, AdCreativeCreate, AdPerformanceCreate
 )
 from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service
 from .research import collect_research, provider_statuses
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -913,6 +913,76 @@ def create_reference_item(profile_id:str, payload:ReferenceItemCreate, db:Sessio
     return {"id":row.id,"profile_id":row.profile_id,"reference_type":row.reference_type,
             "description":row.description,"tags":payload.tags,"status":row.status,
             "source_url":row.source_url,"thumbnail_url":row.thumbnail_url}
+
+
+
+@app.get("/api/ads/{profile_id}/summary")
+def ads_summary(profile_id:str, days:int=Query(30,ge=1,le=365), db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
+    return ads_service.summary(db,profile_id,days)
+
+@app.get("/api/ads/{profile_id}/policy")
+def ads_policy(profile_id:str, db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
+    return ads_service.policy_dict(ads_service.ensure_policy(db,profile_id))
+
+@app.patch("/api/ads/{profile_id}/policy")
+def update_ads_policy(profile_id:str, payload:AdPolicyUpdate, db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
+    row=ads_service.ensure_policy(db,profile_id)
+    data=payload.model_dump(exclude_none=True)
+    if "allowed_platforms" in data:
+        row.allowed_platforms_json=json.dumps(data.pop("allowed_platforms"),ensure_ascii=False)
+    for key,value in data.items():
+        setattr(row,key,value.upper() if key=="currency" and isinstance(value,str) else value)
+    if row.external_writes_enabled and row.mode!="AUTOPILOT":
+        row.external_writes_enabled=False
+    db.add(row);db.commit();db.refresh(row)
+    return ads_service.policy_dict(row)
+
+@app.post("/api/ads/{profile_id}/recommendations/generate")
+def generate_ads_recommendations(profile_id:str, platform:str="meta", days:int=Query(30,ge=7,le=365),
+                                 limit:int=Query(12,ge=1,le=50), db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
+    if platform not in {"meta","tiktok","google"}: raise HTTPException(400,"Unsupported platform")
+    return ads_service.generate_recommendations(db,profile_id,days,limit,platform)
+
+@app.get("/api/ads/{profile_id}/recommendations")
+def list_ads_recommendations(profile_id:str, status:str|None=None, limit:int=Query(50,ge=1,le=200),
+                             db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
+    return ads_service.list_recommendations(db,profile_id,status,limit)
+
+@app.post("/api/ads/recommendations/{recommendation_id}/decision")
+def decide_ads_recommendation(recommendation_id:int, payload:AdRecommendationDecision, db:Session=Depends(get_db)):
+    try:
+        return ads_service.decide_recommendation(db,recommendation_id,payload.decision,payload.note)
+    except RuntimeError as exc:
+        raise HTTPException(404,str(exc))
+    except ValueError as exc:
+        raise HTTPException(409,str(exc))
+
+@app.post("/api/ads/{profile_id}/creatives")
+def create_ads_creative(profile_id:str, payload:AdCreativeCreate, db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
+    try:
+        return ads_service.create_creative(
+            db,profile_id,payload.platform,payload.post_id,payload.asset_id,
+            payload.content_tier,payload.copy,payload.cta,payload.landing_url
+        )
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+
+@app.post("/api/ads/{profile_id}/performance")
+def record_ads_performance(profile_id:str, payload:AdPerformanceCreate, db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
+    return ads_service.record_performance(
+        db,profile_id,platform=payload.platform,campaign_id=payload.campaign_id,
+        creative_id=payload.creative_id,impressions=payload.impressions,clicks=payload.clicks,
+        spend=payload.spend,conversions=payload.conversions,revenue=payload.revenue,
+        currency=payload.currency.upper(),captured_at=payload.captured_at or datetime.utcnow(),
+        raw_json=json.dumps(payload.raw,ensure_ascii=False)
+    )
 
 @app.post("/api/business/{profile_id}/events")
 def record_business_event(profile_id:str, payload:BusinessEventCreate, db:Session=Depends(get_db)):
