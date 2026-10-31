@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..models import ContentSession, EditorialSlot, PipelineJob, Profile, ProfilePolicy
 from ..research import collect_research
-from . import comfy_collector, job_queue, job_runner, library_indexer, performance_ingest, theme_classifier
+from . import comfy_collector, job_queue, job_runner, library_indexer, performance_ingest, theme_classifier, profile_policy
 from .time_utils import local_now, utc_now
 
 DEFAULT_STAGES=[
@@ -128,7 +128,9 @@ def refresh_intelligence(db:Session)->dict:
         except Exception as exc:
             classification={"error":str(exc)}
         try:
-            research=collect_research(db,profile.id,_topics(profile),"PL",20)
+            policy=profile_policy.get(db,profile.id)
+            region=policy.region if policy else "PL"
+            research=collect_research(db,profile.id,_topics(profile),region,20)
         except Exception as exc:
             research={"error":str(exc)}
         results.append({"profile_id":profile.id,"performance":perf,"classification":classification,"research":research})
