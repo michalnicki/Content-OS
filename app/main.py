@@ -25,6 +25,7 @@ from .schemas import (
     ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate, AdPolicyUpdate, AdRecommendationDecision, AdCreativeCreate, AdPerformanceCreate
 )
 from .seed import seed
+from .preview_fixtures import PREVIEW_PROFILE_ID, enabled as preview_fixtures_enabled
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
@@ -159,7 +160,10 @@ def health():
 
 @app.get("/api/profiles", response_model=list[ProfileOut])
 def list_profiles(db: Session = Depends(get_db)):
-    return db.scalars(select(Profile).where(Profile.active.is_(True)).order_by(Profile.created_at)).all()
+    stmt = select(Profile).where(Profile.active.is_(True))
+    if not preview_fixtures_enabled():
+        stmt = stmt.where(Profile.id != PREVIEW_PROFILE_ID)
+    return db.scalars(stmt.order_by(Profile.created_at)).all()
 
 def serialize_post(post: Post) -> PostOut:
     assets = [link.asset for link in sorted(post.asset_links, key=lambda x: x.position)]

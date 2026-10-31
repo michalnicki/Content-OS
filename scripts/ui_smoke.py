@@ -63,7 +63,7 @@ try:
         assert main_box["x"]>=sidebar_box["width"]-2, (main_box,sidebar_box)
         assert page.locator("[data-view='dashboard']").first.is_visible()
         assert page.locator("[data-theme-choice='soft-ember']").count()>=1
-        assert "Demo · Studio North" in page.locator("#profileSelect").input_value() or page.locator("#profileSelect").locator("option:checked").inner_text().startswith("Demo")
+        assert page.locator("#profileSelect").input_value() == "preview_demo"
         assert_rendered_image(page, "#activeReviewCard img")
         page.locator("[data-view='library']").first.click()
         page.locator("#libraryView").wait_for(state="visible")

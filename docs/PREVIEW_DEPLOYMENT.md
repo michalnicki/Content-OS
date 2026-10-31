@@ -14,7 +14,7 @@ The preview is intentionally not production:
 
 ## Demo fixture behavior
 
-Render starts with a clearly labelled **Demo · Studio North** profile. Its bundled original fixture images and all related Review, Calendar, Analytics and Ads rows are marked as `preview_fixture` / `DEMO_FIXTURE:`; they never require Drive, Meta or local media.
+Render creates a clearly labelled **Demo · Studio North** profile (`preview_demo`) only when the preview-fixture gate is enabled; it never reuses or changes a real profile. Its bundled original fixture images and all related Review, Calendar, Analytics and Ads rows are marked as `preview_fixture` / `DEMO_FIXTURE:`; they never require Drive, Meta or local media.
 
 To reset just that fixture namespace locally or in a preview shell:
 

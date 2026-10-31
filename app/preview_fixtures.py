@@ -16,7 +16,7 @@ from .models import (
     ReviewOption, SlotAsset,
 )
 
-PREVIEW_PROFILE_ID = "michal"
+PREVIEW_PROFILE_ID = "preview_demo"
 FIXTURE_SOURCE = "preview_fixture"
 FIXTURE_MARKER = "DEMO_FIXTURE:"
 FIXTURE_SLOT_PREFIX = "preview-fixture-"
@@ -77,6 +77,9 @@ def reset_preview_fixtures(db: Session) -> None:
         Asset.profile_id == PREVIEW_PROFILE_ID,
         Asset.source == FIXTURE_SOURCE,
     ))
+    db.execute(delete(AdPolicy).where(AdPolicy.profile_id == PREVIEW_PROFILE_ID))
+    db.execute(delete(ProfilePolicy).where(ProfilePolicy.profile_id == PREVIEW_PROFILE_ID))
+    db.execute(delete(Profile).where(Profile.id == PREVIEW_PROFILE_ID))
     db.commit()
 
 
@@ -93,15 +96,24 @@ def seed_preview_fixtures(db: Session, *, force: bool = False) -> bool:
 
     profile = db.get(Profile, PREVIEW_PROFILE_ID)
     if not profile:
-        raise RuntimeError("Preview fixture profile is missing")
-    profile.name = "Demo · Studio North"
-    profile.description = "Isolated Render preview fixture — bundled original media; no connected accounts or customer data."
-    profile.media_folder = "preview-fixtures"
-    policy = db.get(ProfilePolicy, PREVIEW_PROFILE_ID)
-    if policy:
-        policy.autonomy_enabled = False
-        policy.publishing_enabled = False
-        policy.analytics_enabled = True
+        profile = Profile(
+            id=PREVIEW_PROFILE_ID,
+            name="Demo · Studio North",
+            profile_type="preview_fixture",
+            description="Isolated Render preview fixture — bundled original media; no connected accounts or customer data.",
+            media_folder="preview-fixtures",
+            tone_prompt="Repository-safe demo content only. No real account or customer data.",
+            active=True,
+        )
+        db.add(profile)
+        db.flush()
+    if not db.get(ProfilePolicy, PREVIEW_PROFILE_ID):
+        db.add(ProfilePolicy(
+            profile_id=PREVIEW_PROFILE_ID,
+            autonomy_enabled=False,
+            analytics_enabled=True,
+            publishing_enabled=False,
+        ))
 
     media = [
         ("studio-vase.png", "Editorial still life", 0.94, ["still-life", "warm", "editorial"]),
