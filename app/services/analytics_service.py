@@ -5,7 +5,7 @@ from statistics import median
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import EditorialSlot, PerformanceSnapshot, Post, ResearchSignal
+from ..models import EditorialSlot, PerformanceSnapshot, Post, ProfilePolicy, ResearchSignal
 from . import strategy_engine
 from .time_utils import local_now
 
@@ -51,9 +51,13 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
         })
     theme_rows.sort(key=lambda x:(x["median_views"]+x["median_reach"]+x["median_engagement"]),reverse=True)
 
+    policy=db.get(ProfilePolicy,profile_id)
+    profile_timezone=policy.timezone if policy else None
     weekly=defaultdict(lambda:{"posts":0,"views":0,"reach":0})
     for p in posts:
         d=p.published_at or p.captured_at
+        if p.published_at:
+            d=utc_naive_to_local(d,profile_timezone)
         iso=d.isocalendar()
         key=f"{iso.year}-W{iso.week:02d}"
         weekly[key]["posts"]+=1
