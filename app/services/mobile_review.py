@@ -2,6 +2,7 @@ from __future__ import annotations
 import html
 import json
 import os
+from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -32,22 +33,35 @@ def _first_asset(db:Session,option:ReviewOption)->Asset|None:
     except Exception:ids=[]
     for aid in ids:
         asset=db.get(Asset,aid)
-        if asset and asset.media_type=="image":
+        if asset and asset.media_type in {"image","video"}:
             return asset
     return None
 
-def _card_text(slot:EditorialSlot,option:ReviewOption)->str:
+def _card_text(slot:EditorialSlot,option:ReviewOption,label:str="")->str:
     date=slot.scheduled_for.strftime("%d.%m.%Y %H:%M")
     score=round(float(option.score or 0)*100)
     caption=(option.caption or "").strip()
     if len(caption)>650:
         caption=caption[:647]+"..."
     return (
-        f"<b>{html.escape(slot.theme or 'Post')}</b>\n"
+        f"<b>{html.escape((label+' · ') if label else '')}{html.escape(slot.theme or 'Post')}</b>\n"
         f"{html.escape(slot.platform)} · {html.escape(slot.format)} · {date}\n"
         f"QA: <b>{score}/100</b> · cel: {html.escape(slot.objective or '')}\n\n"
         f"{html.escape(caption)}"
     )
+
+def _send_option(db:Session,slot:EditorialSlot,option:ReviewOption,label:str,chat_id:str)->dict:
+    asset=_first_asset(db,option)
+    text=_card_text(slot,option,label)
+    if asset and asset.media_type=="image":
+        source=ai_quality.resolve_image(asset)
+        path=thumbnail_for(asset.id,str(source),size=720)
+        return telegram_api.send_photo(str(path),caption=text,chat_id=chat_id,reply_markup=_buttons(option.id))
+    if asset and asset.media_type=="video":
+        path=Path(asset.path)
+        if path.is_file():
+            return telegram_api.send_video(str(path),caption=text,chat_id=chat_id,reply_markup=_buttons(option.id))
+    return telegram_api.send_message(text,chat_id=chat_id,reply_markup=_buttons(option.id))
 
 def send_next(db:Session)->dict:
     if not enabled():
@@ -57,39 +71,32 @@ def send_next(db:Session)->dict:
         EditorialSlot.status=="WAITING_FOR_HUMAN"
     ).order_by(EditorialSlot.scheduled_for).limit(100)).all()
     for slot in slots:
-        active_delivery=db.scalar(select(ReviewDelivery.id).where(
-            ReviewDelivery.channel==CHANNEL,
-            ReviewDelivery.slot_id==slot.id,
-            ReviewDelivery.status=="SENT"
-        ).limit(1))
-        if active_delivery:
-            continue
         options=db.scalars(select(ReviewOption).where(
             ReviewOption.slot_id==slot.id,
             ReviewOption.status=="READY"
-        ).order_by(ReviewOption.option_no)).all()
+        ).order_by(ReviewOption.option_no)).all()[:3]
+        pending=[]
         for option in options:
             delivered=db.scalar(select(ReviewDelivery.id).where(
                 ReviewDelivery.channel==CHANNEL,
                 ReviewDelivery.option_id==option.id
             ).limit(1))
-            if delivered:
-                continue
-            asset=_first_asset(db,option)
-            text=_card_text(slot,option)
-            if asset:
-                source=ai_quality.resolve_image(asset)
-                path=thumbnail_for(asset.id,str(source),size=720)
-                response=telegram_api.send_photo(str(path),caption=text,chat_id=chat_id,reply_markup=_buttons(option.id))
-            else:
-                response=telegram_api.send_message(text,chat_id=chat_id,reply_markup=_buttons(option.id))
+            if not delivered:
+                pending.append(option)
+        if not pending:
+            continue
+        sent=[]
+        labels={1:"A",2:"B",3:"C"}
+        for option in pending:
+            response=_send_option(db,slot,option,labels.get(option.option_no,str(option.option_no)),chat_id)
             message=((response.get("result") or {}) if isinstance(response,dict) else {})
             delivery=ReviewDelivery(
                 channel=CHANNEL,option_id=option.id,slot_id=slot.id,
                 external_message_id=str(message.get("message_id") or ""),status="SENT"
             )
             db.add(delivery);db.commit()
-            return {"enabled":True,"sent":True,"slot_id":slot.id,"option_id":option.id}
+            sent.append(option.id)
+        return {"enabled":True,"sent":bool(sent),"slot_id":slot.id,"option_ids":sent}
     return {"enabled":True,"sent":False}
 
 def _cursor(db:Session)->int|None:
@@ -141,8 +148,9 @@ def poll_callbacks(db:Session,timeout:int=1)->dict:
                 review_service.reject_option(db,option_id)
                 answer="Wariant odrzucony"
             elif action=="m":
-                review_service.feedback_action(db,option_id,"MORE_LIKE_THIS")
-                answer="Zapisano: więcej podobnych"
+                result=review_service.feedback_action(db,option_id,"MORE_LIKE_THIS")
+                revision=(result.get("revision") or {})
+                answer="Uruchomiono nowe warianty ✓" if revision.get("created") else "Zapisano: więcej podobnych"
             else:
                 continue
             if delivery and action in {"a","r"}:
