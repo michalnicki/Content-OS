@@ -95,3 +95,7 @@
 .publication-exception strong{display:block;font-size:12px;color:#ffb1b1;text-transform:capitalize}.publication-exception span{display:block;font-size:10px;color:#b99096;margin-top:4px;max-width:780px}
 .publication-exception-actions{display:flex;gap:7px;flex-shrink:0}
 @media(max-width:760px){.publication-exception{align-items:flex-start;flex-direction:column}.publication-exception-actions{width:100%;flex-wrap:wrap}}
+
+
+.review-action.edit{border-color:#3c4652;background:#171d24;color:#d4dbe3}
+.review-action.edit:hover{border-color:#647184;background:#1d252e}
