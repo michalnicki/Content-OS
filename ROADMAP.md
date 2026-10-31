@@ -3,6 +3,7 @@
 ## V0.4 — vertical autonomous slice
 - [x] Tinder-style review foundation
 - [x] approve / reject review options
+- [x] manual Review copy editing + MODIFY feedback
 - [x] Meta publishing adapter
 - [x] scheduler foundation + error state
 - [x] visual monthly calendar
@@ -27,6 +28,7 @@
 - [x] first frequency experiments from weekly total outcome
 
 ## V0.6 — autonomous operations
+- [x] CI compile / JS / unit / API smoke
 - [x] durable job queue
 - [x] dependency-aware worker
 - [x] rolling calendar replenishment
