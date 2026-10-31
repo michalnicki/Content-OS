@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from ..models import ContentSession, PipelineJob
+from ..models import ContentSession, EditorialSlot, PipelineJob
 
 TERMINAL={"DONE","FAILED","CANCELLED"}
 
@@ -55,8 +55,17 @@ def refresh_session_status(db:Session,session:ContentSession):
     jobs=db.scalars(select(PipelineJob).where(PipelineJob.session_id==session.id)).all()
     if not jobs:return session
     statuses={j.status for j in jobs}
-    if any(s=="FAILED" for s in statuses):session.status="ERROR"
-    elif all(s=="DONE" for s in statuses):session.status="DONE";session.finished_at=datetime.utcnow()
-    elif any(s=="RUNNING" for s in statuses):session.status="RUNNING"
-    else:session.status="QUEUED"
+    if any(s=="FAILED" for s in statuses):
+        session.status="ERROR"
+    elif all(s=="DONE" for s in statuses):
+        waiting=db.scalar(select(EditorialSlot.id).where(
+            EditorialSlot.session_id==session.id,
+            EditorialSlot.status=="WAITING_FOR_HUMAN"
+        ).limit(1))
+        session.status="WAITING_FOR_HUMAN" if waiting else "DONE"
+        if not waiting: session.finished_at=datetime.utcnow()
+    elif any(s in {"RUNNING","WAITING_EXTERNAL"} for s in statuses):
+        session.status="RUNNING"
+    else:
+        session.status="QUEUED"
     db.commit();db.refresh(session);return session
