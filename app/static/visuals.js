@@ -50,10 +50,14 @@ window.renderVisualCalendar=function(){
 };
 
 function sameClockOnDate(originalValue,dateKey){
+  const raw=String(originalValue||'');
+  const match=raw.match(/T(\d{2}):(\d{2})(?::(\d{2}))?/);
+  if(match) return dateKey+'T'+match[1]+':'+match[2]+':'+(match[3]||'00');
   const d=new Date(originalValue);
-  const parts=dateKey.split('-').map(Number);
-  d.setFullYear(parts[0],parts[1]-1,parts[2]);
-  return d.toISOString();
+  const hh=String(d.getHours()).padStart(2,'0');
+  const mm=String(d.getMinutes()).padStart(2,'0');
+  const ss=String(d.getSeconds()).padStart(2,'0');
+  return dateKey+'T'+hh+':'+mm+':'+ss;
 }
 function bindCalendarDragDrop(root){
   let payload=null;
