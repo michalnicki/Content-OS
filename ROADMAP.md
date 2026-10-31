@@ -42,7 +42,7 @@
 - [ ] analytics recommendations / closed feedback loop
 - [ ] Telegram mobile pilot
 - [ ] PostgreSQL migration when needed
-- [ ] storage retention / master archive automation
+- [x] storage retention + optional generated-master Drive archive foundation
 - [ ] optional desktop wrapper
 
 
