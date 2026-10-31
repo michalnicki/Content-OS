@@ -18,7 +18,7 @@ Lokalny, wieloprofilowy system do autonomicznego researchu, planowania, produkcj
 
 ### OpenAI
 - Copy Studio
-- później Vision / QA / scoring / klasyfikacja
+- Vision / QA / scoring / klasyfikacja przez skonfigurowane modele
 - konfiguracja przez `OPENAI_API_KEY`
 
 ### Google Drive
@@ -62,7 +62,8 @@ W trybie testowym nieaudytowana aplikacja TikTok ma ograniczenia widoczności. D
 
 1. `setup_windows.bat`
 2. `start_windows.bat`
-3. `http://127.0.0.1:8000`
+3. opcjonalnie `preflight_windows.bat`
+4. `http://127.0.0.1:8000`
 
 ## Aktualizacje przez GitHub
 
@@ -142,13 +143,16 @@ Dzięki temu Michał, Modelka, Kulinarny i Publicystyka mogą mieć całkowicie 
 
 ## Co jeszcze przed stabilnym V1
 
-- OAuth Meta/TikTok z dashboardu zamiast ręcznego wklejania tokenów
-- scheduler + retry + log publikacji
+- lokalny test E2E całego pipeline'u na realnej bibliotece i RTX 5080
+- weryfikacja publikacji Meta na koncie testowym przed włączeniem autopublishing
 - Telegram inline approve/reject
-- automatyczny upload zaakceptowanych masterów do Drive
-- AI Vision i clustering archiwum
-- zapis copy jako draft posta
-- analytics i feedback loop
+- perceptual/image clustering i mocniejszy near-duplicate detection
+- zaawansowany identity/anatomy QA dla generacji
+- automatyczna archiwizacja masterów i retencja render scratch
+- OAuth Meta/TikTok z dashboardu zamiast ręcznej konfiguracji tokenów
+- migracja bazy dopiero gdy realna równoległość uzasadni odejście od SQLite
+
+Pełna kolejność: `docs/EXECUTION_PLAN.md`.
 
 
 ## Autonomia
@@ -175,6 +179,7 @@ Rolling replenishment pilnuje minimalnego pokrycia kalendarza. Autopublishing je
 - własne wyniki Instagram/Facebook,
 - Brave News Search (opcjonalny klucz),
 - SerpApi Google Trends (opcjonalny klucz),
+- GDELT news momentum jako publiczny fallback bez klucza,
 - Reddit Data API po zatwierdzeniu dostępu,
 - oficjalne Google Trends alpha / TikTok Research jako gated providers.
 
