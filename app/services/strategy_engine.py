@@ -26,10 +26,16 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         ResearchSignal.profile_id==profile_id,
         ResearchSignal.observed_at>=since
     )).all()
-    perf=db.scalars(select(PerformanceSnapshot).where(
+    perf_raw=db.scalars(select(PerformanceSnapshot).where(
         PerformanceSnapshot.profile_id==profile_id,
         PerformanceSnapshot.captured_at>=since
     )).all()
+    latest_perf={}
+    for row in perf_raw:
+        key=(row.platform,row.external_content_id)
+        if key not in latest_perf or latest_perf[key].captured_at<row.captured_at:
+            latest_perf[key]=row
+    perf=list(latest_perf.values())
 
     theme_stats=defaultdict(lambda:{"samples":0,"views":[],"reach":[],"engagement":[],"saves":[],"shares":[],"follows":[]})
     for p in perf:
@@ -56,8 +62,15 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         performance_score*=0.45+0.55*confidence
         ranked.append({"theme":theme,"samples":n,"performance_score":round(performance_score,4),"confidence":round(confidence,3)})
 
-    market=defaultdict(lambda:{"score":0.0,"confidence":0.0,"sources":set(),"events":[]})
+    latest_signals={}
     for sig in signals:
+        dedupe_key=(sig.source,_theme_key(sig.topic),sig.valid_from.isoformat() if sig.valid_from else "")
+        if dedupe_key not in latest_signals or latest_signals[dedupe_key].observed_at<sig.observed_at:
+            latest_signals[dedupe_key]=sig
+    market=defaultdict(lambda:{"score":0.0,"confidence":0.0,"sources":set(),"events":[]})
+    for sig in latest_signals.values():
+        if sig.signal_type=="historical_performance":
+            continue
         key=_theme_key(sig.topic)
         conf=max(0.0,min(1.0,_safe(sig.confidence,0.5)))
         score=max(0.0,_safe(sig.score,0.0))
@@ -94,21 +107,36 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
     ordered=sorted(candidates.values(),key=lambda x:x["priority_score"],reverse=True)
 
     recent=sorted([p for p in perf if p.published_at],key=lambda x:x.published_at)
-    weekly_counts=defaultdict(int)
+    weekly=defaultdict(lambda:{"posts":0,"outcome":0.0})
     for p in recent:
         iso=p.published_at.isocalendar()
-        weekly_counts[(iso.year,iso.week)]+=1
-    observed_freq=list(weekly_counts.values())
+        w=weekly[(iso.year,iso.week)]
+        w["posts"]+=1
+        engagement=_safe(p.likes)+2*_safe(p.comments)+3*_safe(p.shares)+3*_safe(p.saves)+4*_safe(p.follows)
+        w["outcome"]+=_safe(p.views)+0.65*_safe(p.reach)+4.0*engagement
+    observed_freq=[x["posts"] for x in weekly.values()]
     baseline=round(median(observed_freq),1) if observed_freq else 4.0
-    # With little history keep wider exploration; with enough history stay near observed optimum.
+    by_frequency=defaultdict(list)
+    for w in weekly.values():
+        by_frequency[w["posts"]].append(w["outcome"])
+    frequency_trials=[
+        {"posts_per_week":freq,"weeks":len(vals),"median_total_outcome":round(median(vals),2)}
+        for freq,vals in sorted(by_frequency.items())
+    ]
+    reliable=[x for x in frequency_trials if x["weeks"]>=2]
+    best=max(reliable,key=lambda x:x["median_total_outcome"]) if reliable else None
     sample_count=len(perf)
-    if sample_count<8:
+    if best:
+        recommended_per_week=float(best["posts_per_week"])
+        confidence="high" if best["weeks"]>=4 and sample_count>=25 else "medium"
+    elif sample_count<8:
         recommended_per_week=max(3.0,min(7.0,baseline))
         confidence="low"
     else:
         recommended_per_week=max(2.0,min(14.0,baseline))
-        confidence="medium" if sample_count<25 else "high"
-
+        confidence="medium"
+    # Frequency is still explored around the current winner; it is not a permanent setting.
+    recommended_per_week=max(1.0,min(21.0,recommended_per_week))
     target_posts=max(1,round(horizon_days/7*recommended_per_week))
     proven=[x for x in ordered if x["performance_confidence"]>=0.5]
     adjacent=[x for x in ordered if 0<x["performance_confidence"]<0.5 or x["market_score"]>0]
@@ -121,7 +149,7 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
     return {
         "profile_id":profile_id,"generated_at":now.isoformat(),"horizon_days":horizon_days,
         "frequency":{"posts_per_week":recommended_per_week,"target_posts":target_posts,"confidence":confidence,
-                     "basis":{"performance_snapshots":sample_count,"observed_weeks":len(observed_freq)}},
+                     "basis":{"performance_snapshots":sample_count,"observed_weeks":len(observed_freq),"frequency_trials":frequency_trials}},
         "allocation":allocation,"themes":ordered[:50],
         "policy":{"objective":"maximize total account outcome while preserving diversity and exploration",
                   "notes":["Do not overreact to one viral post","Upcoming verified events may temporarily override baseline mix",
