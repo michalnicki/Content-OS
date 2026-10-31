@@ -37,12 +37,14 @@ async function init(){
     input.value=btn.dataset.prompt;
     input.focus();
   }));
-  $$('.nav').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
+  $('.nav').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
+  $('.system-tabs button').forEach(b=>b.addEventListener('click',()=>setSystemTab(b.dataset.systemTarget||'overview')));
   renderAIStatus();
   await refresh();
   await loadChat();
   await loadIntegrations();
   await loadProfilePolicy();
+  setSystemTab('overview');
 }
 
 function switchView(name){
@@ -52,6 +54,7 @@ function switchView(name){
   const titles={dashboard:'Review',calendar:'Kalendarz',library:'Biblioteka',analytics:'Analityka',settings:'System',content:'Content',chat:'AI Chat'};
   $('#viewTitle').textContent=titles[name]||name;
   $('.view-actions').forEach(x=>x.classList.toggle('active',x.dataset.forView===name));
+  if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');
   if(name==='chat') setTimeout(()=>$('#chatInput')?.focus(),50);
 }
 
