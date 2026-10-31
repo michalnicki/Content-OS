@@ -24,7 +24,7 @@ def report(db:Session,profile_id:str)->dict:
     embeddings=db.scalar(select(func.count(AssetEmbedding.id)).where(
         AssetEmbedding.profile_id==profile_id
     )) or 0
-    now=local_now(policy.timezone)
+    now=local_now(policy.audience_timezone or policy.timezone)
     future_slots=db.scalars(select(EditorialSlot).where(
         EditorialSlot.profile_id==profile_id,
         EditorialSlot.scheduled_for>=now,
