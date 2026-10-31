@@ -126,3 +126,12 @@ def test_ads_control_plane_endpoints():
         assert saved['mode']=='APPROVE'
         assert saved['external_writes_enabled'] is False
         assert saved['max_test_daily_budget']==15
+
+
+def test_no_single_selector_collection_methods():
+    from pathlib import Path
+    import re
+    root=Path(__file__).resolve().parents[1]
+    app_js=(root/"app"/"static"/"app.js").read_text(encoding="utf-8")
+    bad=re.findall(r"(?<!\$)\$\([^;\n]+\)\.(?:forEach|filter|map)",app_js)
+    assert bad==[], bad
