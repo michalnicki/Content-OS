@@ -47,20 +47,26 @@ async def _scheduler_loop():
 async def _autonomy_loop():
     interval=max(2,int(os.getenv("CONTENT_OS_AUTONOMY_INTERVAL_SECONDS","5") or "5"))
     replenish_every=max(30,int(os.getenv("CONTENT_OS_REPLENISH_CHECK_SECONDS","120") or "120"))
-    elapsed=replenish_every
+    intelligence_every=max(300,int(os.getenv("CONTENT_OS_INTELLIGENCE_REFRESH_SECONDS","21600") or "21600"))
+    replenish_elapsed=replenish_every
+    intelligence_elapsed=intelligence_every
     while True:
         try:
             with SessionLocal() as db:
-                if elapsed>=replenish_every:
+                if replenish_elapsed>=replenish_every:
                     await asyncio.to_thread(autonomy.ensure_replenishment,db)
-                    elapsed=0
+                    replenish_elapsed=0
+                if intelligence_elapsed>=intelligence_every:
+                    await asyncio.to_thread(autonomy.refresh_intelligence,db)
+                    intelligence_elapsed=0
                 await asyncio.to_thread(autonomy.tick,db)
         except asyncio.CancelledError:
             raise
         except Exception:
             pass
         await asyncio.sleep(interval)
-        elapsed+=interval
+        replenish_elapsed+=interval
+        intelligence_elapsed+=interval
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -817,3 +823,10 @@ def index_profile_embeddings(profile_id:str, limit:int=Query(64,ge=1,le=512),
         return embedding_service.index_assets(db,profile_id,limit,force)
     except Exception as exc:
         raise HTTPException(422,str(exc))
+
+
+@app.post("/api/autonomy/refresh-intelligence")
+def autonomy_refresh_intelligence(db:Session=Depends(get_db)):
+    if not autonomy.enabled():
+        raise HTTPException(409,"Autonomy is disabled")
+    return autonomy.refresh_intelligence(db)
