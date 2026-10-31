@@ -172,7 +172,7 @@ function renderCalendar(){
   $('#calendarList').innerHTML=list.length?list.map(p=>`<div class="calendar-row"><div class="date">${fmtDate(p.publish_at)}</div><div><strong>${esc(p.title)}</strong><div class="caption">${esc(p.category)}</div></div><div>${p.status}</div></div>`).join(''):'<div class="empty">Brak zaplanowanych publikacji.</div>';
 }
 function renderAssets(){
-  $('#assetGrid').innerHTML=state.assets.length?state.assets.map(a=>`<div class="asset">${a.media_type==='image'?`<img class="asset-thumb" src="/api/assets/${a.id}/preview" loading="lazy"/>`:`<div class="asset-thumb video">VIDEO</div>`}<div class="file">${esc(a.filename)}</div><div class="meta"><span class="pill">${a.media_type}</span><span class="pill">${a.status}</span></div><div class="path">${esc(a.path)}</div></div>`).join(''):'<div class="empty">Folder jeszcze nie zawiera zarejestrowanych assetów.</div>';
+  $('#assetGrid').innerHTML=state.assets.length?state.assets.map(a=>`<div class="asset"><div style="position:relative"><img class="asset-thumb" src="/api/assets/${a.id}/preview" loading="lazy"/>${a.media_type==='video'?'<span class="video-badge">VIDEO</span>':''}</div><div class="file">${esc(a.filename)}</div><div class="meta"><span class="pill">${a.media_type}</span><span class="pill">${a.status}</span></div><div class="path">${esc(a.path)}</div></div>`).join(''):'<div class="empty">Folder jeszcze nie zawiera zarejestrowanych assetów.</div>';
 }
 async function setStatus(id,status){
   await api(`/api/posts/${id}/status`,{method:'PATCH',body:JSON.stringify({status})}); toast(status==='APPROVED'?'Zatwierdzone':'Status zmieniony'); await refresh();
