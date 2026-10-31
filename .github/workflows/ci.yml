@@ -25,7 +25,9 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install
-        run: pip install -r requirements.txt
+        run: |
+          pip install -r requirements.txt
+          pip install pytest
       - name: Compile
         run: python -m compileall -q app
       - name: JavaScript syntax
@@ -36,7 +38,9 @@ jobs:
           node --check app/static/drive-library.js
           node --check app/static/quality-library.js
       - name: Unit tests
-        run: python -m unittest discover -s tests -p "test_*.py"
+        run: |
+          python -m unittest discover -s tests -p "test_*.py"
+          pytest -q tests
       - name: Import and API smoke
         run: |
           python - <<'PY'
