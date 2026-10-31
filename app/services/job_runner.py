@@ -9,7 +9,7 @@ from ..research.topics import build_topics
 from ..research.synthesizer import synthesize
 from . import (
     copy_agent, job_queue, library_indexer, media_bridge, media_worker, performance_ingest,
-    quality_orchestrator, session_planner, strategy_engine, theme_classifier, profile_policy
+    quality_orchestrator, session_planner, strategy_engine, theme_classifier, profile_policy, lmstudio_manager
 )
 
 SUPPORTED={
@@ -139,21 +139,29 @@ def run_job(db:Session,job:PipelineJob)->dict:
         if job.status!="RUNNING":
             job.status="RUNNING";job.attempts+=1;db.commit()
         deferred=False
-        if job.job_type=="RESEARCH":result=_run_research(db,job)
+        if job.job_type=="RESEARCH":
+            lmstudio_manager.restore_for_ai_stage("research")
+            result=_run_research(db,job)
         elif job.job_type=="STRATEGY":result=_run_strategy(db,job)
         elif job.job_type=="SESSION_PLAN":result=_run_plan(db,job)
         elif job.job_type=="MEDIA_INDEX":result=_run_media_index(db,job)
         elif job.job_type=="MEDIA":result=_run_media_stage(db,job)
         elif job.job_type=="MEDIA_SELECT_OR_GENERATE":
             result=media_worker.execute_media_job(db,job)
-            if result.get("mode")=="fixed_comfy_workflow":
+            if result.get("mode") in {"fixed_comfy_workflow","fixed_comfy_session"}:
                 job.status="WAITING_EXTERNAL"
-                job.result_json=json.dumps(result,ensure_ascii=False)
+                if result.get("mode")=="fixed_comfy_workflow":
+                    job.result_json=json.dumps(result,ensure_ascii=False)
+                # fixed_comfy_session persists progress incrementally inside media_worker.
                 job.error=""
                 db.commit()
                 deferred=True
-        elif job.job_type=="QUALITY":result=_run_quality(db,job)
-        elif job.job_type=="COPY":result=_run_copy(db,job)
+        elif job.job_type=="QUALITY":
+            lmstudio_manager.restore_for_ai_stage("quality")
+            result=_run_quality(db,job)
+        elif job.job_type=="COPY":
+            lmstudio_manager.restore_for_ai_stage("copy")
+            result=_run_copy(db,job)
         elif job.job_type=="REVIEW":result=_run_review(db,job)
         else:raise RuntimeError(f"Nieobsługiwany job_type={job.job_type}")
         if not deferred:
