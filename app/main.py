@@ -24,7 +24,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -661,4 +661,54 @@ def collect_comfy_outputs(job_id:int, db:Session=Depends(get_db)):
     try:
         return comfy_collector.collect_generated_assets(db,job)
     except Exception as exc:
+        raise HTTPException(422,str(exc))
+
+
+@app.post("/api/slots/{slot_id}/prepare-review")
+def prepare_slot_review(slot_id:int, db:Session=Depends(get_db)):
+    slot=db.get(EditorialSlot,slot_id)
+    if not slot: raise HTTPException(404,"Editorial slot not found")
+    profile=db.get(Profile,slot.profile_id)
+    try:
+        quality=quality_orchestrator.build_review_candidates(
+            db,slot,profile.description if profile else ""
+        )
+        if not quality.get("options"):
+            return {"slot_id":slot.id,"quality":quality,"copy":{"updated":0},"status":slot.status}
+        copy=copy_agent.write_slot_copy(db,slot)
+        db.refresh(slot)
+        return {"slot_id":slot.id,"quality":quality,"copy":copy,"status":slot.status}
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(422,str(exc))
+
+@app.get("/api/review/{profile_id}")
+def review_queue(profile_id:str, limit:int=Query(50,ge=1,le=200), db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
+    return review_service.list_review_groups(db,profile_id,limit)
+
+@app.post("/api/review/options/{option_id}/approve")
+def approve_review_option(option_id:int, db:Session=Depends(get_db)):
+    try:
+        return review_service.approve_option(db,option_id)
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(422,str(exc))
+
+@app.post("/api/review/options/{option_id}/reject")
+def reject_review_option(option_id:int, note:str="", db:Session=Depends(get_db)):
+    try:
+        return review_service.reject_option(db,option_id,note)
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(422,str(exc))
+
+@app.post("/api/review/options/{option_id}/feedback")
+def review_feedback(option_id:int, action:str, note:str="", db:Session=Depends(get_db)):
+    try:
+        return review_service.feedback_action(db,option_id,action,note)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    except Exception as exc:
+        db.rollback()
         raise HTTPException(422,str(exc))
