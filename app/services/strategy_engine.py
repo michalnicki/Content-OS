@@ -128,7 +128,7 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         slot=db.get(EditorialSlot,fb.slot_id)
         if not slot:
             continue
-        delta={"APPROVE":1.0,"MORE_LIKE_THIS":1.5,"REJECT":-1.0,"MODIFY":-0.25}.get(fb.action,0.0)
+        delta={"APPROVE":1.0,"MORE_LIKE_THIS":1.5,"REJECT":-1.0,"MODIFY":-0.25,"MODIFY_CREATIVE":0.25}.get(fb.action,0.0)
         feedback_scores[_theme_key(slot.theme)]+=delta
 
     business_theme=defaultdict(lambda:{"events":0,"revenue":0.0,"paid_subs":0})
@@ -148,7 +148,7 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         key=_theme_key(post.category or post.title)
         row=business_theme[key]
         row["events"]+=int(event.quantity or 1)
-        if event.amount is not None:
+        if event.amount is not None and str(event.currency or "USD").upper()=="USD":
             row["revenue"]+=float(event.amount or 0)
         if event.event_type=="PAID_SUB":
             row["paid_subs"]+=int(event.quantity or 1)
