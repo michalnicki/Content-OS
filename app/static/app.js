@@ -1,6 +1,6 @@
 const initialNow=new Date();
 const initialMonth=`${initialNow.getFullYear()}-${String(initialNow.getMonth()+1).padStart(2,'0')}-01`;
-const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], readiness: null, health: null, bootstrap: null, sessions: [], policy: null };
+const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const fmtDate = (v) => v ? new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)) : 'bez terminu';
@@ -203,10 +203,11 @@ init().catch(e=>{console.error(e);toast('Nie udało się załadować dashboardu'
 
 async function loadIntegrations(){
   try{
-    [state.integrations,state.readiness,state.health]=await Promise.all([
-      api('/api/integrations'),api('/api/readiness'),api('/api/system/health')
+    [state.integrations,state.readiness,state.health,state.publicationUnknown]=await Promise.all([
+      api('/api/integrations'),api('/api/readiness'),api('/api/system/health'),
+      api('/api/publication/unknown?profile_id='+encodeURIComponent(state.profileId))
     ]);
-    renderIntegrations();renderReadiness();renderSystemHealth();
+    renderIntegrations();renderReadiness();renderSystemHealth();renderPublicationExceptions();
   }catch(e){console.error(e);}
 }
 function renderReadiness(){
@@ -218,6 +219,25 @@ function renderReadiness(){
     return `<article class="integration-card"><div class="integration-head"><h3>${esc(i.label)}</h3><span class="integration-state ${cls}">${label}</span></div><div class="integration-detail">${esc(i.detail||'')}</div></article>`;
   }).join('');
 }
+function renderPublicationExceptions(){
+  const root=$('#publicationExceptions');if(!root)return;
+  const rows=state.publicationUnknown||[];
+  if(!rows.length){root.innerHTML='';return;}
+  root.innerHTML='<div class="section-head compact"><div><h2>Wymaga ręcznego sprawdzenia</h2><p>Platforma mogła przyjąć post mimo utraty odpowiedzi API. Automat nie powtórzy publikacji sam.</p></div></div>'+
+    rows.map(x=>`<article class="publication-exception"><div><strong>${esc(x.platform)} · post #${x.post_id}</strong><span>${esc(x.error||'Nieznany stan publikacji')}</span></div><div class="publication-exception-actions"><button class="button secondary" onclick="resolvePublicationUnknown(${x.id},'retry')">Spróbuj ponownie</button><button class="button primary" onclick="resolvePublicationUnknown(${x.id},'mark_published')">Już opublikowany</button></div></article>`).join('');
+}
+async function resolvePublicationUnknown(id,action){
+  if(action==='retry'&&!confirm('Ponowić publikację? Najpierw sprawdź profil na platformie, żeby nie utworzyć duplikatu.'))return;
+  if(action==='mark_published'&&!confirm('Potwierdzasz, że post faktycznie znajduje się już na platformie?'))return;
+  try{
+    await api('/api/publication/attempts/'+id+'/resolve?action='+encodeURIComponent(action),{method:'POST'});
+    toast(action==='retry'?'Publikacja wróciła do kolejki':'Oznaczono jako opublikowane');
+    await loadIntegrations();
+    await refresh();
+  }catch(e){toast(e.message||'Nie udało się rozwiązać stanu publikacji');}
+}
+window.resolvePublicationUnknown=resolvePublicationUnknown;
+
 function renderSystemHealth(){
   const h=state.health;
   const root=$('#systemHealthSummary');
