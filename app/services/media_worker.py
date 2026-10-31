@@ -1,8 +1,9 @@
 from __future__ import annotations
 import json
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import EditorialSlot, PipelineJob, Profile
+from ..models import EditorialSlot, PipelineJob, Profile, SlotAsset
 from . import media_intelligence, prompt_agent, comfy_workflow
 
 def execute_media_job(db: Session, job: PipelineJob) -> dict:
@@ -18,6 +19,17 @@ def execute_media_job(db: Session, job: PipelineJob) -> dict:
     mode = payload.get("mode")
     if mode == "existing_media":
         result = media_intelligence.select_for_slot(db, slot)
+        for rank, item in enumerate(result.get("selected") or [], start=1):
+            existing = db.scalar(select(SlotAsset).where(SlotAsset.slot_id == slot.id, SlotAsset.asset_id == item["asset_id"]))
+            row = existing or SlotAsset(slot_id=slot.id, asset_id=item["asset_id"], profile_id=slot.profile_id)
+            row.origin = "library"
+            row.status = "SELECTED"
+            row.relevance_score = float(item.get("relevance") or 0)
+            row.quality_score = float(item.get("quality_score") or 0)
+            row.final_score = float(item.get("score") or 0)
+            row.rank = rank
+            row.detail_json = json.dumps(item, ensure_ascii=False)
+            db.add(row)
         slot.status = "MEDIA_SELECTED" if result["coverage"] == "good" else "MEDIA_GAP"
         db.commit()
         return result
