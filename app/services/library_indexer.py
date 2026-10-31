@@ -24,7 +24,7 @@ def process_batch(db:Session,profile_id:str,limit:int=16)->dict:
     for asset in pending:
         try:
             result=ai_quality.assess(asset,profile.description if profile else "",use_vision=True)
-            asset.tags=json.dumps({"quality_version":1,**result},ensure_ascii=False)
+            asset.tags=ai_quality.merge_quality_tags(asset,result)
             asset.ai_score=result["overall_score"]
             asset.status="AI_REVIEWED"
             db.add(asset);db.commit()
