@@ -62,6 +62,15 @@ async function init(){
   setSystemTab('overview');
 }
 
+function setSystemTab(name){
+  document.querySelectorAll('.system-tabs button').forEach(
+    b=>b.classList.toggle('active',b.dataset.systemTarget===name)
+  );
+  document.querySelectorAll('.system-section').forEach(
+    x=>x.classList.toggle('system-hidden',!x.classList.contains(name))
+  );
+}
+
 function switchView(name){
   $$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name));
   $$('.view').forEach(v=>v.classList.remove('active'));
