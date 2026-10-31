@@ -771,7 +771,7 @@ def list_editorial_slots(session_id:int, db:Session=Depends(get_db)):
     rows=db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session_id).order_by(EditorialSlot.scheduled_for)).all()
     return [{"id":x.id,"slot_key":x.slot_key,"status":x.status,"scheduled_for":x.scheduled_for,
              "theme":x.theme,"lane":x.lane,"format":x.format,"platform":x.platform,
-             "objective":x.objective,"rationale":x.rationale,"media_query":x.media_query,
+             "objective":x.objective,"content_tier":x.content_tier,"rationale":x.rationale,"media_query":x.media_query,
              "creative_brief":json.loads(x.creative_brief_json or "{}"),
              "research_refs":json.loads(x.research_refs_json or "[]"),
              "strategy_score":x.strategy_score,"post_id":x.post_id} for x in rows]
