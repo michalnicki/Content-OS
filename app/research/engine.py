@@ -11,10 +11,12 @@ from .meta_performance import MetaPerformanceProvider
 from .brave_news import BraveNewsProvider
 from .serpapi_trends import SerpApiTrendsProvider
 from .serpapi_discovery import SerpApiDiscoveryProvider
+from .gdelt_news import GdeltNewsProvider
 
 PROVIDERS=[
     CalendarEventsProvider(),
     MetaPerformanceProvider(),
+    GdeltNewsProvider(),
     BraveNewsProvider(),
     SerpApiTrendsProvider(),
     SerpApiDiscoveryProvider(),
