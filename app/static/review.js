@@ -25,7 +25,7 @@ function renderReviewDeck(groups){
 function renderCurrentReview(){
   const root=document.querySelector("#queue");if(!root)return;
   if(!reviewItems.length){
-    root.innerHTML='<div class="review-empty"><strong>Wszystko przejrzane ✓</strong><span>Nie ma teraz gotowych treści czekających na decyzję.</span></div>';
+    root.innerHTML=renderReviewSystemState();
     return;
   }
   if(reviewPosition>=reviewItems.length)reviewPosition=0;
@@ -58,6 +58,35 @@ function renderCurrentReview(){
       '<div class="review-shortcuts">← odrzuć · E edytuj copy · M więcej podobnych · → akceptuj · 1–3 wariant</div>'+
     '</div>';
 }
+function renderReviewSystemState(){
+  const assets=(state.assets||[]);
+  const sessions=(state.sessions||[]);
+  const active=sessions.find(x=>['NEW','QUEUED','RUNNING','STRATEGY_READY','PLANNED'].includes(String(x.status||'')));
+  const failed=sessions.find(x=>['FAILED','ERROR'].includes(String(x.status||'')));
+  const bootstrap=state.bootstrap||{};
+  const coverage=(bootstrap.calendar||{}).coverage_days||0;
+  const analyzed=(bootstrap.media||{}).ai_analyzed||0;
+  if(failed){
+    return '<div class="review-deck"><article class="review-state-card blocked"><div class="state-orbit danger">!</div><span class="eyebrow">WYMAGA UWAGI</span><h3>Produkcja została zatrzymana</h3><p>Jedna z sesji zakończyła się błędem. Automat nie udaje, że wszystko działa.</p><div class="review-state-meta"><span>Sesja #'+esc(failed.id)+'</span><span>'+esc(failed.status)+'</span></div><button class="button secondary" onclick="switchView(\'settings\')">Otwórz System</button></article></div>';
+  }
+  if(active){
+    const jobs=active.jobs||[];
+    const running=jobs.find(j=>['RUNNING','WAITING_EXTERNAL'].includes(String(j.status||'')));
+    const done=jobs.filter(j=>String(j.status||'')==='DONE').length;
+    const total=jobs.length||1;
+    const stage=running?.type||'Przygotowanie';
+    const pct=Math.max(8,Math.round((done/total)*100));
+    return '<div class="review-deck"><article class="review-state-card working"><div class="state-orbit"><span></span></div><span class="eyebrow">CONTENT OS PRACUJE</span><h3>Przygotowuję kolejne propozycje</h3><p>Nie musisz nic robić. Karta Review pojawi się tutaj, gdy materiał przejdzie selekcję i Quality Gate.</p><div class="production-progress"><div><span style="width:'+pct+'%"></span></div><strong>'+pct+'%</strong></div><div class="review-state-meta"><span>Teraz: '+esc(stage)+'</span><span>'+done+'/'+total+' etapów</span></div><div class="review-state-foot">'+assets.length+' materiałów · '+analyzed+' przeanalizowanych przez AI</div></article></div>';
+  }
+  if(!assets.length){
+    return '<div class="review-deck"><article class="review-state-card no-media"><div class="state-orbit muted">＋</div><span class="eyebrow">BRAK MATERIAŁÓW</span><h3>Najpierw zbuduj bibliotekę</h3><p>Po dodaniu zdjęć lub wideo Content OS zacznie je indeksować, oceniać i dopasowywać do planu.</p><button class="button primary" onclick="switchView(\'library\')">Przejdź do Biblioteki</button></article></div>';
+  }
+  if(coverage>=21){
+    return '<div class="review-deck"><article class="review-state-card covered"><div class="state-orbit ok">✓</div><span class="eyebrow">WSZYSTKO POD KONTROLĄ</span><h3>Nic nie czeka na decyzję</h3><p>Kalendarz ma obecnie około '+coverage+' dni pokrycia. Gdy pojawią się nowe propozycje, zobaczysz je dokładnie tutaj.</p><div class="review-state-foot">'+assets.length+' materiałów w bibliotece</div></article></div>';
+  }
+  return '<div class="review-deck"><article class="review-state-card idle"><div class="state-orbit muted">···</div><span class="eyebrow">GOTOWY DO PRACY</span><h3>Review jest puste</h3><p>System działa, ale nie ma jeszcze gotowych propozycji. Możesz uruchomić uzupełnianie kalendarza.</p><button class="button primary" onclick="buildCalendarNow()">Uzupełnij kalendarz</button></article></div>';
+}
+
 function selectReviewOption(index){optionPosition=index;renderCurrentReview();}
 async function approveCurrent(){
   const option=activeOption();if(!option)return;
