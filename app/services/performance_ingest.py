@@ -46,6 +46,17 @@ def _insights(media_id: str, profile_id: str) -> tuple[dict,list[str]]:
             errors.append(f"{metric}: {exc}")
     return out,errors
 
+def _instagram_format(item: dict) -> str:
+    media_type=str(item.get("media_type") or "").upper()
+    product=str(item.get("media_product_type") or "").upper()
+    if media_type=="CAROUSEL_ALBUM":
+        return "carousel"
+    if product=="REELS":
+        return "reel"
+    if media_type=="VIDEO" and product!="FEED":
+        return "reel"
+    return "photo"
+
 def ingest_instagram_performance(db: Session, profile_id: str, limit: int=50) -> dict:
     ig=meta_api._ig_id(profile_id)
     media=meta_api._request("GET",f"{ig}/media",profile_id=profile_id,params={
@@ -74,7 +85,7 @@ def ingest_instagram_performance(db: Session, profile_id: str, limit: int=50) ->
             theme=(caption.split("\n",1)[0][:120] if caption else str(item.get("media_product_type") or item.get("media_type") or "post").lower())
             row=PerformanceSnapshot(
                 profile_id=profile_id,platform="instagram",external_content_id=mid,
-                theme=theme,format=str(item.get("media_product_type") or item.get("media_type") or "").lower(),
+                theme=theme,format=_instagram_format(item),
                 published_at=published,captured_at=captured,
                 views=insights.get("views"),reach=insights.get("reach"),
                 likes=int(item.get("like_count") or 0),comments=int(item.get("comments_count") or 0),
