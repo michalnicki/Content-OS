@@ -77,5 +77,5 @@ def collect_generated_assets(db:Session,job:PipelineJob)->dict:
         "registered_assets":[{"id":a.id,"filename":a.filename,"media_type":a.media_type} for a in registered],
         "pending_prompt_ids":sorted(set(pending)),
         "errors":errors,
-        "ready_for_quality":bool(registered) and not errors,
+        "ready_for_quality":bool(registered) and not errors and not pending,
     }
