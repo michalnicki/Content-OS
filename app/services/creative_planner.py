@@ -124,12 +124,23 @@ def enrich_session(db:Session,session_id:int,profile_id:str)->dict:
         try:brief=json.loads(slot.creative_brief_json or "{}")
         except Exception:brief={}
         if not isinstance(brief,dict):brief={}
-        supplied_refs={int(x["id"]) for x in payload[[x["slot_id"] for x in payload].index(slot.id)].get("visual_references",[])}
+        supplied_rows=payload[[x["slot_id"] for x in payload].index(slot.id)].get("visual_references",[])
+        supplied_map={int(x["id"]):x for x in supplied_rows if x.get("id") is not None}
         selected_refs=[]
+        selected_reference_context=[]
         for value in (row.get("reference_ids") or []):
             try: rid=int(value)
             except Exception: continue
-            if rid in supplied_refs: selected_refs.append(rid)
+            if rid in supplied_map:
+                selected_refs.append(rid)
+                ref=supplied_map[rid]
+                selected_reference_context.append({
+                    "id":rid,
+                    "type":ref.get("reference_type","general"),
+                    "description":ref.get("description",""),
+                    "tags":ref.get("tags",[])[:12],
+                    "source_url":ref.get("source_url",""),
+                })
         brief.update({
             "visual_concept":str(row.get("visual_concept") or "").strip(),
             "content_angle":str(row.get("content_angle") or "").strip(),
@@ -137,6 +148,7 @@ def enrich_session(db:Session,session_id:int,profile_id:str)->dict:
             "must_have":[str(x) for x in (row.get("must_have") or [])][:10],
             "avoid":[str(x) for x in (row.get("avoid") or [])][:10],
             "visual_reference_ids":selected_refs[:8],
+            "visual_references":selected_reference_context[:8],
             "creative_planner_version":2,
         })
         slot.media_query=media_query[:1500]
