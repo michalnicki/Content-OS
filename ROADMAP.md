@@ -18,23 +18,23 @@
 - [x] Strategy Engine
 - [x] autonomous Session Planner
 - [x] research provider architecture
-- [x] Brave News + SerpApi Trends optional providers
+- [x] Brave News + SerpApi Trends + GDELT fallback providers
 - [x] fixed ComfyUI batch adapter
 - [x] Copy Agent -> Review
 - [ ] perceptual/visual near-duplicate clustering
 - [ ] advanced generated-image identity/anatomy QA
-- [ ] stable theme taxonomy from historical content
-- [ ] calibrated frequency experiments
+- [x] stable theme classification from historical content
+- [x] first frequency experiments from weekly total outcome
 
 ## V0.6 — autonomous operations
 - [x] durable job queue
 - [x] dependency-aware worker
 - [x] rolling calendar replenishment
 - [x] ComfyUI external-job polling
-- [ ] background maintenance indexing
+- [x] background maintenance indexing
 - [ ] periodic research/performance refresh
-- [ ] dashboard worker diagnostics
-- [ ] configuration readiness report
+- [x] dashboard worker diagnostics
+- [x] configuration readiness + System Health report
 - [ ] database migrations
 
 ## V1
@@ -44,3 +44,11 @@
 - [ ] PostgreSQL migration when needed
 - [ ] storage retention / master archive automation
 - [ ] optional desktop wrapper
+
+
+## Canonical implementation order
+
+Detailed acceptance criteria and remaining work live in `docs/EXECUTION_PLAN.md`.
+Product behavior and binding decisions live in `docs/PRODUCT_CONTRACT.md`.
+
+Do not redesign the fixed ComfyUI workflow policy or the human role: the user is the approval gate, not the daily editor.
