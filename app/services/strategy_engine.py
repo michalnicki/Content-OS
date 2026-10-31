@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import EditorialSlot, PerformanceSnapshot, ResearchSignal, ReviewFeedback
+from .time_utils import utc_naive_to_local
 
 def _safe(v, default=0.0):
     try:
@@ -18,6 +19,18 @@ def _safe(v, default=0.0):
 def _theme_key(text: str) -> str:
     t=(text or "").strip().lower()
     return " ".join(t.split())[:120] or "unknown"
+
+def _outcome(p: PerformanceSnapshot) -> float:
+    engagement=_safe(p.likes)+2*_safe(p.comments)+3*_safe(p.shares)+3*_safe(p.saves)+4*_safe(p.follows)
+    return _safe(p.views)+0.65*_safe(p.reach)+4.0*engagement
+
+def _format_key(value: str) -> str:
+    v=(value or "").strip().lower()
+    if "carousel" in v:
+        return "carousel"
+    if "reel" in v:
+        return "reel"
+    return "photo"
 
 def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
     now=datetime.utcnow()
@@ -132,8 +145,7 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         iso=p.published_at.isocalendar()
         w=weekly[(iso.year,iso.week)]
         w["posts"]+=1
-        engagement=_safe(p.likes)+2*_safe(p.comments)+3*_safe(p.shares)+3*_safe(p.saves)+4*_safe(p.follows)
-        w["outcome"]+=_safe(p.views)+0.65*_safe(p.reach)+4.0*engagement
+        w["outcome"]+=_outcome(p)
     observed_freq=[x["posts"] for x in weekly.values()]
     baseline=round(median(observed_freq),1) if observed_freq else 4.0
     by_frequency=defaultdict(list)
@@ -157,6 +169,50 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         confidence="medium"
     # Frequency is still explored around the current winner; it is not a permanent setting.
     recommended_per_week=max(1.0,min(21.0,recommended_per_week))
+
+    format_stats=defaultdict(list)
+    timing_stats=defaultdict(list)
+    for p in recent:
+        outcome=_outcome(p)
+        format_stats[_format_key(p.format)].append(outcome)
+        local_time=utc_naive_to_local(p.published_at)
+        hour_bucket=(local_time.hour//3)*3
+        timing_stats[(local_time.weekday(),hour_bucket)].append(outcome)
+    format_performance=[]
+    for fmt in ("photo","carousel","reel"):
+        vals=format_stats.get(fmt,[])
+        format_performance.append({
+            "format":fmt,
+            "samples":len(vals),
+            "median_outcome":round(median(vals),2) if vals else 0.0,
+            "confidence":round(min(1.0,len(vals)/6),3),
+        })
+    reliable_formats=[x for x in format_performance if x["samples"]>=3]
+    if reliable_formats:
+        raw_weights={}
+        floor=0.15
+        total_score=sum(max(1.0,x["median_outcome"]) for x in reliable_formats)
+        for x in format_performance:
+            if x["samples"]>=3:
+                raw_weights[x["format"]]=max(floor,min(0.70,max(1.0,x["median_outcome"])/max(1.0,total_score)))
+            else:
+                raw_weights[x["format"]]=floor
+        weight_sum=sum(raw_weights.values())
+        format_mix={k:round(v/weight_sum,4) for k,v in raw_weights.items()}
+        format_confidence="medium" if sum(x["samples"] for x in reliable_formats)<30 else "high"
+    else:
+        format_mix={"photo":0.40,"carousel":0.30,"reel":0.30}
+        format_confidence="low"
+
+    timing_slots=[]
+    for (weekday,hour),vals in timing_stats.items():
+        timing_slots.append({
+            "weekday":weekday,"hour":hour,"samples":len(vals),
+            "median_outcome":round(median(vals),2),
+            "confidence":round(min(1.0,len(vals)/4),3),
+        })
+    timing_slots.sort(key=lambda x:(x["samples"]>=2,x["median_outcome"],x["samples"]),reverse=True)
+
     target_posts=max(1,round(horizon_days/7*recommended_per_week))
     proven=[x for x in ordered if x["performance_confidence"]>=0.5]
     adjacent=[x for x in ordered if 0<x["performance_confidence"]<0.5 or x["market_score"]>0]
@@ -170,7 +226,10 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         "profile_id":profile_id,"generated_at":now.isoformat(),"horizon_days":horizon_days,
         "frequency":{"posts_per_week":recommended_per_week,"target_posts":target_posts,"confidence":confidence,
                      "basis":{"performance_snapshots":sample_count,"observed_weeks":len(observed_freq),"frequency_trials":frequency_trials}},
-        "allocation":allocation,"themes":ordered[:50],
+        "allocation":allocation,
+        "formats":{"mix":format_mix,"confidence":format_confidence,"performance":format_performance},
+        "timing":{"slots":timing_slots[:28],"confidence":"medium" if any(x["samples"]>=2 for x in timing_slots) else "low"},
+        "themes":ordered[:50],
         "policy":{"objective":"maximize total account outcome while preserving diversity and exploration",
                   "notes":["Do not overreact to one viral post","Upcoming verified events may temporarily override baseline mix",
                            "Frequency recommendation is provisional until controlled experiments are available"]}
