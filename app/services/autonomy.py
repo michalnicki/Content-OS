@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from ..models import ContentSession, EditorialSlot, PipelineJob, Profile, ProfilePolicy
 from ..research import collect_research
+from ..research.topics import build_topics
+from ..research.synthesizer import synthesize
 from . import comfy_collector, job_queue, job_runner, library_indexer, performance_ingest, theme_classifier, profile_policy
 from .time_utils import local_now, utc_now
 
@@ -102,15 +104,6 @@ def collect_external(db:Session,limit:int=4)->dict:
     return {"completed":completed,"pending":pending,"errors":errors}
 
 
-def _topics(profile:Profile)->list[str]:
-    values=[profile.name,profile.profile_type]
-    values += [x.strip() for x in (profile.description or "").replace("; ",",").split(",") if x.strip()]
-    out=[]
-    for value in values:
-        if value and value.casefold() not in {x.casefold() for x in out}:
-            out.append(value)
-    return out[:12]
-
 def refresh_intelligence(db:Session)->dict:
     results=[]
     for profile in _profile_scope(db):
@@ -130,10 +123,17 @@ def refresh_intelligence(db:Session)->dict:
         try:
             policy=profile_policy.get(db,profile.id)
             region=policy.region if policy else "PL"
-            research=collect_research(db,profile.id,_topics(profile),region,20)
+            topics=build_topics(db,profile,12)
+            research=collect_research(db,profile.id,topics,region,20)
+            try:
+                synthesis=synthesize(db,profile.id,12)
+            except Exception as synth_exc:
+                synthesis={"error":str(synth_exc)}
         except Exception as exc:
+            topics=[]
             research={"error":str(exc)}
-        results.append({"profile_id":profile.id,"performance":perf,"classification":classification,"research":research})
+            synthesis={"error":str(exc)}
+        results.append({"profile_id":profile.id,"performance":perf,"classification":classification,"topics":topics,"research":research,"synthesis":synthesis})
     return {"profiles":results}
 
 def maintenance_index(db:Session)->dict|None:
