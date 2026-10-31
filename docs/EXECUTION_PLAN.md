@@ -199,3 +199,47 @@ When the workstation is available:
 13. verify remote Meta post and captured external ID
 14. enable publishing only for the tested profile
 15. enable rolling autonomy profile by profile
+
+
+## AI creator priority sequence — 2026-10-31
+
+The AI creator profile is the primary business vertical. Shared infrastructure should stay reusable, but implementation order is driven by proving this vertical.
+
+### Creator P0 — STILL E2E
+- [x] EN / US-first policy and split operator/audience timezone.
+- [x] photo + carousel + Reel declared as profile capabilities.
+- [x] Reel generation capability-gated until a dedicated video pipeline is proven.
+- [x] content tiers persisted through EditorialSlot -> Review -> Post.
+- [x] MORE_LIKE_THIS creates a tracked revision generation session.
+- [x] Telegram can deliver up to three Review options and local video.
+- [x] published + Drive-archived generated masters can be evicted from SSD while retaining Asset identity.
+- [ ] export and attach the real local ComfyUI STILL API workflow JSON.
+- [ ] run Content OS -> ComfyUI -> collector -> generative QA -> TOP3 -> Review on the RTX 5080.
+- [ ] calibrate identity/anatomy/realism thresholds against MASTER FACE.
+- [ ] validate generation throughput and VRAM handoff.
+
+### Creator P1 — reference intelligence
+- [x] ReferenceItem is separate from publishable Asset.
+- [x] reference API/search exists and Creative Planner can consume selected reference context.
+- [ ] autonomous visual-reference discovery/providers with provenance and usage metadata.
+- [ ] reference embeddings and stronger visual similarity.
+
+### Creator P2 — video
+- [ ] one approved I2V workflow for the I2V production line.
+- [ ] final video QA.
+- [ ] only then enable CONTENT_OS_AI_CREATOR_REEL_PIPELINE_ENABLED=true.
+- [ ] later: separate approved motion/performance-transfer line.
+
+### Creator P3 — monetization
+- [x] business-event ledger and creator funnel/revenue analytics foundation.
+- [x] Strategy Engine accepts confidence-gated business signals.
+- [ ] platform/publication variants per master content.
+- [ ] monetization-platform adapter(s) and tracking attribution.
+- [ ] automated conversion/revenue ingestion and LTV.
+- [ ] only after evidence: stronger revenue optimization weight.
+
+### Binding guardrails
+- Current creator generation line remains SFW-only and uses one approved fixed STILL workflow.
+- Declaring Reel as an allowed profile format does not imply current STILL generation can produce video.
+- Premium content tiers are domain-ready but are not autonomously generated/published until their explicit production and publishing workflows exist.
+- Never enable modelka publishing or global autonomy solely because code/CI is green; local E2E and account-level publication tests remain required.
