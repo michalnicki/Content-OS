@@ -6,7 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import ContentSession, EditorialSlot, PipelineJob, Profile
-from . import comfy_collector, job_queue, job_runner
+from ..research import collect_research
+from . import comfy_collector, job_queue, job_runner, library_indexer, performance_ingest
 
 DEFAULT_STAGES=[
     ("research","RESEARCH",10),
@@ -96,10 +97,48 @@ def collect_external(db:Session,limit:int=4)->dict:
             pending.append(job.id)
     return {"completed":completed,"pending":pending,"errors":errors}
 
+
+def _topics(profile:Profile)->list[str]:
+    values=[profile.name,profile.profile_type]
+    values += [x.strip() for x in (profile.description or "").replace("; ",",").split(",") if x.strip()]
+    out=[]
+    for value in values:
+        if value and value.casefold() not in {x.casefold() for x in out}:
+            out.append(value)
+    return out[:12]
+
+def refresh_intelligence(db:Session)->dict:
+    results=[]
+    for profile in _profile_scope(db):
+        perf=None
+        try:
+            perf=performance_ingest.ingest_instagram_performance(db,profile.id,50)
+        except Exception as exc:
+            perf={"error":str(exc)}
+        try:
+            research=collect_research(db,profile.id,_topics(profile),"PL",20)
+        except Exception as exc:
+            research={"error":str(exc)}
+        results.append({"profile_id":profile.id,"performance":perf,"research":research})
+    return {"profiles":results}
+
+def maintenance_index(db:Session)->dict|None:
+    if os.getenv("CONTENT_OS_BACKGROUND_INDEX_ENABLED","true").strip().lower() not in {"1","true","yes"}:
+        return None
+    if not os.getenv("CONTENT_OS_VISION_MODEL","").strip():
+        return None
+    batch=max(1,int(os.getenv("CONTENT_OS_MAINTENANCE_INDEX_BATCH","8") or "8"))
+    for profile in _profile_scope(db):
+        result=library_indexer.process_batch(db,profile.id,batch)
+        if result.get("processed") or result.get("errors"):
+            return result
+    return None
+
 def tick(db:Session)->dict:
     external=collect_external(db)
     job=job_queue.claim_next(db)
     ran=None
+    maintenance=None
     if job:
         try:
             ran={"job_id":job.id,"type":job.job_type,"result":job_runner.run_job(db,job)}
@@ -107,4 +146,6 @@ def tick(db:Session)->dict:
             ran={"job_id":job.id,"type":job.job_type,"error":str(exc)}
         session=db.get(ContentSession,job.session_id)
         if session:job_queue.refresh_session_status(db,session)
-    return {"external":external,"ran":ran}
+    elif not external.get("pending"):
+        maintenance=maintenance_index(db)
+    return {"external":external,"ran":ran,"maintenance":maintenance}
