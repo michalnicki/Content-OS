@@ -162,3 +162,27 @@ class PerformanceSnapshot(Base):
     saves: Mapped[int | None] = mapped_column(Integer, nullable=True)
     follows: Mapped[int | None] = mapped_column(Integer, nullable=True)
     raw_json: Mapped[str] = mapped_column(Text, default="{}")
+
+
+class EditorialSlot(Base):
+    __tablename__ = "editorial_slots"
+    __table_args__ = (UniqueConstraint("session_id", "slot_key", name="uq_session_slot_key"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("content_sessions.id", ondelete="CASCADE"), index=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    slot_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="PLANNED", index=True)
+    scheduled_for: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+    theme: Mapped[str] = mapped_column(String(250), default="", index=True)
+    lane: Mapped[str] = mapped_column(String(32), default="experiment", index=True)
+    format: Mapped[str] = mapped_column(String(32), default="photo")
+    platform: Mapped[str] = mapped_column(String(32), default="instagram")
+    objective: Mapped[str] = mapped_column(String(64), default="reach")
+    rationale: Mapped[str] = mapped_column(Text, default="")
+    media_query: Mapped[str] = mapped_column(Text, default="")
+    creative_brief_json: Mapped[str] = mapped_column(Text, default="{}")
+    research_refs_json: Mapped[str] = mapped_column(Text, default="[]")
+    strategy_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    post_id: Mapped[int | None] = mapped_column(ForeignKey("posts.id", ondelete="SET NULL"), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
