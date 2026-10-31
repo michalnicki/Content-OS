@@ -1,0 +1,200 @@
+# Content OS — execution plan
+
+Updated: 2026-10-31
+Purpose: implementation order and acceptance criteria. PRODUCT_CONTRACT.md remains the product source of truth.
+
+## North star
+The user should only need to review/approve content. Everything before Review and, once explicitly enabled, everything after Review should be autonomous.
+
+Canonical loop:
+Research -> Performance ingest -> Strategy -> Editorial plan -> Media index / fixed ComfyUI generation -> AI Quality -> Copy -> Review -> Schedule -> Publish -> Analytics -> feedback -> replenishment.
+
+## Stage A — Sunday-ready vertical slice
+Status: active.
+
+Acceptance criteria:
+- application boots after update_windows.bat/start_windows.bat;
+- at least one profile can have its real media source attached;
+- Vision/indexing can process a resumable sample without manual per-file work;
+- research + owned performance produce a strategy;
+- strategy creates a visible 30-day editorial calendar;
+- existing-media profile automatically ranks/selects matching media;
+- AI creator uses one fixed ComfyUI API workflow, prompt substitution only;
+- Quality creates up to three viable Review options and drops weak outputs;
+- Copy is generated from final media + strategy context;
+- Review exposes approve/reject/more-like;
+- approval materializes a scheduled post;
+- calendar and analytics visualize real database state;
+- publishing remains opt-in until an end-to-end culinary test succeeds.
+
+## Stage B — runtime hardening
+1. Run CI on every push: Python compile, JS syntax, tests, API smoke.
+2. Local preflight: one command reports model/config/path/pipeline blockers.
+3. Make all long jobs resumable and idempotent.
+4. Persist meaningful errors and show them in System Health.
+5. Avoid duplicate sessions, posts and publish retries.
+6. Validate timezone handling with Europe/Warsaw.
+7. Verify large Drive library indexing and cross-source deduplication.
+8. Add controlled cleanup policy for render scratch/cache.
+9. Move SQLite -> PostgreSQL only when concurrent workload makes it necessary, not before.
+
+## Stage C — research intelligence
+Provider hierarchy:
+- owned Instagram/Facebook performance: primary account-specific evidence;
+- verified calendar/events: time-sensitive editorial context;
+- Google Trends via approved/available provider (currently SerpAPI where configured; official API gated);
+- Reddit Data API only with approved access;
+- Brave News Search when configured;
+- GDELT news momentum as public no-key fallback;
+- TikTok Research only if access is legitimately available; do not depend on it commercially.
+
+Rules:
+- normalize all providers to ResearchSignal;
+- retain provenance, timestamps, confidence and source links;
+- synthesize evidence before Strategy;
+- never promote a single noisy source into a “trend”;
+- topic discovery must expand beyond static profile description;
+- stale signals decay.
+
+## Stage D — performance learning
+1. Ingest IG/FB snapshots repeatedly, preserving comparable observation windows.
+2. Classify posts into stable themes.
+3. Optimize theme mix from owned results + market signals + human Review feedback.
+4. Optimize format mix separately.
+5. Optimize posting time separately.
+6. Optimize frequency from total account outcome, not only average views/post.
+7. Maintain exploration so a temporary winner cannot monopolize the feed.
+8. Add explicit experiments and confidence intervals once enough observations exist.
+9. Display why strategy changed in Analytics.
+
+## Stage E — Media Intelligence
+1. Incremental Vision metadata + quality.
+2. Local text embeddings over visual descriptions/tags.
+3. Semantic retrieval with keyword fallback.
+4. Recent-use penalty.
+5. Diversity / near-duplicate filtering.
+6. Per-slot quality and relevance ranking.
+7. Later: perceptual hashes and image embeddings for stronger visual duplicate detection.
+8. Later: video scene/keyframe indexing and video quality.
+9. Never force a slot when media coverage is weak; expose a gap.
+
+## Stage F — AI creator / ComfyUI
+Binding rule: one approved fixed workflow.
+- Session Prompt Agent emits one structured prompt batch.
+- Content OS substitutes allowed fields only.
+- Queue all candidates through ComfyUI API.
+- Collect outputs automatically.
+- AI QA checks technical quality, anatomy/artifacts, identity consistency, aesthetic quality, brief fit and similarity.
+- Keep top candidates only.
+- Review sees maximum three options.
+- Rejected/temp generations are eligible for cleanup after retention window.
+
+Required local validation:
+- final workflow JSON exported in API format;
+- node placeholders verified;
+- custom nodes/models present;
+- COMFYUI_OUTPUT_DIR correct;
+- batch throughput and VRAM behavior measured on RTX 5080;
+- identity QA model selected and tested.
+
+## Stage G — Review
+Primary user surface.
+Each card should show:
+- actual media;
+- generated copy;
+- date/platform/format;
+- concise rationale/strategy signal;
+- QA score;
+- up to three variants.
+
+Actions:
+- approve;
+- reject;
+- more like this;
+- modify (later natural-language correction).
+
+Feedback is persisted and feeds Strategy.
+
+## Stage H — scheduling and publishing
+1. Approval creates SCHEDULED post.
+2. Scheduler is idempotent and has explicit PUBLISHING state.
+3. Per-profile publishing permission is mandatory.
+4. Meta first.
+5. End-to-end publication test on culinary profile before enabling global autopublish.
+6. Google Drive assets are materialized before R2 staging.
+7. Log external IDs and provider responses.
+8. On ambiguous network failure, do not blindly retry a publish without checking remote state.
+9. TikTok publishing only after account/app requirements are satisfied.
+
+## Stage I — Dashboard / Analytics
+Keep high-information visuals; avoid decorative UI.
+
+Review:
+- one decision surface.
+
+Calendar:
+- month grid;
+- status colors;
+- planned/production/quality/review/scheduled/published/error;
+- later drag/drop only if it improves override workflow.
+
+Analytics:
+- views/reach/saves/shares/follows;
+- strongest themes;
+- format performance;
+- weekly posting frequency vs total outcome;
+- strategy recommendation + confidence;
+- research signals/provenance;
+- experiment results;
+- future: follower/revenue/conversion metrics where available.
+
+System:
+- active pipeline sessions and stages;
+- health warnings;
+- provider/model readiness;
+- calendar coverage;
+- failed jobs.
+
+## Stage J — rolling autonomy
+- Autonomy is enabled per profile.
+- Replenishment keeps configurable future coverage (default >=21 days).
+- Research/performance refresh independently from content generation.
+- Background indexing continues when GPU is idle.
+- Avoid generating a new cycle while one is active.
+- Existing planned coverage pushes the next cycle forward.
+- User can disable autonomy or publishing independently.
+
+## Stage K — mobile control
+Telegram is an optional second client over the same backend.
+- daily/exception notifications;
+- Review cards;
+- approve/reject/more-like;
+- pipeline failure alerts;
+- no separate Telegram-only state.
+
+## Do not do
+- no dynamic ComfyUI workflow router for the AI model profile;
+- no manual labeling of thousands of assets;
+- no fixed posting frequency as the default strategy;
+- no fake trend data;
+- no “30 posts at any cost” if quality/media is insufficient;
+- no UI-first work that is disconnected from persisted backend state;
+- no autopublishing on the personal account before tested permissions and E2E publication.
+
+## Local validation sequence
+When the workstation is available:
+1. update_windows.bat
+2. start_windows.bat
+3. python scripts/preflight.py
+4. verify profile policies
+5. connect/index real media source
+6. start local planner/vision/embedding models
+7. verify ComfyUI only for AI creator profile
+8. run one manual autonomous session
+9. inspect pipeline monitor and calendar
+10. inspect Review output
+11. approve one culinary test post
+12. run scheduler manually
+13. verify remote Meta post and captured external ID
+14. enable publishing only for the tested profile
+15. enable rolling autonomy profile by profile
