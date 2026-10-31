@@ -487,6 +487,9 @@ async function loadProfilePolicy(){
     if($('#policyAnalytics')) $('#policyAnalytics').checked=!!p.analytics_enabled;
     if($('#policyDailyCap')) $('#policyDailyCap').value=p.daily_post_cap||3;
     if($('#policyRegion')) $('#policyRegion').value=p.region||'PL';
+    if($('#policyLanguage')) $('#policyLanguage').value=p.language||'pl';
+    if($('#policyOperatorTimezone')) $('#policyOperatorTimezone').value=p.operator_timezone||p.timezone||'Europe/Warsaw';
+    if($('#policyAudienceTimezone')) $('#policyAudienceTimezone').value=p.audience_timezone||p.timezone||'Europe/Warsaw';
     if($('#policyGeneration')) $('#policyGeneration').value=p.generation_mode||'existing_media';
     $$('.policyFormat').forEach(x=>x.checked=(p.allowed_formats||[]).includes(x.value));
     if($('#policyStatus')){
@@ -518,6 +521,9 @@ async function saveProfilePolicy(){
     analytics_enabled:$('#policyAnalytics').checked,
     daily_post_cap:Number($('#policyDailyCap').value||3),
     region:$('#policyRegion').value.trim()||'PL',
+    language:$('#policyLanguage').value.trim()||'pl',
+    operator_timezone:$('#policyOperatorTimezone').value.trim()||'Europe/Warsaw',
+    audience_timezone:$('#policyAudienceTimezone').value.trim()||'Europe/Warsaw',
     generation_mode:$('#policyGeneration').value,
     allowed_formats:formats
   };
