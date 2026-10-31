@@ -32,6 +32,7 @@ class PostCreate(BaseModel):
     title: str = ""
     format: Literal["photo", "carousel", "reel", "text"] = "photo"
     category: str = ""
+    content_tier: Literal["STANDARD","SFW_ACQUISITION","TEASER","SUBSCRIBER","PPV","CUSTOM"] = "STANDARD"
     caption: str = ""
     platforms: list[str] = Field(default_factory=lambda: ["instagram"])
     publish_at: datetime | None = None
@@ -40,6 +41,7 @@ class PostCreate(BaseModel):
 class PostUpdate(BaseModel):
     title: str | None = None
     category: str | None = None
+    content_tier: Literal["STANDARD","SFW_ACQUISITION","TEASER","SUBSCRIBER","PPV","CUSTOM"] | None = None
     caption: str | None = None
     platforms: list[str] | None = None
     publish_at: datetime | None = None
@@ -50,6 +52,7 @@ class PostOut(BaseModel):
     title: str
     format: str
     category: str
+    content_tier: str
     caption: str
     platforms: list[str]
     status: str
@@ -120,6 +123,8 @@ class ProfilePolicyOut(BaseModel):
     region: str
     language: str
     timezone: str
+    operator_timezone: str
+    audience_timezone: str
     autonomy_enabled: bool
     analytics_enabled: bool
     publishing_enabled: bool
@@ -132,6 +137,8 @@ class ProfilePolicyUpdate(BaseModel):
     region: str | None = None
     language: str | None = None
     timezone: str | None = None
+    operator_timezone: str | None = None
+    audience_timezone: str | None = None
     autonomy_enabled: bool | None = None
     analytics_enabled: bool | None = None
     publishing_enabled: bool | None = None
