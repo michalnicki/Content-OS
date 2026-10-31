@@ -1,0 +1,93 @@
+from __future__ import annotations
+from collections import defaultdict
+from datetime import datetime, timedelta
+from statistics import median
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..models import EditorialSlot, PerformanceSnapshot, Post, ResearchSignal
+
+def _sum(rows,field):
+    return sum(int(getattr(x,field) or 0) for x in rows)
+
+def _avg(rows,field):
+    vals=[int(getattr(x,field)) for x in rows if getattr(x,field) is not None]
+    return round(sum(vals)/len(vals),1) if vals else 0
+
+def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
+    now=datetime.utcnow()
+    since=now-timedelta(days=days)
+    rows=db.scalars(select(PerformanceSnapshot).where(
+        PerformanceSnapshot.profile_id==profile_id,
+        PerformanceSnapshot.captured_at>=since
+    ).order_by(PerformanceSnapshot.captured_at)).all()
+    # Keep latest snapshot per external content so totals are not double-counted.
+    latest={}
+    for row in rows:
+        key=(row.platform,row.external_content_id)
+        if key not in latest or latest[key].captured_at<row.captured_at:
+            latest[key]=row
+    posts=list(latest.values())
+    themes=defaultdict(lambda:{"posts":0,"views":[],"reach":[],"engagement":[],"saves":[],"shares":[]})
+    for p in posts:
+        key=(p.theme or "unknown")[:120]
+        t=themes[key];t["posts"]+=1
+        if p.views is not None:t["views"].append(p.views)
+        if p.reach is not None:t["reach"].append(p.reach)
+        t["engagement"].append((p.likes or 0)+2*(p.comments or 0)+3*(p.shares or 0)+3*(p.saves or 0))
+        if p.saves is not None:t["saves"].append(p.saves)
+        if p.shares is not None:t["shares"].append(p.shares)
+    theme_rows=[]
+    for theme,t in themes.items():
+        theme_rows.append({
+            "theme":theme,"posts":t["posts"],
+            "median_views":round(median(t["views"]),1) if t["views"] else 0,
+            "median_reach":round(median(t["reach"]),1) if t["reach"] else 0,
+            "median_engagement":round(median(t["engagement"]),1) if t["engagement"] else 0,
+            "median_saves":round(median(t["saves"]),1) if t["saves"] else 0,
+            "median_shares":round(median(t["shares"]),1) if t["shares"] else 0,
+        })
+    theme_rows.sort(key=lambda x:(x["median_views"]+x["median_reach"]+x["median_engagement"]),reverse=True)
+
+    weekly=defaultdict(lambda:{"posts":0,"views":0,"reach":0})
+    for p in posts:
+        d=p.published_at or p.captured_at
+        iso=d.isocalendar()
+        key=f"{iso.year}-W{iso.week:02d}"
+        weekly[key]["posts"]+=1
+        weekly[key]["views"]+=int(p.views or 0)
+        weekly[key]["reach"]+=int(p.reach or 0)
+    weekly_rows=[{"week":k,**v} for k,v in sorted(weekly.items())]
+
+    slots=db.scalars(select(EditorialSlot).where(
+        EditorialSlot.profile_id==profile_id,
+        EditorialSlot.scheduled_for>=now,
+        EditorialSlot.scheduled_for<=now+timedelta(days=30)
+    )).all()
+    upcoming=defaultdict(int)
+    for slot in slots:upcoming[slot.status]+=1
+
+    signals=db.scalars(select(ResearchSignal).where(
+        ResearchSignal.profile_id==profile_id,
+        ResearchSignal.observed_at>=now-timedelta(days=14)
+    ).order_by(ResearchSignal.score.desc().nullslast()).limit(12)).all()
+
+    return {
+        "profile_id":profile_id,"window_days":days,
+        "kpis":{
+            "measured_posts":len(posts),
+            "views":_sum(posts,"views"),
+            "reach":_sum(posts,"reach"),
+            "likes":_sum(posts,"likes"),
+            "comments":_sum(posts,"comments"),
+            "shares":_sum(posts,"shares"),
+            "saves":_sum(posts,"saves"),
+            "avg_views":_avg(posts,"views"),
+            "avg_reach":_avg(posts,"reach"),
+        },
+        "top_themes":theme_rows[:10],
+        "weekly":weekly_rows[-12:],
+        "upcoming_status":dict(upcoming),
+        "signals":[{"source":s.source,"topic":s.topic,"score":s.score,"confidence":s.confidence,
+                    "valid_from":s.valid_from,"summary":s.summary} for s in signals],
+    }
