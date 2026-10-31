@@ -7,7 +7,7 @@ from ..models import ContentSession, EditorialSlot, PipelineJob, Profile
 from ..research import collect_research
 from . import (
     copy_agent, job_queue, library_indexer, media_bridge, media_worker, performance_ingest,
-    quality_orchestrator, session_planner, strategy_engine, theme_classifier
+    quality_orchestrator, session_planner, strategy_engine, theme_classifier, profile_policy
 )
 
 SUPPORTED={
@@ -42,7 +42,9 @@ def _run_research(db:Session,job:PipelineJob)->dict:
         classification=theme_classifier.classify_recent(db,job.profile_id,60)
     except Exception as exc:
         classification={"error":str(exc)}
-    research=collect_research(db,job.profile_id,_profile_topics(profile),"PL",20)
+    policy=profile_policy.get(db,job.profile_id)
+    region=policy.region if policy else "PL"
+    research=collect_research(db,job.profile_id,_profile_topics(profile),region,20)
     return {"performance":performance,"classification":classification,"research":research}
 
 def _run_strategy(db:Session,job:PipelineJob)->dict:
