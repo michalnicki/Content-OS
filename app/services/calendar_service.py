@@ -4,17 +4,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import EditorialSlot, Post
+from .time_utils import local_now
 
 def month_bounds(month:str|None=None):
     if month:
         start=datetime.strptime(month[:10],"%Y-%m-%d").replace(hour=0,minute=0,second=0,microsecond=0)
         start=start.replace(day=1)
     else:
-        now=datetime.utcnow();start=now.replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+        now=local_now();start=now.replace(day=1,hour=0,minute=0,second=0,microsecond=0)
     if start.month==12:next_month=start.replace(year=start.year+1,month=1)
     else:next_month=start.replace(month=start.month+1)
     grid_start=start-timedelta(days=start.weekday())
-    grid_end=next_month+timedelta(days=(6-next_month.weekday())%7)
+    grid_end=next_month+timedelta(days=(7-next_month.weekday())%7)
     if (grid_end-grid_start).days<35:grid_end+=timedelta(days=7)
     return start,next_month,grid_start,grid_end
 
