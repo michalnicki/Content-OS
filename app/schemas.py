@@ -165,3 +165,14 @@ class BusinessEventCreate(BaseModel):
     currency: str = Field(default="USD", min_length=3, max_length=8)
     occurred_at: datetime | None = None
     raw: dict = Field(default_factory=dict)
+
+
+class ReferenceItemCreate(BaseModel):
+    source_url: str = Field(default="", max_length=1500)
+    reference_type: Literal["general","pose","lighting","outfit","framing","location","motion","camera_movement"] = "general"
+    thumbnail_url: str = Field(default="", max_length=1500)
+    description: str = Field(default="", max_length=5000)
+    tags: list[str] = Field(default_factory=list, max_length=50)
+    license_usage: str = Field(default="", max_length=250)
+    performance_context: dict = Field(default_factory=dict)
+    status: Literal["DISCOVERED","SHORTLISTED","APPROVED","REJECTED"] = "DISCOVERED"
