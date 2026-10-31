@@ -243,6 +243,30 @@ class ContentOSTestCase(unittest.TestCase):
         self.db.refresh(slot)
         self.assertEqual(slot.status,"REVIEW_REJECTED")
 
+    def test_modify_review_option_updates_copy_and_feedback(self):
+        session=ContentSession(profile_id="test",status="WAITING_FOR_HUMAN")
+        self.db.add(session);self.db.flush()
+        slot=EditorialSlot(
+            session_id=session.id,profile_id="test",slot_key="edit",status="WAITING_FOR_HUMAN",
+            scheduled_for=datetime.now()+timedelta(days=1),theme="wedding"
+        )
+        self.db.add(slot);self.db.flush()
+        option=ReviewOption(
+            slot_id=slot.id,profile_id="test",option_no=1,status="READY",
+            asset_ids_json="[]",caption="Old copy",score=0.8
+        )
+        self.db.add(option);self.db.commit()
+        result=review_service.modify_option(self.db,option.id,"New copy","manual correction")
+        self.assertEqual(result["caption"],"New copy")
+        self.db.refresh(option)
+        self.assertEqual(option.caption,"New copy")
+        from app.models import ReviewFeedback
+        feedback=self.db.query(ReviewFeedback).filter(
+            ReviewFeedback.option_id==option.id,
+            ReviewFeedback.action=="MODIFY"
+        ).one()
+        self.assertEqual(feedback.note,"manual correction")
+
     def test_approve_materializes_scheduled_post(self):
         session=ContentSession(profile_id="test",status="WAITING_FOR_HUMAN")
         self.db.add(session);self.db.flush()
