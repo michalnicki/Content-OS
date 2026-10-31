@@ -48,3 +48,8 @@
   .review-actions-bar{padding:14px 16px 18px;gap:9px}
   .review-action{height:50px;font-size:13px}
 }
+
+.review-thumbs{display:flex;gap:7px;padding:9px 12px;background:#0d1014;overflow-x:auto;border-top:1px solid #1c2229}.review-thumbs img{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid #2b323b;opacity:.72}.review-thumbs img.active{border-color:#c7f36b;opacity:1}
+.review-option-tabs{display:flex;gap:7px;margin:0 0 14px}.review-option-tab{width:34px;height:30px;border-radius:9px;border:1px solid #303844;background:#171c22;color:#aeb8c4;cursor:pointer}.review-option-tab.active{background:#c7f36b;color:#0b0d10;border-color:#c7f36b;font-weight:800}
+.review-context{display:grid;gap:5px;margin-top:14px;padding-top:12px;border-top:1px solid #252c35;font-size:10px;color:#778391}.review-context span:first-child{color:#b6c0cb;text-transform:uppercase;letter-spacing:.05em}
+.review-action.more{color:#dce3ea;border-color:#37414c;background:#191f25}
