@@ -51,6 +51,54 @@ def _hours_for_day(count:int,weekday:int)->list[int]:
     # Strategy currently caps around three/day, but keep deterministic support above it.
     return [max(8,min(22,8+round(i*14/max(1,count-1)))) for i in range(count)]
 
+def _distributed_sequence(weights:dict[str,float],total:int,order:list[str])->list[str]:
+    if total<=0:
+        return []
+    normalized={k:max(0.0,float(weights.get(k,0))) for k in order}
+    total_weight=sum(normalized.values())
+    if total_weight<=0:
+        normalized={k:1.0/len(order) for k in order}
+    else:
+        normalized={k:v/total_weight for k,v in normalized.items()}
+    raw={k:normalized[k]*total for k in order}
+    counts={k:int(raw[k]) for k in order}
+    remaining=total-sum(counts.values())
+    for k in sorted(order,key=lambda x:(raw[x]-counts[x],-order.index(x)),reverse=True)[:remaining]:
+        counts[k]+=1
+    positioned=[]
+    for k in order:
+        count=counts[k]
+        for i in range(count):
+            positioned.append(((i+0.5)/max(1,count),order.index(k),k))
+    positioned.sort()
+    return [k for _,_,k in positioned][:total]
+
+def _format_sequence(strategy:dict,total:int)->list[str]:
+    mix=((strategy.get("formats") or {}).get("mix") or {"photo":0.4,"carousel":0.3,"reel":0.3})
+    return _distributed_sequence(mix,total,["photo","carousel","reel"])
+
+def _timing_hours(strategy:dict,weekday:int,count:int)->list[int]:
+    slots=((strategy.get("timing") or {}).get("slots") or [])
+    reliable=[
+        x for x in slots
+        if int(x.get("weekday",-1))==weekday and int(x.get("samples",0))>=2
+    ]
+    reliable.sort(key=lambda x:(float(x.get("median_outcome",0)),int(x.get("samples",0))),reverse=True)
+    hours=[]
+    for item in reliable:
+        hour=max(7,min(22,int(item.get("hour",18))+1))
+        if hour not in hours:
+            hours.append(hour)
+        if len(hours)>=count:
+            break
+    fallback=_hours_for_day(count,weekday)
+    for hour in fallback:
+        if hour not in hours:
+            hours.append(hour)
+        if len(hours)>=count:
+            break
+    return sorted(hours[:count])
+
 def _pick_theme(themes:list[dict], lane:str, index:int)->dict:
     if not themes:
         return {"theme":"general","priority_score":0.0,"events":[],"sources":[]}
@@ -77,6 +125,7 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
     events=_event_map(db,session.profile_id,start,end)
     target=int(strategy["frequency"]["target_posts"])
     lanes=_lane_sequence(strategy["allocation"],target)
+    formats=_format_sequence(strategy,target)
     themes=strategy.get("themes",[])
     slots=[]
     theme_counts={}
@@ -109,11 +158,11 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
             theme_name=theme.get("theme","general")
             rationale+=" Diversity override."
         occurrence=used_on_day.get(raw_day,0)
-        hours=_hours_for_day(per_day.get(raw_day,1),day.weekday())
+        hours=_timing_hours(strategy,day.weekday(),per_day.get(raw_day,1))
         hour=hours[min(occurrence,len(hours)-1)]
         used_on_day[raw_day]=occurrence+1
         scheduled=datetime.combine(day,time(hour=hour,minute=10+(i*7)%40))
-        fmt="carousel" if i%4==0 else ("reel" if i%7==0 else "photo")
+        fmt=formats[i] if i<len(formats) else "photo"
         objective="shares" if event else ("reach" if lane!="proven" else "engagement")
         slot={
             "slot_key":f"{scheduled.date().isoformat()}-{i+1:03d}",
