@@ -6,8 +6,8 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Asset, EditorialSlot, Post, PostAsset
-from . import embedding_service
+from ..models import Asset, AssetFingerprint, EditorialSlot, Post, PostAsset
+from . import embedding_service, fingerprint_service
 
 def _norm(v: str) -> str:
     v = unicodedata.normalize("NFKD", (v or "").casefold())
@@ -90,6 +90,7 @@ def rank_assets(db: Session, slot: EditorialSlot, candidate_limit: int = 80) -> 
             "semantic_relevance": semantic_relevance,
             "relevance": round(relevance, 4),
             "reuse_count_60d": used.get(asset.id, 0),
+            "fingerprint": fingerprints.get(asset.id),
             "score": round(total, 4),
             "preview_url": f"/api/assets/{asset.id}/preview",
         })
@@ -104,12 +105,17 @@ def _jaccard(a: set[str], b: set[str]) -> float:
 def select_diverse(candidates: list[dict], count: int = 3, similarity_threshold: float = 0.72) -> list[dict]:
     chosen = []
     chosen_tokens = []
+    chosen_hashes = []
     for item in candidates:
         tok = _tokens(item.get("subject", "") + " " + " ".join(item.get("tags") or []))
-        if any(_jaccard(tok, other) >= similarity_threshold for other in chosen_tokens):
+        h=item.get("fingerprint")
+        text_duplicate=any(_jaccard(tok, other) >= similarity_threshold for other in chosen_tokens)
+        visual_duplicate=bool(h and any(fingerprint_service.distance_hex(h,other)<=8 for other in chosen_hashes if other))
+        if text_duplicate or visual_duplicate:
             continue
         chosen.append(item)
         chosen_tokens.append(tok)
+        chosen_hashes.append(h)
         if len(chosen) >= count:
             break
     if len(chosen) < count:
