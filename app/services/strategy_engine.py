@@ -28,6 +28,7 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
     )).all()
     perf_raw=db.scalars(select(PerformanceSnapshot).where(
         PerformanceSnapshot.profile_id==profile_id,
+        PerformanceSnapshot.platform=="instagram",
         PerformanceSnapshot.captured_at>=since
     )).all()
     latest_perf={}
