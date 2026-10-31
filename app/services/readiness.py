@@ -1,0 +1,42 @@
+from __future__ import annotations
+import os
+from pathlib import Path
+
+from ..research import provider_statuses
+from . import comfy_workflow, embedding_service, scheduler, autonomy
+from .integrations import all_statuses
+
+def build_readiness()->dict:
+    items=[]
+    planner=bool(os.getenv("CONTENT_OS_PLANNER_MODEL","").strip())
+    vision=bool(os.getenv("CONTENT_OS_VISION_MODEL","").strip())
+    embeddings=embedding_service.available()
+    workflow=comfy_workflow.workflow_path()
+    output_raw=os.getenv("COMFYUI_OUTPUT_DIR","").strip()
+    output=Path(output_raw) if output_raw else None
+    for key,label,ready,detail,required in [
+        ("planner","Local planner / copy",planner,os.getenv("CONTENT_OS_PLANNER_MODEL","") or "CONTENT_OS_PLANNER_MODEL missing",True),
+        ("vision","Local Vision QA",vision,os.getenv("CONTENT_OS_VISION_MODEL","") or "CONTENT_OS_VISION_MODEL missing",True),
+        ("embeddings","Semantic embeddings",embeddings,os.getenv("CONTENT_OS_EMBEDDING_MODEL","") or "optional but recommended",False),
+        ("comfy_workflow","Fixed ComfyUI workflow",workflow.exists(),str(workflow),False),
+        ("comfy_output","ComfyUI output folder",bool(output and output.exists()),str(output) if output else "COMFYUI_OUTPUT_DIR missing",False),
+    ]:
+        items.append({"key":key,"label":label,"ready":bool(ready),"detail":detail,"required":required})
+    integrations=all_statuses(test=False)
+    for x in integrations:
+        items.append({
+            "key":"integration:"+x["key"],"label":x["name"],"ready":bool(x["configured"]),
+            "detail":x.get("detail",""),"required":x["key"] in {"google_drive","meta","r2"}
+        })
+    research=provider_statuses()
+    ready_research=[x["key"] for x in research if x["available"]]
+    required_blockers=[x for x in items if x["required"] and not x["ready"]]
+    return {
+        "ready_for_planning":planner and vision,
+        "ready_for_autonomy":autonomy.enabled() and planner and vision,
+        "autonomy_enabled":autonomy.enabled(),
+        "autopublish_enabled":scheduler.enabled(),
+        "research_available":ready_research,
+        "items":items,
+        "blockers":required_blockers,
+    }
