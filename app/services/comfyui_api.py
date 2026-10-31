@@ -24,3 +24,27 @@ def queue_prompt(workflow: dict[str, Any], client_id: str | None = None) -> dict
     payload: dict[str, Any] = {"prompt": workflow}
     if client_id: payload["client_id"] = client_id
     r=httpx.post(f"{base_url()}/prompt",json=payload,timeout=30); r.raise_for_status(); return r.json()
+
+
+def history(prompt_id: str) -> dict[str, Any]:
+    r=httpx.get(f"{base_url()}/history/{prompt_id}",timeout=30)
+    r.raise_for_status()
+    return r.json()
+
+def extract_output_files(history_payload: dict[str, Any], prompt_id: str) -> list[dict[str, Any]]:
+    root=history_payload.get(prompt_id) or history_payload
+    outputs=root.get("outputs",{}) if isinstance(root,dict) else {}
+    files=[]
+    for node_id,node in outputs.items():
+        if not isinstance(node,dict): continue
+        for key in ("images","gifs","videos"):
+            for item in node.get(key,[]) or []:
+                if isinstance(item,dict) and item.get("filename"):
+                    files.append({
+                        "node_id":str(node_id),
+                        "kind":key,
+                        "filename":item.get("filename"),
+                        "subfolder":item.get("subfolder",""),
+                        "type":item.get("type","output"),
+                    })
+    return files
