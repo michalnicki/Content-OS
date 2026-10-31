@@ -1,5 +1,6 @@
 from __future__ import annotations
 import os
+import shutil
 from pathlib import Path
 
 from ..research import provider_statuses
@@ -19,6 +20,7 @@ def build_readiness()->dict:
         ("planner","Local planner / copy",planner,os.getenv("CONTENT_OS_PLANNER_MODEL","") or "CONTENT_OS_PLANNER_MODEL missing",True),
         ("vision","Local Vision QA",vision,os.getenv("CONTENT_OS_VISION_MODEL","") or "CONTENT_OS_VISION_MODEL missing",True),
         ("embeddings","Semantic embeddings",embeddings,os.getenv("CONTENT_OS_EMBEDDING_MODEL","") or "optional but recommended",False),
+        ("ffmpeg","Video / Reel preview",bool(shutil.which(os.getenv("FFMPEG_BIN","ffmpeg"))),os.getenv("FFMPEG_BIN","ffmpeg"),False),
         ("comfy_workflow","Fixed ComfyUI workflow",workflow.exists(),str(workflow),False),
         ("comfy_output","ComfyUI output folder",bool(output and output.exists()),str(output) if output else "COMFYUI_OUTPUT_DIR missing",False),
     ]:
@@ -27,7 +29,7 @@ def build_readiness()->dict:
     for x in integrations:
         items.append({
             "key":"integration:"+x["key"],"label":x["name"],"ready":bool(x["configured"]),
-            "detail":x.get("detail",""),"required":x["key"] in {"google_drive","meta","r2"}
+            "detail":x.get("detail",""),"required":False
         })
     research=provider_statuses()
     ready_research=[x["key"] for x in research if x["available"]]
