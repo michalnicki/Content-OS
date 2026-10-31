@@ -4,8 +4,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import (
-    Asset, EditorialSlot, Post, PostAsset, ReviewFeedback, ReviewOption
+    Asset, EditorialSlot, Post, PostAsset, ProfilePolicy, ReviewFeedback, ReviewOption
 )
+from . import job_queue
 
 def list_review_groups(db:Session,profile_id:str,limit:int=50)->list[dict]:
     slots=db.scalars(select(EditorialSlot).where(
@@ -37,7 +38,7 @@ def list_review_groups(db:Session,profile_id:str,limit:int=50)->list[dict]:
             })
         groups.append({
             "slot_id":slot.id,"scheduled_for":slot.scheduled_for,"theme":slot.theme,
-            "format":slot.format,"platform":slot.platform,"objective":slot.objective,
+            "format":slot.format,"content_tier":slot.content_tier,"platform":slot.platform,"objective":slot.objective,
             "rationale":slot.rationale,"options":out
         })
     return groups
@@ -55,6 +56,7 @@ def approve_option(db:Session,option_id:int)->dict:
         title=slot.theme[:250],
         format=slot.format,
         category=slot.theme[:64],
+        content_tier=slot.content_tier,
         caption=option.caption,
         platforms=json.dumps([slot.platform],ensure_ascii=False),
         status="SCHEDULED",
@@ -96,8 +98,80 @@ def reject_option(db:Session,option_id:int,note:str="")->dict:
     db.commit()
     return {"slot_id":slot.id,"option_id":option.id,"status":option.status}
 
+def _source_visuals(db:Session,option:ReviewOption)->list[dict]:
+    try: ids=[int(x) for x in json.loads(option.asset_ids_json or "[]")]
+    except Exception: ids=[]
+    out=[]
+    for aid in ids[:8]:
+        asset=db.get(Asset,aid)
+        if not asset: continue
+        try: tags=json.loads(asset.tags or "{}")
+        except Exception: tags={}
+        vision=tags.get("vision") if isinstance(tags,dict) and isinstance(tags.get("vision"),dict) else {}
+        out.append({
+            "asset_id":asset.id,
+            "subject":vision.get("subject",""),
+            "tags":vision.get("tags",[])[:12],
+            "quality":asset.ai_score,
+        })
+    return out
+
+def _create_revision_session(db:Session,slot:EditorialSlot,option:ReviewOption,action:str,note:str)->dict:
+    policy=db.get(ProfilePolicy,slot.profile_id)
+    if not policy or policy.generation_mode!="fixed_comfy_workflow":
+        return {"created":False,"reason":"profile_not_generative"}
+    try: brief=json.loads(slot.creative_brief_json or "{}")
+    except Exception: brief={}
+    if not isinstance(brief,dict): brief={}
+    brief["revision"]={
+        "action":action,
+        "instruction":note.strip(),
+        "source_slot_id":slot.id,
+        "source_option_id":option.id,
+        "source_visuals":_source_visuals(db,option),
+        "preserve":["identity","successful visual direction","content tier"],
+    }
+    session=job_queue.create_session(
+        db,slot.profile_id,
+        goal=f"{action} from review option {option.id}",
+        kind="revision",
+        context={"source_slot_id":slot.id,"source_option_id":option.id,"action":action,"note":note[:2000]}
+    )
+    revision=EditorialSlot(
+        session_id=session.id,profile_id=slot.profile_id,
+        slot_key=f"revision-{option.id}-{session.id}",
+        status="MEDIA_QUEUED",scheduled_for=slot.scheduled_for,
+        theme=slot.theme,lane="revision",format=slot.format,platform=slot.platform,
+        objective=slot.objective,content_tier=slot.content_tier,
+        rationale=(slot.rationale+" | Review revision: "+action).strip(" |"),
+        media_query=slot.media_query,
+        creative_brief_json=json.dumps(brief,ensure_ascii=False),
+        research_refs_json=slot.research_refs_json,
+        strategy_score=slot.strategy_score,
+    )
+    db.add(revision);db.flush()
+    payload={
+        "mode":"fixed_comfy_workflow",
+        "slot_id":revision.id,
+        "theme":revision.theme,
+        "scheduled_for":revision.scheduled_for.isoformat(),
+        "format":revision.format,
+        "objective":revision.objective,
+        "brief":brief,
+        "prompt_batch_required":True,
+        "workflow_policy":"single_fixed_workflow_prompt_substitution_only",
+        "revision":True,
+        "source_option_id":option.id,
+    }
+    job_queue.enqueue(db,session,"revision-media","MEDIA_SELECT_OR_GENERATE",payload=payload,priority=40,max_attempts=3)
+    job_queue.enqueue(db,session,"revision-quality","QUALITY",priority=50,max_attempts=3)
+    job_queue.enqueue(db,session,"revision-copy","COPY",priority=60,max_attempts=3)
+    job_queue.enqueue(db,session,"revision-review","REVIEW",priority=70,max_attempts=3)
+    session.status="QUEUED";db.add(session);db.commit()
+    return {"created":True,"session_id":session.id,"slot_id":revision.id}
+
 def feedback_action(db:Session,option_id:int,action:str,note:str="")->dict:
-    allowed={"MORE_LIKE_THIS","MODIFY"}
+    allowed={"MORE_LIKE_THIS","MODIFY","MODIFY_CREATIVE"}
     if action not in allowed:
         raise ValueError("Unsupported feedback action")
     option=db.get(ReviewOption,option_id)
@@ -108,7 +182,10 @@ def feedback_action(db:Session,option_id:int,action:str,note:str="")->dict:
         raise RuntimeError("Editorial slot not found")
     db.add(ReviewFeedback(profile_id=slot.profile_id,slot_id=slot.id,option_id=option.id,action=action,note=note[:2000]))
     db.commit()
-    return {"slot_id":slot.id,"option_id":option.id,"action":action}
+    revision=None
+    if action in {"MORE_LIKE_THIS","MODIFY_CREATIVE"}:
+        revision=_create_revision_session(db,slot,option,action,note)
+    return {"slot_id":slot.id,"option_id":option.id,"action":action,"revision":revision}
 
 
 def modify_option(db:Session,option_id:int,caption:str,note:str="")->dict:
