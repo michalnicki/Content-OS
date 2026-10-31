@@ -19,11 +19,12 @@ def execute_media_job(db: Session, job: PipelineJob) -> dict:
     mode = payload.get("mode")
     if mode == "existing_media":
         result = media_intelligence.select_for_slot(db, slot)
-        for rank, item in enumerate(result.get("selected") or [], start=1):
+        selected_ids={x["asset_id"] for x in (result.get("selected") or [])}
+        for rank, item in enumerate(result.get("candidates") or result.get("selected") or [], start=1):
             existing = db.scalar(select(SlotAsset).where(SlotAsset.slot_id == slot.id, SlotAsset.asset_id == item["asset_id"]))
             row = existing or SlotAsset(slot_id=slot.id, asset_id=item["asset_id"], profile_id=slot.profile_id)
             row.origin = "library"
-            row.status = "SELECTED"
+            row.status = "SELECTED" if item["asset_id"] in selected_ids else "CANDIDATE"
             row.relevance_score = float(item.get("relevance") or 0)
             row.quality_score = float(item.get("quality_score") or 0)
             row.final_score = float(item.get("score") or 0)
