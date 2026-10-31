@@ -24,7 +24,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -632,3 +632,10 @@ def list_editorial_slots(session_id:int, db:Session=Depends(get_db)):
              "creative_brief":json.loads(x.creative_brief_json or "{}"),
              "research_refs":json.loads(x.research_refs_json or "[]"),
              "strategy_score":x.strategy_score,"post_id":x.post_id} for x in rows]
+
+
+@app.post("/api/sessions/{session_id}/queue-media")
+def queue_media_for_session(session_id:int, db:Session=Depends(get_db)):
+    session=db.get(ContentSession,session_id)
+    if not session: raise HTTPException(404,"Session not found")
+    return media_bridge.enqueue_slot_media_jobs(db,session)
