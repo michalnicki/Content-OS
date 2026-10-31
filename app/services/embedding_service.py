@@ -51,7 +51,7 @@ def index_assets(db:Session,profile_id:str,limit:int=64,force:bool=False)->dict:
         return {"profile_id":profile_id,"indexed":0,"skipped":0,"available":False}
     assets=db.scalars(select(Asset).where(
         Asset.profile_id==profile_id,
-        Asset.media_type=="image",
+        Asset.media_type.in_(["image","video"]),
         Asset.ai_score.is_not(None)
     ).order_by(Asset.id).limit(5000)).all()
     pending=[];skipped=0
