@@ -8,15 +8,19 @@ from . import media_intelligence, prompt_agent, comfy_workflow, lmstudio_manager
 
 def execute_media_job(db: Session, job: PipelineJob) -> dict:
     payload = json.loads(job.payload_json or "{}")
-    slot_id = int(payload.get("slot_id") or 0)
-    slot = db.get(EditorialSlot, slot_id)
-    if not slot:
-        raise RuntimeError(f"Brak EditorialSlot {slot_id}")
     profile = db.get(Profile, job.profile_id)
     if not profile:
         raise RuntimeError(f"Brak profilu {job.profile_id}")
 
     mode = payload.get("mode")
+    slot=None
+    slot_id=0
+    if mode in {"existing_media","fixed_comfy_workflow"}:
+        slot_id=int(payload.get("slot_id") or 0)
+        slot=db.get(EditorialSlot,slot_id)
+        if not slot:
+            raise RuntimeError(f"Brak EditorialSlot {slot_id}")
+
     if mode == "existing_media":
         result = media_intelligence.select_for_slot(db, slot)
         selected_ids={x["asset_id"] for x in (result.get("selected") or [])}
