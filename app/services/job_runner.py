@@ -7,7 +7,7 @@ from ..models import ContentSession, EditorialSlot, PipelineJob, Profile
 from ..research import collect_research
 from . import (
     copy_agent, job_queue, library_indexer, media_bridge, media_worker, performance_ingest,
-    quality_orchestrator, session_planner, strategy_engine
+    quality_orchestrator, session_planner, strategy_engine, theme_classifier
 )
 
 SUPPORTED={
@@ -33,8 +33,13 @@ def _run_research(db:Session,job:PipelineJob)->dict:
         performance=performance_ingest.ingest_instagram_performance(db,job.profile_id,50)
     except Exception as exc:
         performance={"error":str(exc)}
+    classification={"skipped":True}
+    try:
+        classification=theme_classifier.classify_recent(db,job.profile_id,60)
+    except Exception as exc:
+        classification={"error":str(exc)}
     research=collect_research(db,job.profile_id,_profile_topics(profile),"PL",20)
-    return {"performance":performance,"research":research}
+    return {"performance":performance,"classification":classification,"research":research}
 
 def _run_strategy(db:Session,job:PipelineJob)->dict:
     session=db.get(ContentSession,job.session_id)
