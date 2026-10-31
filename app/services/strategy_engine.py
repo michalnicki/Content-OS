@@ -99,7 +99,7 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         dedupe_key=(sig.source,_theme_key(sig.topic),sig.valid_from.isoformat() if sig.valid_from else "")
         if dedupe_key not in latest_signals or latest_signals[dedupe_key].observed_at<sig.observed_at:
             latest_signals[dedupe_key]=sig
-    market=defaultdict(lambda:{"score":0.0,"confidence":0.0,"sources":set(),"events":[]})
+    market=defaultdict(lambda:{"score":0.0,"confidence":0.0,"sources":set(),"events":[],"signal_ids":set()})
     for sig in latest_signals.values():
         if sig.signal_type=="historical_performance":
             continue
@@ -113,6 +113,7 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         m["score"]+=score*conf*freshness
         m["confidence"]=max(m["confidence"],conf*freshness)
         m["sources"].add(sig.source)
+        m["signal_ids"].add(sig.id)
         if sig.valid_from:
             m["events"].append(sig.valid_from.isoformat())
 
@@ -133,7 +134,7 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         candidates[r["theme"]]={
             "theme":r["theme"],"performance_score":r["performance_score"],
             "performance_confidence":r["confidence"],"market_score":0.0,
-            "market_confidence":0.0,"sources":[],"events":[]
+            "market_confidence":0.0,"sources":[],"events":[],"signal_ids":[]
         }
     for theme,m in market.items():
         row=candidates.setdefault(theme,{"theme":theme,"performance_score":0.0,"performance_confidence":0.0,
@@ -142,6 +143,7 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         row["market_confidence"]=round(m["confidence"],3)
         row["sources"]=sorted(m["sources"])
         row["events"]=sorted(m["events"])
+        row["signal_ids"]=sorted(m["signal_ids"])
 
     for row in candidates.values():
         # Market is important for topicality; owned performance dominates once confidence grows.
