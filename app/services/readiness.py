@@ -3,7 +3,8 @@ import os
 from pathlib import Path
 
 from ..research import provider_statuses
-from . import comfy_workflow, embedding_service, scheduler, autonomy, mobile_review
+from . import comfy_workflow, embedding_service, scheduler, autonomy, mobile_review, db_migrations
+from ..database import engine
 from .integrations import all_statuses
 
 def build_readiness()->dict:
@@ -30,6 +31,12 @@ def build_readiness()->dict:
         })
     research=provider_statuses()
     ready_research=[x["key"] for x in research if x["available"]]
+    migration=db_migrations.status(engine)
+    items.append({
+        "key":"database_migrations","label":"Database schema",
+        "ready":bool(migration.get("up_to_date")),"detail":f"v{migration.get('current',0)} / v{migration.get('latest',0)}",
+        "required":True
+    })
     required_blockers=[x for x in items if x["required"] and not x["ready"]]
     return {
         "ready_for_planning":planner and vision,
