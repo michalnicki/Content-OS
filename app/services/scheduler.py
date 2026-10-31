@@ -25,7 +25,7 @@ def run_due_once(db:Session,limit:int=10)->dict:
     posts=[]
     for post in candidates:
         policy=db.get(ProfilePolicy,post.profile_id)
-        now=local_now(policy.timezone if policy else None)
+        now=local_now((policy.audience_timezone or policy.timezone) if policy else None)
         if post.publish_at<=now:
             posts.append(post)
         if len(posts)>=limit:
