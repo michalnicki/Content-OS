@@ -334,6 +334,142 @@ class BusinessEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
 
 
+class AdPolicy(Base):
+    __tablename__ = "ad_policies"
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    mode: Mapped[str] = mapped_column(String(32), default="RECOMMEND", index=True)
+    external_writes_enabled: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    currency: Mapped[str] = mapped_column(String(8), default="USD")
+    max_daily_budget: Mapped[float] = mapped_column(Float, default=50.0)
+    max_test_daily_budget: Mapped[float] = mapped_column(Float, default=20.0)
+    max_daily_increase_pct: Mapped[float] = mapped_column(Float, default=30.0)
+    max_cpa: Mapped[float | None] = mapped_column(Float, nullable=True)
+    allowed_platforms_json: Mapped[str] = mapped_column(Text, default='["meta","tiktok","google"]')
+    ad_safe_required: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class AdAccount(Base):
+    __tablename__ = "ad_accounts"
+    __table_args__ = (UniqueConstraint("profile_id","platform","external_account_id",name="uq_ad_account_external"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    platform: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    external_account_id: Mapped[str] = mapped_column(String(250), default="", index=True)
+    name: Mapped[str] = mapped_column(String(250), default="")
+    currency: Mapped[str] = mapped_column(String(8), default="USD")
+    status: Mapped[str] = mapped_column(String(32), default="DISCONNECTED", index=True)
+    capabilities_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class AdCampaign(Base):
+    __tablename__ = "ad_campaigns"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    ad_account_id: Mapped[int | None] = mapped_column(ForeignKey("ad_accounts.id", ondelete="SET NULL"), nullable=True, index=True)
+    platform: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    external_campaign_id: Mapped[str] = mapped_column(String(250), default="", index=True)
+    name: Mapped[str] = mapped_column(String(250), default="")
+    objective: Mapped[str] = mapped_column(String(64), default="TRAFFIC")
+    status: Mapped[str] = mapped_column(String(32), default="DRAFT", index=True)
+    daily_budget: Mapped[float | None] = mapped_column(Float, nullable=True)
+    currency: Mapped[str] = mapped_column(String(8), default="USD")
+    start_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    end_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class AdGroup(Base):
+    __tablename__ = "ad_groups"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    campaign_id: Mapped[int] = mapped_column(ForeignKey("ad_campaigns.id", ondelete="CASCADE"), index=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    external_group_id: Mapped[str] = mapped_column(String(250), default="", index=True)
+    name: Mapped[str] = mapped_column(String(250), default="")
+    status: Mapped[str] = mapped_column(String(32), default="DRAFT", index=True)
+    daily_budget: Mapped[float | None] = mapped_column(Float, nullable=True)
+    targeting_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class AdCreative(Base):
+    __tablename__ = "ad_creatives"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    campaign_id: Mapped[int | None] = mapped_column(ForeignKey("ad_campaigns.id", ondelete="SET NULL"), nullable=True, index=True)
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("ad_groups.id", ondelete="SET NULL"), nullable=True, index=True)
+    post_id: Mapped[int | None] = mapped_column(ForeignKey("posts.id", ondelete="SET NULL"), nullable=True, index=True)
+    asset_id: Mapped[int | None] = mapped_column(ForeignKey("assets.id", ondelete="SET NULL"), nullable=True, index=True)
+    platform: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    external_creative_id: Mapped[str] = mapped_column(String(250), default="", index=True)
+    content_tier: Mapped[str] = mapped_column(String(32), default="STANDARD", index=True)
+    status: Mapped[str] = mapped_column(String(32), default="DRAFT", index=True)
+    ad_safe_status: Mapped[str] = mapped_column(String(32), default="UNREVIEWED", index=True)
+    policy_gate_json: Mapped[str] = mapped_column(Text, default="{}")
+    copy: Mapped[str] = mapped_column(Text, default="")
+    cta: Mapped[str] = mapped_column(String(64), default="")
+    landing_url: Mapped[str] = mapped_column(String(1500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class AdPerformanceSnapshot(Base):
+    __tablename__ = "ad_performance_snapshots"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    platform: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    campaign_id: Mapped[int | None] = mapped_column(ForeignKey("ad_campaigns.id", ondelete="SET NULL"), nullable=True, index=True)
+    creative_id: Mapped[int | None] = mapped_column(ForeignKey("ad_creatives.id", ondelete="SET NULL"), nullable=True, index=True)
+    captured_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    impressions: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    clicks: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    spend: Mapped[float | None] = mapped_column(Float, nullable=True)
+    conversions: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    revenue: Mapped[float | None] = mapped_column(Float, nullable=True)
+    currency: Mapped[str] = mapped_column(String(8), default="USD")
+    raw_json: Mapped[str] = mapped_column(Text, default="{}")
+
+
+class AdRecommendation(Base):
+    __tablename__ = "ad_recommendations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    platform: Mapped[str] = mapped_column(String(32), default="meta", index=True)
+    post_id: Mapped[int | None] = mapped_column(ForeignKey("posts.id", ondelete="SET NULL"), nullable=True, index=True)
+    creative_id: Mapped[int | None] = mapped_column(ForeignKey("ad_creatives.id", ondelete="SET NULL"), nullable=True, index=True)
+    recommendation_type: Mapped[str] = mapped_column(String(64), default="TEST_CREATIVE", index=True)
+    status: Mapped[str] = mapped_column(String(32), default="PENDING", index=True)
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    rationale: Mapped[str] = mapped_column(Text, default="")
+    proposed_json: Mapped[str] = mapped_column(Text, default="{}")
+    evidence_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class AdActionLog(Base):
+    __tablename__ = "ad_action_logs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    platform: Mapped[str] = mapped_column(String(32), default="", index=True)
+    entity_type: Mapped[str] = mapped_column(String(32), default="")
+    entity_id: Mapped[str] = mapped_column(String(250), default="")
+    action: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    actor: Mapped[str] = mapped_column(String(64), default="content_os")
+    status: Mapped[str] = mapped_column(String(32), default="PROPOSED", index=True)
+    before_json: Mapped[str] = mapped_column(Text, default="{}")
+    after_json: Mapped[str] = mapped_column(Text, default="{}")
+    reason: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
 class PublicationAttempt(Base):
     __tablename__ = "publication_attempts"
     __table_args__ = (UniqueConstraint("post_id", "platform", name="uq_post_publication_platform"),)
