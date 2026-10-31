@@ -465,7 +465,7 @@ def assess_asset_quality(asset_id: int, use_vision: bool = True, force: bool = F
         profile = db.get(Profile, asset.profile_id)
         result = ai_quality.assess(asset, profile.description if profile else "", use_vision)
         stored = {"quality_version": 1, **result}
-        asset.tags = json.dumps(stored, ensure_ascii=False)
+        asset.tags = ai_quality.merge_quality_tags(asset, result)
         asset.ai_score = result["overall_score"]
         asset.status = "AI_REVIEWED" if use_vision else asset.status
         db.commit()
@@ -503,7 +503,7 @@ def quality_batch(profile_id: str, limit: int = Query(10, ge=1, le=50),
             continue
         try:
             result = ai_quality.assess(asset, profile.description, use_vision)
-            asset.tags = json.dumps({"quality_version": 1, **result}, ensure_ascii=False)
+            asset.tags = ai_quality.merge_quality_tags(asset, result)
             asset.ai_score = result["overall_score"]
             if use_vision:
                 asset.status = "AI_REVIEWED"
