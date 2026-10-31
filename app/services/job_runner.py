@@ -6,12 +6,12 @@ from sqlalchemy.orm import Session
 from ..models import ContentSession, EditorialSlot, PipelineJob, Profile
 from ..research import collect_research
 from . import (
-    copy_agent, job_queue, media_bridge, media_worker, performance_ingest,
+    copy_agent, job_queue, library_indexer, media_bridge, media_worker, performance_ingest,
     quality_orchestrator, session_planner, strategy_engine
 )
 
 SUPPORTED={
-    "RESEARCH","STRATEGY","SESSION_PLAN","MEDIA","MEDIA_SELECT_OR_GENERATE",
+    "RESEARCH","STRATEGY","SESSION_PLAN","MEDIA_INDEX","MEDIA","MEDIA_SELECT_OR_GENERATE",
     "QUALITY","COPY","REVIEW"
 }
 
@@ -54,6 +54,29 @@ def _run_plan(db:Session,job:PipelineJob)->dict:
     plan=session_planner.build_session_plan(db,session,30)
     stored=session_planner.persist_plan(db,session,plan)
     return {"slots":len(stored),"plan":plan}
+
+
+def _run_media_index(db:Session,job:PipelineJob)->dict:
+    import os
+    payload=json.loads(job.payload_json or "{}")
+    batch_no=int(payload.get("batch_no") or 1)
+    processed_total=int(payload.get("processed_total") or 0)
+    batch_size=max(1,int(os.getenv("CONTENT_OS_INDEX_BATCH_SIZE","16") or "16"))
+    target=max(batch_size,int(os.getenv("CONTENT_OS_BOOTSTRAP_INDEX_TARGET","192") or "192"))
+    result=library_indexer.process_batch(db,job.profile_id,batch_size)
+    new_total=processed_total+int(result.get("processed") or 0)
+    if result.get("remaining_estimate",0)>0 and new_total<target and result.get("processed",0)>0:
+        session=db.get(ContentSession,job.session_id)
+        if session:
+            job_queue.enqueue(
+                db,session,f"index-{batch_no+1}","MEDIA_INDEX",
+                payload={"batch_no":batch_no+1,"processed_total":new_total},
+                priority=35,max_attempts=3
+            )
+    result["batch_no"]=batch_no
+    result["processed_total"]=new_total
+    result["target"]=target
+    return result
 
 def _run_media_stage(db:Session,job:PipelineJob)->dict:
     session=db.get(ContentSession,job.session_id)
@@ -111,6 +134,7 @@ def run_job(db:Session,job:PipelineJob)->dict:
         if job.job_type=="RESEARCH":result=_run_research(db,job)
         elif job.job_type=="STRATEGY":result=_run_strategy(db,job)
         elif job.job_type=="SESSION_PLAN":result=_run_plan(db,job)
+        elif job.job_type=="MEDIA_INDEX":result=_run_media_index(db,job)
         elif job.job_type=="MEDIA":result=_run_media_stage(db,job)
         elif job.job_type=="MEDIA_SELECT_OR_GENERATE":
             result=media_worker.execute_media_job(db,job)
