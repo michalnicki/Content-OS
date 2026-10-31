@@ -1,0 +1,79 @@
+/* Critical product shell overrides.
+   Kept separate from legacy styles.css so the product shell is deterministic. */
+
+html,body{width:100%;min-width:0;margin:0}
+body{overflow-x:hidden}
+.shell{
+  display:grid!important;
+  grid-template-columns:236px minmax(0,1fr)!important;
+  width:100%!important;
+  min-width:0!important;
+  min-height:100vh;
+}
+.sidebar{
+  grid-column:1!important;
+  width:auto!important;
+  min-width:0!important;
+  box-sizing:border-box;
+}
+.shell>main{
+  grid-column:2!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:none!important;
+  box-sizing:border-box!important;
+  display:block!important;
+  padding:26px 34px 42px!important;
+  overflow-x:hidden!important;
+}
+.shell>main>.topbar{
+  display:flex!important;
+  width:100%!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+}
+.shell>main>.view{
+  display:none!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:none!important;
+  box-sizing:border-box!important;
+}
+.shell>main>.view.active{display:block!important}
+#dashboardView,#calendarView,#libraryView,#analyticsView,#settingsView{
+  width:100%!important;
+  min-width:0!important;
+  max-width:none!important;
+}
+.mobile-nav{display:none!important}
+
+.asset-grid{
+  display:grid!important;
+  grid-template-columns:repeat(auto-fill,minmax(185px,1fr))!important;
+  width:100%!important;
+  min-width:0!important;
+}
+.library-workspace,.library-hero,.analytics-hero,.analytics-layout,.analytics-intelligence-grid,
+.strategy-summary,.calendar-grid,.calendar-hero,.system-overview,.queue,.review-hero-head{
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+}
+.system-overview-main{display:flex!important}
+
+.sidebar-themes{display:flex!important;gap:6px;padding:0 5px 9px}
+.sidebar-themes button{width:28px;height:28px;display:grid!important;place-items:center;border-radius:8px}
+.sidebar-themes button.active{border-color:var(--accent)!important;background:var(--accent-faint)!important}
+
+@media(max-width:850px){
+  .shell{grid-template-columns:minmax(0,1fr)!important}
+  .sidebar{display:none!important}
+  .shell>main{grid-column:1!important;padding:18px!important}
+  .mobile-nav{
+    display:grid!important;
+    position:fixed;
+    z-index:80;
+    left:10px;right:10px;bottom:10px;
+    grid-template-columns:repeat(5,1fr);
+  }
+}
