@@ -8,6 +8,7 @@ import urllib.request
 
 from playwright.sync_api import sync_playwright
 
+os.makedirs("artifacts",exist_ok=True)
 PORT=int(os.getenv("PORT","8000"))
 BASE=f"http://127.0.0.1:{PORT}"
 
@@ -48,7 +49,7 @@ try:
         page.on("console",lambda msg: console_errors.append(msg.text) if msg.type=="error" else None)
         page.goto(BASE,wait_until="networkidle")
         page.locator(".sidebar").wait_for(state="visible")
-        assert page.locator(".mobile-nav").evaluate("el => getComputedStyle(el).display")==="none"
+        assert page.locator(".mobile-nav").evaluate("el => getComputedStyle(el).display")=="none"
         main_box=page.locator(".shell > main").bounding_box()
         sidebar_box=page.locator(".sidebar").bounding_box()
         assert main_box and sidebar_box
