@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
 from app.models import Asset, ContentSession, EditorialSlot, PerformanceSnapshot, Profile, ProfilePolicy, ReviewOption
-from app.services import media_intelligence, review_service, session_planner, strategy_engine
+from app.services import autonomy, media_intelligence, review_service, session_planner, strategy_engine
 from app.research.topics import build_topics
 
 
@@ -159,6 +159,74 @@ class ContentOSTestCase(unittest.TestCase):
         topics=build_topics(self.db,profile,12)
         self.assertIn("wedding",topics)
         self.assertIn("automotive",topics)
+
+    def test_autonomous_vertical_slice_reaches_human_review(self):
+        policy=self.db.get(ProfilePolicy,"test")
+        policy.allowed_formats_json=json.dumps(["photo"])
+        policy.daily_post_cap=1
+        self.db.add(policy)
+        self.db.add_all([
+            Asset(
+                profile_id="test",source="local_folder",path="/tmp/w1.jpg",filename="w1.jpg",
+                media_type="image",content_hash="w1",status="AI_REVIEWED",ai_score=93,
+                tags=json.dumps({"vision":{"subject":"wedding couple outdoors","tags":["wedding","couple"],"issues":[],"suggested_formats":["photo"]}})
+            ),
+            Asset(
+                profile_id="test",source="local_folder",path="/tmp/w2.jpg",filename="w2.jpg",
+                media_type="image",content_hash="w2",status="AI_REVIEWED",ai_score=89,
+                tags=json.dumps({"vision":{"subject":"wedding portrait","tags":["wedding","portrait"],"issues":[],"suggested_formats":["photo"]}})
+            ),
+            Asset(
+                profile_id="test",source="local_folder",path="/tmp/w3.jpg",filename="w3.jpg",
+                media_type="image",content_hash="w3",status="AI_REVIEWED",ai_score=86,
+                tags=json.dumps({"vision":{"subject":"wedding ceremony detail","tags":["wedding","ceremony"],"issues":[],"suggested_formats":["photo"]}})
+            ),
+        ])
+        self.db.commit()
+        fake_strategy={
+            "profile_id":"test","generated_at":datetime.utcnow().isoformat(),"horizon_days":30,
+            "frequency":{"posts_per_week":1.0,"target_posts":1,"confidence":"medium","basis":{}},
+            "allocation":{"proven":1,"adjacent":0,"experiments":0},
+            "formats":{"mix":{"photo":1.0},"confidence":"medium","performance":[]},
+            "timing":{"slots":[],"confidence":"low"},
+            "themes":[
+                {"theme":"wedding","performance_score":9.0,"performance_confidence":0.8,
+                 "market_score":0.0,"market_confidence":0.0,"priority_score":9.0,
+                 "events":[],"sources":[]}
+            ],
+            "policy":{},
+        }
+        def fake_copy(db,slot):
+            options=db.query(ReviewOption).filter(
+                ReviewOption.slot_id==slot.id,
+                ReviewOption.status=="COPY_PENDING"
+            ).all()
+            for option in options:
+                option.caption="Test caption"
+                option.status="READY"
+                db.add(option)
+            slot.status="WAITING_FOR_HUMAN"
+            db.add(slot);db.commit()
+            return {"slot_id":slot.id,"updated":len(options),"option_ids":[x.id for x in options]}
+        session=autonomy.create_cycle(self.db,"test","CI vertical slice")
+        with patch("app.services.job_runner._run_research",return_value={"ok":True}), \
+             patch("app.services.job_runner.strategy_engine.build_strategy",return_value=fake_strategy), \
+             patch("app.services.session_planner.build_strategy",return_value=fake_strategy), \
+             patch("app.services.job_runner.library_indexer.process_batch",return_value={"processed":0,"remaining_estimate":0,"errors":[]}), \
+             patch("app.services.job_runner.copy_agent.write_slot_copy",side_effect=fake_copy):
+            for _ in range(20):
+                autonomy.tick(self.db)
+                self.db.refresh(session)
+                if session.status=="WAITING_FOR_HUMAN":
+                    break
+        self.db.refresh(session)
+        self.assertEqual(session.status,"WAITING_FOR_HUMAN")
+        slot=self.db.query(EditorialSlot).filter(EditorialSlot.session_id==session.id).one()
+        self.assertEqual(slot.status,"WAITING_FOR_HUMAN")
+        options=self.db.query(ReviewOption).filter(ReviewOption.slot_id==slot.id,ReviewOption.status=="READY").all()
+        self.assertGreaterEqual(len(options),1)
+        self.assertLessEqual(len(options),3)
+        self.assertTrue(all(x.caption=="Test caption" for x in options))
 
     def test_last_rejected_review_option_closes_slot(self):
         session=ContentSession(profile_id="test",status="WAITING_FOR_HUMAN")
