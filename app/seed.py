@@ -4,6 +4,7 @@ import os
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from .models import Profile, ProfilePolicy, Post
+from .preview_fixtures import seed_preview_fixtures
 
 PROFILE_DATA = [
     dict(
@@ -84,3 +85,6 @@ def seed(db: Session):
             Post(profile_id="kulinarny", title="Makaron", format="carousel", category="recipe", caption="Testowy wpis kulinarny.", platforms=json.dumps(["facebook"]), status="WAITING_FOR_HUMAN", publish_at=now + timedelta(days=3)),
         ])
         db.commit()
+
+    # This is independently gated from the legacy local demo switch and is safe for Render.
+    seed_preview_fixtures(db)

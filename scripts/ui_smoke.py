@@ -23,6 +23,11 @@ def wait_for_server(timeout=25):
             time.sleep(.4)
     raise RuntimeError("Preview server did not become healthy")
 
+def assert_rendered_image(page, selector):
+    image=page.locator(selector).first
+    image.wait_for(state="visible")
+    assert image.evaluate("el => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0"), selector
+
 env=os.environ.copy()
 env.update({
     "PYTHONPATH":".",
@@ -31,6 +36,7 @@ env.update({
     "CONTENT_OS_AUTOPUBLISH_ENABLED":"false",
     "CONTENT_OS_BACKGROUND_INDEX_ENABLED":"false",
     "CONTENT_OS_MASTER_ARCHIVE_ENABLED":"false",
+    "CONTENT_OS_DEMO_FIXTURES_ENABLED":"true",
 })
 proc=subprocess.Popen(
     [sys.executable,"-m","uvicorn","app.main:app","--host","127.0.0.1","--port",str(PORT)],
@@ -43,7 +49,7 @@ try:
     with sync_playwright() as p:
         browser=p.chromium.launch()
 
-        # Desktop regression checks
+        # Desktop regression checks, including a loaded repository-safe fixture image.
         page=browser.new_page(viewport={"width":1440,"height":1000})
         console_errors=[]
         page.on("console",lambda msg: console_errors.append(msg.text) if msg.type=="error" else None)
@@ -57,14 +63,26 @@ try:
         assert main_box["x"]>=sidebar_box["width"]-2, (main_box,sidebar_box)
         assert page.locator("[data-view='dashboard']").first.is_visible()
         assert page.locator("[data-theme-choice='soft-ember']").count()>=1
+        assert "Demo · Studio North" in page.locator("#profileSelect").input_value() or page.locator("#profileSelect").locator("option:checked").inner_text().startswith("Demo")
+        assert_rendered_image(page, "#activeReviewCard img")
         page.locator("[data-view='library']").first.click()
         page.locator("#libraryView").wait_for(state="visible")
         lib_box=page.locator("#libraryView").bounding_box()
         assert lib_box and lib_box["width"]>900, lib_box
+        assert_rendered_image(page, "#assetGrid img")
+        page.locator("[data-view='calendar']").first.click()
+        page.locator("#calendarView").wait_for(state="visible")
+        assert "Warm studio notes" in page.locator("#calendarView").inner_text()
+        page.locator("[data-view='analytics']").first.click()
+        page.locator("#analyticsView").wait_for(state="visible")
+        assert "12" in page.locator("#analyticsView").inner_text()
+        page.locator("[data-view='ads']").first.click()
+        page.locator("#adsView").wait_for(state="visible")
+        assert "TEST_CREATIVE" in page.locator("#adsView").inner_text()
         assert not console_errors, console_errors
         page.screenshot(path="artifacts/ui-desktop.png",full_page=True)
 
-        # Mobile regression checks
+        # Mobile regression checks include the same actual image, not just layout dimensions.
         mobile=browser.new_page(viewport={"width":390,"height":844})
         mobile_errors=[]
         mobile.on("console",lambda msg: mobile_errors.append(msg.text) if msg.type=="error" else None)
@@ -72,6 +90,7 @@ try:
         assert mobile.locator(".sidebar").evaluate("el => getComputedStyle(el).display")=="none"
         assert mobile.locator(".mobile-nav").evaluate("el => getComputedStyle(el).display")!="none"
         assert mobile.locator(".mobile-nav [data-view='dashboard']").is_visible()
+        assert_rendered_image(mobile, "#activeReviewCard img")
         mobile.locator(".mobile-nav [data-view='analytics']").click()
         mobile.locator("#analyticsView").wait_for(state="visible")
         main_mobile=mobile.locator(".shell > main").bounding_box()

@@ -3,13 +3,26 @@
 The repository includes `render.yaml` for a safe preview service built from `dev`.
 
 The preview is intentionally not production:
-- separate ephemeral SQLite database,
+- separate SQLite database,
 - autonomy off,
 - autopublish off,
 - background indexing off,
 - master archive off,
 - no production social credentials,
-- no ComfyUI / LM Studio / RTX dependency.
+- no ComfyUI / LM Studio / RTX dependency,
+- deterministic repository-safe demo fixtures enabled only through `CONTENT_OS_DEMO_FIXTURES_ENABLED=true`.
+
+## Demo fixture behavior
+
+Render starts with a clearly labelled **Demo · Studio North** profile. Its bundled original fixture images and all related Review, Calendar, Analytics and Ads rows are marked as `preview_fixture` / `DEMO_FIXTURE:`; they never require Drive, Meta or local media.
+
+To reset just that fixture namespace locally or in a preview shell:
+
+```bash
+CONTENT_OS_DEMO_FIXTURES_ENABLED=true python scripts/reseed_preview.py
+```
+
+The command deletes and recreates only the preview fixture records. It does not delete ordinary profiles, media or posts. Normal application starts do not create fixtures unless the dedicated environment flag is explicitly enabled.
 
 ## One-time activation
 

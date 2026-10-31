@@ -23,6 +23,8 @@ services:
         value: "false"
       - key: CONTENT_OS_TELEGRAM_REVIEW_ENABLED
         value: "false"
+      - key: CONTENT_OS_DEMO_FIXTURES_ENABLED
+        value: "true"
       - key: CONTENT_OS_PREVIEW_AUTH_ENABLED
         value: "true"
       - key: CONTENT_OS_PREVIEW_USER
