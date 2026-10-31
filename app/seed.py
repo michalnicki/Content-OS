@@ -56,7 +56,7 @@ PROFILE_POLICIES = {
         region="PL", language="pl", timezone="Europe/Warsaw",
         autonomy_enabled=False, analytics_enabled=True, publishing_enabled=False, daily_post_cap=3
     ),
-]
+}
 
 def seed(db: Session):
     existing = set(db.scalars(select(Profile.id)).all())
