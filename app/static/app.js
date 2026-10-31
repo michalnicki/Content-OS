@@ -1,6 +1,6 @@
 const initialNow=new Date();
 const initialMonth=`${initialNow.getFullYear()}-${String(initialNow.getMonth()+1).padStart(2,'0')}-01`;
-const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], readiness: null, sessions: [], policy: null };
+const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], readiness: null, health: null, sessions: [], policy: null };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const fmtDate = (v) => v ? new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)) : 'bez terminu';
@@ -203,8 +203,10 @@ init().catch(e=>{console.error(e);toast('Nie udało się załadować dashboardu'
 
 async function loadIntegrations(){
   try{
-    [state.integrations,state.readiness]=await Promise.all([api('/api/integrations'),api('/api/readiness')]);
-    renderIntegrations();renderReadiness();
+    [state.integrations,state.readiness,state.health]=await Promise.all([
+      api('/api/integrations'),api('/api/readiness'),api('/api/system/health')
+    ]);
+    renderIntegrations();renderReadiness();renderSystemHealth();
   }catch(e){console.error(e);}
 }
 function renderReadiness(){
@@ -216,6 +218,31 @@ function renderReadiness(){
     return `<article class="integration-card"><div class="integration-head"><h3>${esc(i.label)}</h3><span class="integration-state ${cls}">${label}</span></div><div class="integration-detail">${esc(i.detail||'')}</div></article>`;
   }).join('');
 }
+function renderSystemHealth(){
+  const h=state.health;
+  const root=$('#systemHealthSummary');
+  const warn=$('#systemHealthWarnings');
+  if(!h||!root)return;
+  const runtime=h.runtime||{},pipe=h.pipeline||{};
+  const cards=[
+    ['Autonomia',runtime.autonomy_enabled?'ON':'OFF',runtime.autonomy_enabled?'ok':''],
+    ['Scheduler',runtime.scheduler_enabled?'ON':'OFF',runtime.scheduler_enabled?'ok':''],
+    ['Planner',runtime.planner_model?'gotowy':'brak modelu',runtime.planner_model?'ok':'warn'],
+    ['Vision',runtime.vision_model?'gotowy':'brak modelu',runtime.vision_model?'ok':'warn'],
+    ['Embeddingi',runtime.embedding_model?'gotowe':'fallback tagi',runtime.embedding_model?'ok':''],
+    ['Aktywne sesje',pipe.active_sessions||0,(pipe.active_sessions||0)>0?'ok':''],
+    ['Joby w toku',pipe.jobs_running||0,''],
+    ['Błędy jobów',pipe.jobs_failed||0,(pipe.jobs_failed||0)>0?'bad':'ok']
+  ];
+  root.innerHTML=cards.map(x=>`<article class="health-card ${x[2]}"><span>${esc(x[0])}</span><strong>${esc(x[1])}</strong></article>`).join('');
+  if(warn){
+    const warnings=h.warnings||[];
+    warn.innerHTML=warnings.length
+      ? warnings.map(x=>`<div class="health-warning">⚠ ${esc(x)}</div>`).join('')
+      : '<div class="health-ok">✓ Brak krytycznych ostrzeżeń</div>';
+  }
+}
+
 function renderIntegrations(){
   const root=$('#integrationsGrid'); if(!root) return;
   root.innerHTML=state.integrations.map(i=>{
