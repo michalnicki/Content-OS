@@ -109,3 +109,30 @@ def feedback_action(db:Session,option_id:int,action:str,note:str="")->dict:
     db.add(ReviewFeedback(profile_id=slot.profile_id,slot_id=slot.id,option_id=option.id,action=action,note=note[:2000]))
     db.commit()
     return {"slot_id":slot.id,"option_id":option.id,"action":action}
+
+
+def modify_option(db:Session,option_id:int,caption:str,note:str="")->dict:
+    option=db.get(ReviewOption,option_id)
+    if not option:
+        raise RuntimeError("Review option not found")
+    if option.status!="READY":
+        raise RuntimeError("Only READY review options can be edited")
+    slot=db.get(EditorialSlot,option.slot_id)
+    if not slot:
+        raise RuntimeError("Editorial slot not found")
+    new_caption=str(caption or "").strip()
+    if not new_caption:
+        raise ValueError("Caption cannot be empty")
+    option.caption=new_caption
+    db.add(option)
+    db.add(ReviewFeedback(
+        profile_id=slot.profile_id,slot_id=slot.id,option_id=option.id,
+        action="MODIFY",note=(note.strip() or "Manual copy edit")[:2000]
+    ))
+    db.commit()
+    return {
+        "slot_id":slot.id,
+        "option_id":option.id,
+        "status":option.status,
+        "caption":option.caption,
+    }
