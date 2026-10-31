@@ -212,6 +212,7 @@ class ContentOSTestCase(unittest.TestCase):
         with patch("app.services.job_runner._run_research",return_value={"ok":True}), \
              patch("app.services.job_runner.strategy_engine.build_strategy",return_value=fake_strategy), \
              patch("app.services.session_planner.build_strategy",return_value=fake_strategy), \
+             patch("app.services.job_runner.creative_planner.enrich_session",return_value={"updated":1,"missing_slot_ids":[]}), \
              patch("app.services.job_runner.library_indexer.process_batch",return_value={"processed":0,"remaining_estimate":0,"errors":[]}), \
              patch("app.services.job_runner.copy_agent.write_slot_copy",side_effect=fake_copy):
             for _ in range(20):
