@@ -1,7 +1,7 @@
 from __future__ import annotations
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -105,7 +105,7 @@ def synthesize(db:Session,profile_id:str,limit:int=12)->dict:
             if not value:return None
             try:
                 dt=datetime.fromisoformat(str(value).replace("Z","+00:00"))
-                return dt.replace(tzinfo=None) if dt.tzinfo is None else dt.astimezone().replace(tzinfo=None)
+                return dt.replace(tzinfo=None) if dt.tzinfo is None else dt.astimezone(timezone.utc).replace(tzinfo=None)
             except Exception:return None
         row=ResearchSignal(
             profile_id=profile_id,source="research_synthesizer",
