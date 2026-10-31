@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
 from app.models import Asset, ContentSession, EditorialSlot, PerformanceSnapshot, Profile, ProfilePolicy, ReviewOption
-from app.services import autonomy, media_intelligence, review_service, session_planner, strategy_engine
+from app.services import autonomy, calendar_service, media_intelligence, review_service, session_planner, strategy_engine
 from app.research.topics import build_topics
 
 
@@ -266,6 +266,29 @@ class ContentOSTestCase(unittest.TestCase):
             ReviewFeedback.action=="MODIFY"
         ).one()
         self.assertEqual(feedback.note,"manual correction")
+
+    def test_calendar_reschedule_keeps_slot_and_post_in_sync(self):
+        from app.models import Post
+        session=ContentSession(profile_id="test",status="WAITING_FOR_HUMAN")
+        self.db.add(session);self.db.flush()
+        original=datetime.now()+timedelta(days=2)
+        post=Post(
+            profile_id="test",title="Scheduled",format="photo",category="test",
+            caption="copy",platforms='["instagram"]',status="SCHEDULED",publish_at=original
+        )
+        self.db.add(post);self.db.flush()
+        slot=EditorialSlot(
+            session_id=session.id,profile_id="test",slot_key="drag",status="SCHEDULED",
+            scheduled_for=original,theme="scheduled",format="photo",platform="instagram",
+            post_id=post.id
+        )
+        self.db.add(slot);self.db.commit()
+        moved=original+timedelta(days=3)
+        result=calendar_service.reschedule_slot(self.db,slot.id,moved)
+        self.assertEqual(result["id"],slot.id)
+        self.db.refresh(slot);self.db.refresh(post)
+        self.assertEqual(slot.scheduled_for,moved)
+        self.assertEqual(post.publish_at,moved)
 
     def test_approve_materializes_scheduled_post(self):
         session=ContentSession(profile_id="test",status="WAITING_FOR_HUMAN")
