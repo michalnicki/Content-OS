@@ -59,6 +59,22 @@ window.renderAnalyticsDashboard=function(){
       '<article><span>Pokrycie kalendarza</span><strong>'+coverage+' dni</strong><small>'+(coverage>=21?'OK':'do uzupełnienia')+'</small></article>'+
       '<article class="strategy-formats"><span>Miks formatów</span><div>'+formats+'</div><small>'+esc(s.format_confidence||'low')+' confidence</small></article>';
   }
+  const evidence=document.getElementById('strategyEvidence');
+  if(evidence){
+    const s=data.strategy||{};
+    const trials=(s.frequency_trials||[]).map(x=>'<span class="evidence-chip">'+esc(x.posts_per_week+' / tydz · '+x.weeks+' tyg · score '+Number(x.median_total_outcome||0).toFixed(0))+'</span>').join('');
+    const themes=(s.top_themes||[]).map(x=>{
+      const source=(x.sources||[]).join(', ')||'owned data';
+      return '<div class="evidence-row"><div><strong>'+esc(x.theme||'')+'</strong><span>'+esc(source)+'</span></div><div class="evidence-metrics"><span>perf '+Number(x.performance_score||0).toFixed(2)+'</span><span>market '+Number(x.market_score||0).toFixed(1)+'</span><span>feedback '+Number(x.feedback_score||0).toFixed(1)+'</span></div></div>';
+    }).join('');
+    const formats=(s.format_performance||[]).map(x=>'<span class="evidence-chip">'+esc(x.format)+' · n='+Number(x.samples||0)+' · med '+Number(x.median_outcome||0).toFixed(0)+'</span>').join('');
+    const timing=(s.timing_slots||[]).slice(0,4).map(x=>'<span class="evidence-chip">dzień '+Number(x.weekday)+', '+String(x.hour).padStart(2,'0')+':00 · n='+Number(x.samples||0)+'</span>').join('');
+    evidence.innerHTML=
+      '<div class="evidence-block"><span class="evidence-title">Próby częstotliwości</span><div class="evidence-chips">'+(trials||'<span class="muted">Za mało danych</span>')+'</div></div>'+
+      '<div class="evidence-block"><span class="evidence-title">Priorytety tematów</span><div class="evidence-rows">'+(themes||'<div class="muted">Brak rankingu</div>')+'</div></div>'+
+      '<div class="evidence-block"><span class="evidence-title">Formaty</span><div class="evidence-chips">'+(formats||'<span class="muted">Brak danych</span>')+'</div></div>'+
+      '<div class="evidence-block"><span class="evidence-title">Najlepsze sloty czasowe</span><div class="evidence-chips">'+(timing||'<span class="muted">Brak danych</span>')+'</div></div>';
+  }
   const themes=document.getElementById('themeChart');
   if(themes){
     const rows=data.top_themes||[],max=Math.max(1,...rows.map(x=>(x.median_views||0)+(x.median_reach||0)+(x.median_engagement||0)));
