@@ -26,7 +26,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, readiness, mobile_review, db_migrations, profile_policy
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, readiness, mobile_review, db_migrations, profile_policy, video_intelligence
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -230,10 +230,13 @@ def asset_preview(asset_id: int, db: Session = Depends(get_db)):
     asset = db.get(Asset, asset_id)
     if not asset:
         raise HTTPException(404, "Asset not found")
-    if asset.media_type != "image":
-        raise HTTPException(415, "Preview currently supports images only")
+    if asset.media_type not in {"image","video"}:
+        raise HTTPException(415, "Preview supports image/video assets")
     try:
-        if asset.source == "google_drive" and asset.path.startswith("drive:"):
+        if asset.media_type=="video":
+            source=video_intelligence.poster_for(asset)
+            path=thumbnail_for(asset.id,str(source))
+        elif asset.source == "google_drive" and asset.path.startswith("drive:"):
             source = google_drive_api.thumbnail_file(asset.path[6:])
             path = thumbnail_for(asset.id, str(source))
         else:
