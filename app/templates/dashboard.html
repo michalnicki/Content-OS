@@ -16,6 +16,7 @@
         <button class="nav" data-view="calendar"><span class="nav-icon">▦</span><span>Kalendarz</span></button>
         <button class="nav" data-view="library"><span class="nav-icon">▧</span><span>Biblioteka</span></button>
         <button class="nav" data-view="analytics"><span class="nav-icon">⌁</span><span>Analityka</span></button>
+        <button class="nav" data-view="ads"><span class="nav-icon">◎</span><span>Ads</span></button>
         <button class="nav" data-view="settings"><span class="nav-icon">⚙</span><span>System</span></button>
       </nav>
       <div class="sidebar-footer">
@@ -33,6 +34,7 @@
       <button class="nav" data-view="calendar"><span>▦</span><small>Kalendarz</small></button>
       <button class="nav" data-view="library"><span>▧</span><small>Biblioteka</small></button>
       <button class="nav" data-view="analytics"><span>⌁</span><small>Analityka</small></button>
+      <button class="nav" data-view="ads"><span>◎</span><small>Ads</small></button>
       <button class="nav" data-view="settings"><span>⚙</span><small>System</small></button>
     </div>
 
@@ -50,6 +52,9 @@
           <div class="view-actions" data-for-view="library">
             <button id="folderBtn" class="button secondary">Źródło lokalne</button>
             <button id="scanBtn" class="button primary">Skanuj</button>
+          </div>
+          <div class="view-actions" data-for-view="ads">
+            <button id="adsGenerateBtn" class="button primary">Znajdź kandydatów do promocji</button>
           </div>
         </div>
       </header>
@@ -175,6 +180,74 @@
           <div class="panel-head"><h3>Aktualne sygnały researchu</h3><span>14 dni</span></div>
           <div id="researchSignals" class="signal-list"></div>
         </article>
+      </section>
+
+
+      <section id="adsView" class="view">
+        <div class="ads-hero">
+          <div>
+            <span class="eyebrow">PAID GROWTH CONTROL</span>
+            <h2>Ads</h2>
+            <p>Content OS łączy organic performance, paid i revenue, żeby rekomendować co promować i kiedy skalować.</p>
+          </div>
+          <div class="ads-mode-card">
+            <span>Tryb</span>
+            <strong id="adsModeLabel">Recommend</strong>
+            <small id="adsWriteStatus">Zewnętrzne write’y wyłączone</small>
+          </div>
+        </div>
+
+        <div id="adsKpis" class="ads-kpis"></div>
+
+        <div class="ads-layout">
+          <section class="ads-main">
+            <article class="analytics-panel">
+              <div class="panel-head">
+                <div><h3>Rekomendacje AI</h3><p>Najlepsze kandydaty organiczne do kontrolowanego testu paid.</p></div>
+                <span id="adsPendingCount">0 oczekujących</span>
+              </div>
+              <div id="adsRecommendations" class="ads-recommendations"></div>
+            </article>
+
+            <article class="analytics-panel">
+              <div class="panel-head">
+                <div><h3>Ostatnie kreacje</h3><p>Policy gate i powiązanie z materiałem źródłowym.</p></div>
+                <span>ad-safe</span>
+              </div>
+              <div id="adsCreatives" class="ads-creatives"></div>
+            </article>
+          </section>
+
+          <aside class="ads-sidebar">
+            <article class="analytics-panel ads-policy-card">
+              <div class="panel-head"><h3>Granice autonomii</h3><span>guardrails</span></div>
+              <label><span>Tryb</span><select id="adsPolicyMode">
+                <option value="OBSERVE">Observe</option>
+                <option value="RECOMMEND">Recommend</option>
+                <option value="APPROVE">Approve</option>
+                <option value="AUTOPILOT">Autopilot</option>
+              </select></label>
+              <label><span>Max budżet / dzień</span><input id="adsMaxDaily" type="number" min="0" step="1"></label>
+              <label><span>Max test / dzień</span><input id="adsMaxTest" type="number" min="0" step="1"></label>
+              <label><span>Max wzrost / dzień</span><input id="adsMaxIncrease" type="number" min="0" max="500" step="1"></label>
+              <label><span>Max CPA</span><input id="adsMaxCpa" type="number" min="0" step=".01" placeholder="brak limitu"></label>
+              <label class="ads-policy-toggle"><span>Ad-safe gate</span><input id="adsSafeRequired" type="checkbox" checked></label>
+              <div class="ads-platforms">
+                <span>Platformy</span>
+                <label><input class="adsPlatform" type="checkbox" value="meta"> Meta</label>
+                <label><input class="adsPlatform" type="checkbox" value="tiktok"> TikTok</label>
+                <label><input class="adsPlatform" type="checkbox" value="google"> Google</label>
+              </div>
+              <button id="adsPolicySaveBtn" class="button primary">Zapisz limity</button>
+              <p class="ads-policy-note">Autopilot nie wykonuje zewnętrznych zmian, dopóki konektor write nie zostanie jawnie włączony i przetestowany.</p>
+            </article>
+
+            <article class="analytics-panel">
+              <div class="panel-head"><h3>Połączenia Ads</h3><span>read only</span></div>
+              <div id="adsConnectors" class="ads-connectors"></div>
+            </article>
+          </aside>
+        </div>
       </section>
 
       <section id="chatView" class="view">
