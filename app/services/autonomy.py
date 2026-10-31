@@ -97,10 +97,11 @@ def collect_external(db:Session,limit:int=4)->dict:
                     PipelineJob.id!=job.id,
                     PipelineJob.status.in_(["PENDING","RUNNING","WAITING_EXTERNAL"])
                 ).limit(1))
-                handoff={}
-                if not other_media:
-                    handoff["comfy_free"]=comfyui_api.free_memory(unload_models=True,free_cache=True)
-                    handoff["lmstudio_restore"]=lmstudio_manager.restore_for_ai_stage("quality")
+                handoff={
+                    "comfy_free":comfyui_api.free_memory(unload_models=True,free_cache=True)
+                }
+                handoff["next_stage"]="plan" if other_media else "quality"
+                handoff["lmstudio_restore"]=lmstudio_manager.restore_for_ai_stage(handoff["next_stage"])
                 job_queue.finish(db,job,{"generation":old,"collection":result,"gpu_handoff":handoff})
                 completed.append(job.id)
             elif result.get("errors") and not result.get("pending_prompt_ids"):
