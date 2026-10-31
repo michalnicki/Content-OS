@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models import (
-    AdActionLog, AdCreative, AdPerformanceSnapshot, AdPolicy, AdRecommendation,
+    AdActionLog, AdCampaign, AdCreative, AdGroup, AdPerformanceSnapshot, AdPolicy, AdRecommendation,
     Asset, BusinessEvent, PerformanceSnapshot, Post, PostAsset
 )
 
@@ -269,10 +269,54 @@ def decide_recommendation(db:Session,recommendation_id:int,decision:str,note:str
     row.status="APPROVED" if decision=="APPROVE" else "REJECTED"
     row.decided_at=datetime.utcnow()
     db.add(row)
+
+    campaign_id=None
+    group_id=None
+    creative_id=None
+    if decision=="APPROVE":
+        try: proposed=json.loads(row.proposed_json or "{}")
+        except Exception: proposed={}
+        post=db.get(Post,row.post_id) if row.post_id else None
+        asset_id=proposed.get("asset_id")
+        asset=db.get(Asset,int(asset_id)) if asset_id else None
+        gate=policy_gate(db,row.profile_id,post,asset,post.caption if post else "","","",post.content_tier if post else "STANDARD")
+        if policy.ad_safe_required and not gate["ad_safe"]:
+            row.status="BLOCKED"
+            db.add(row);db.commit()
+            raise ValueError("Recommendation no longer passes ad-safe policy gate")
+        budget=min(float(proposed.get("daily_budget") or 0),float(policy.max_test_daily_budget or 0),float(policy.max_daily_budget or 0))
+        campaign=AdCampaign(
+            profile_id=row.profile_id,platform=row.platform,
+            name=f"Content OS test · {post.category or post.title or ('post '+str(post.id)) if post else 'creative'}",
+            objective=str(proposed.get("objective") or "TRAFFIC"),status="DRAFT",
+            daily_budget=budget,currency=policy.currency,
+        )
+        db.add(campaign);db.flush()
+        group=AdGroup(
+            campaign_id=campaign.id,profile_id=row.profile_id,
+            name="AI recommended test",status="DRAFT",daily_budget=budget,
+            targeting_json=json.dumps({"source":"content_os","profile_id":row.profile_id},ensure_ascii=False),
+        )
+        db.add(group);db.flush()
+        creative=AdCreative(
+            profile_id=row.profile_id,campaign_id=campaign.id,group_id=group.id,
+            post_id=post.id if post else None,asset_id=asset.id if asset else None,
+            platform=row.platform,content_tier=post.content_tier if post else "STANDARD",
+            status="DRAFT",ad_safe_status=gate["status"],
+            policy_gate_json=json.dumps(gate,ensure_ascii=False),
+            copy=post.caption if post else "",cta="",landing_url="",
+        )
+        db.add(creative);db.flush()
+        row.creative_id=creative.id
+        db.add(row)
+        campaign_id=campaign.id;group_id=group.id;creative_id=creative.id
+
     action=AdActionLog(
         profile_id=row.profile_id,platform=row.platform,entity_type="recommendation",
         entity_id=str(row.id),action=decision,actor="human",
-        status="APPROVED" if decision=="APPROVE" else "REJECTED",
+        status=row.status,
+        before_json="{}",
+        after_json=json.dumps({"campaign_id":campaign_id,"group_id":group_id,"creative_id":creative_id},ensure_ascii=False),
         reason=note or row.rationale,
     )
     db.add(action)
@@ -280,7 +324,8 @@ def decide_recommendation(db:Session,recommendation_id:int,decision:str,note:str
     if decision=="APPROVE" and policy.external_writes_enabled:
         external_action="CONNECTOR_NOT_IMPLEMENTED"
     db.commit()
-    return {"id":row.id,"status":row.status,"external_action":external_action}
+    return {"id":row.id,"status":row.status,"campaign_id":campaign_id,"group_id":group_id,
+            "creative_id":creative_id,"external_action":external_action}
 
 
 def summary(db:Session,profile_id:str,days:int=30)->dict:
