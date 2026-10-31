@@ -307,7 +307,7 @@ async function loadIntegrations(){
       api('/api/integrations'),api('/api/readiness'),api('/api/system/health'),
       api('/api/publication/unknown?profile_id='+encodeURIComponent(state.profileId))
     ]);
-    renderIntegrations();renderReadiness();renderSystemHealth();renderPublicationExceptions();renderShellStatus();
+    renderIntegrations();renderReadiness();renderSystemHealth();renderSystemOverview();renderPublicationExceptions();renderShellStatus();
   }catch(e){console.error(e);}
 }
 function renderReadiness(){
@@ -363,6 +363,25 @@ function renderSystemHealth(){
   }
 }
 
+function renderSystemOverview(){
+  const root=$('#systemOverview'); if(!root)return;
+  const h=state.health||{},runtime=h.runtime||{},pipe=h.pipeline||{};
+  const blockers=(state.readiness?.items||[]).filter(x=>x.required&&!x.ready);
+  const active=(state.sessions||[]).filter(x=>['NEW','QUEUED','RUNNING','STRATEGY_READY','PLANNED'].includes(String(x.status||''))).length;
+  const errors=Number(pipe.jobs_failed||0)+(state.publicationUnknown||[]).length;
+  const overall=errors>0||blockers.length?'attention':'healthy';
+  const title=overall==='healthy'?'System działa prawidłowo':'System wymaga uwagi';
+  const detail=overall==='healthy'
+    ? (active?active+' aktywne sesje · pipeline pracuje':'Brak krytycznych problemów')
+    : (errors?errors+' problemów operacyjnych':blockers.length+' wymaganych elementów niegotowych');
+  root.innerHTML='<div class="system-overview-main '+overall+'"><div class="system-overview-icon">'+(overall==='healthy'?'✓':'!')+'</div><div><span class="eyebrow">CONTENT OS STATUS</span><h2>'+esc(title)+'</h2><p>'+esc(detail)+'</p></div></div>'+
+    '<div class="system-overview-metrics">'+
+      '<article><span>Autonomia</span><strong>'+(runtime.autonomy_enabled?'ON':'OFF')+'</strong></article>'+
+      '<article><span>Scheduler</span><strong>'+(runtime.scheduler_enabled?'ON':'OFF')+'</strong></article>'+
+      '<article><span>Sesje</span><strong>'+active+'</strong></article>'+
+      '<article><span>Problemy</span><strong>'+errors+'</strong></article>'+
+    '</div>';
+}
 function renderIntegrations(){
   const root=$('#integrationsGrid'); if(!root) return;
   root.innerHTML=state.integrations.map(i=>{
