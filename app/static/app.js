@@ -162,7 +162,7 @@ function renderAds(){
   if($('#adsMaxIncrease'))$('#adsMaxIncrease').value=policy.max_daily_increase_pct??30;
   if($('#adsMaxCpa'))$('#adsMaxCpa').value=policy.max_cpa??'';
   if($('#adsSafeRequired'))$('#adsSafeRequired').checked=policy.ad_safe_required!==false;
-  $('.adsPlatform').forEach(x=>x.checked=(policy.allowed_platforms||[]).includes(x.value));
+  document.querySelectorAll('.adsPlatform').forEach(x=>x.checked=(policy.allowed_platforms||[]).includes(x.value));
 }
 
 async function generateAdsRecommendations(){
@@ -176,7 +176,7 @@ async function generateAdsRecommendations(){
 }
 
 async function saveAdsPolicy(){
-  const platforms=$('.adsPlatform').filter(x=>x.checked).map(x=>x.value);
+  const platforms=[...document.querySelectorAll('.adsPlatform')].filter(x=>x.checked).map(x=>x.value);
   const body={
     mode:$('#adsPolicyMode')?.value||'RECOMMEND',
     max_daily_budget:Number($('#adsMaxDaily')?.value||0),
