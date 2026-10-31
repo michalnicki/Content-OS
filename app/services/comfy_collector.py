@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..ingest import sha256_file
-from ..models import Asset, EditorialSlot, PipelineJob
+from ..models import Asset, EditorialSlot, PipelineJob, SlotAsset
 from . import comfyui_api
 
 def _output_root() -> Path:
@@ -57,11 +57,15 @@ def collect_generated_assets(db:Session,job:PipelineJob)->dict:
                 ))
                 if existing:
                     registered.append(existing)
+                    link=db.scalar(select(SlotAsset).where(SlotAsset.slot_id==slot_id,SlotAsset.asset_id==existing.id))
+                    if not link:
+                        db.add(SlotAsset(slot_id=slot_id,asset_id=existing.id,profile_id=job.profile_id,origin="comfyui",status="CANDIDATE"))
                     continue
                 media_type="video" if path.suffix.lower() in {".mp4",".mov",".webm",".m4v"} else "image"
                 asset=Asset(profile_id=job.profile_id,source="comfyui",path=str(path),
                             filename=path.name,media_type=media_type,content_hash=digest)
                 db.add(asset);db.flush();registered.append(asset)
+                db.add(SlotAsset(slot_id=slot_id,asset_id=asset.id,profile_id=job.profile_id,origin="comfyui",status="CANDIDATE"))
             db.commit()
         except Exception as exc:
             db.rollback();errors.append({"prompt_id":prompt_id,"error":str(exc)})
