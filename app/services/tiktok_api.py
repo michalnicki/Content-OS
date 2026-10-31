@@ -28,7 +28,13 @@ def status(test: bool = False) -> IntegrationStatus:
         if test:
             try:
                 info=_post("/v2/post/publish/creator_info/query/")
-                connected=True; detail=f"TikTok: {info.get('data',{}).get('creator_username','połączony')}"
+                connected=True
+                username=info.get("data",{}).get("creator_username","połączony")
+                analytics=analytics_status()
+                detail=f"TikTok: {username}; " + (
+                    "video.list metrics OK" if analytics.get("available")
+                    else f"posting OK, analytics unavailable: {analytics.get('detail','missing video.list scope')}"
+                )
             except Exception as exc: detail=str(exc)
     return IntegrationStatus("tiktok","TikTok",configured,connected,detail,
                              ["Direct Post video", "Direct Post photo", "status publikacji", "Display API video.list metrics"])
