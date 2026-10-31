@@ -915,15 +915,12 @@ def database_migrations():
 @app.get("/api/profiles/{profile_id}/policy", response_model=ProfilePolicyOut)
 def get_profile_policy(profile_id:str, db:Session=Depends(get_db)):
     if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
-    return profile_policy.as_dict(db.get(ProfilePolicy,profile_id))
+    return profile_policy.as_dict(profile_policy.ensure(db,profile_id))
 
 @app.patch("/api/profiles/{profile_id}/policy", response_model=ProfilePolicyOut)
 def update_profile_policy(profile_id:str, payload:ProfilePolicyUpdate, db:Session=Depends(get_db)):
     if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
-    row=db.get(ProfilePolicy,profile_id)
-    if not row:
-        row=ProfilePolicy(profile_id=profile_id)
-        db.add(row)
+    row=profile_policy.ensure(db,profile_id)
     data=payload.model_dump(exclude_none=True)
     if "allowed_formats" in data:
         allowed=[x for x in data.pop("allowed_formats") if x in {"photo","carousel","reel","text"}]
