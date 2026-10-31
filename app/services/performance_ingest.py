@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from ..models import PerformanceSnapshot
 from . import meta_api
+from .time_utils import parse_external_to_utc_naive
 
 SAFE_MEDIA_METRICS = ["views","reach","total_interactions","saved","shares"]
 
@@ -79,7 +80,7 @@ def ingest_instagram_performance(db: Session, profile_id: str, limit: int=50) ->
             ts=item.get("timestamp")
             published=None
             if ts:
-                try: published=datetime.fromisoformat(str(ts).replace("Z","+00:00")).replace(tzinfo=None)
+                try: published=parse_external_to_utc_naive(str(ts))
                 except Exception: pass
             caption=str(item.get("caption") or "")
             theme=(caption.split("\n",1)[0][:120] if caption else str(item.get("media_product_type") or item.get("media_type") or "post").lower())
@@ -120,7 +121,7 @@ def ingest_facebook_performance(db: Session, profile_id: str, limit: int=50) -> 
             shares=int((item.get("shares") or {}).get("count") or 0)
             published=None
             if item.get("created_time"):
-                try:published=datetime.fromisoformat(str(item["created_time"]).replace("Z","+00:00")).replace(tzinfo=None)
+                try:published=parse_external_to_utc_naive(str(item["created_time"]))
                 except Exception:pass
             message=str(item.get("message") or "")
             theme=(message.split("\n",1)[0][:120] if message else "facebook post")
