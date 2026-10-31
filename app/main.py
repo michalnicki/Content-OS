@@ -26,7 +26,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -801,3 +801,17 @@ def autonomy_replenish(db:Session=Depends(get_db)):
 @app.post("/api/autonomy/tick")
 def autonomy_tick(db:Session=Depends(get_db)):
     return autonomy.tick(db)
+
+
+@app.get("/api/embeddings/status")
+def embeddings_status():
+    return {"available":embedding_service.available()}
+
+@app.post("/api/embeddings/{profile_id}/index")
+def index_profile_embeddings(profile_id:str, limit:int=Query(64,ge=1,le=512),
+                             force:bool=False, db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
+    try:
+        return embedding_service.index_assets(db,profile_id,limit,force)
+    except Exception as exc:
+        raise HTTPException(422,str(exc))
