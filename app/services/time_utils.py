@@ -6,11 +6,15 @@ from zoneinfo import ZoneInfo
 def timezone_name()->str:
     return os.getenv("CONTENT_OS_TIMEZONE","Europe/Warsaw").strip() or "Europe/Warsaw"
 
-def zone(name: str | None = None)->ZoneInfo:
+def zone(name: str | None = None):
+    target=(name or timezone_name()).strip()
     try:
-        return ZoneInfo((name or timezone_name()).strip())
+        return ZoneInfo(target)
     except Exception:
-        return ZoneInfo("UTC")
+        try:
+            return ZoneInfo("UTC")
+        except Exception:
+            return timezone.utc
 
 def local_now(name: str | None = None)->datetime:
     """Naive local datetime used for user-facing schedules stored in SQLite."""
