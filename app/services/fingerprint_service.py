@@ -4,7 +4,7 @@ from PIL import Image, ImageOps
 from sqlalchemy.orm import Session
 
 from ..models import Asset, AssetFingerprint
-from . import ai_quality
+from . import ai_quality, video_intelligence
 
 def dhash64(path:Path)->str:
     with Image.open(path) as original:
@@ -21,12 +21,12 @@ def dhash64(path:Path)->str:
     return f"{value:016x}"
 
 def ensure(db:Session,asset:Asset,force:bool=False)->AssetFingerprint|None:
-    if asset.media_type!="image":
+    if asset.media_type not in {"image","video"}:
         return None
     row=db.get(AssetFingerprint,asset.id)
     if row and not force:
         return row
-    path=ai_quality.resolve_image(asset)
+    path=video_intelligence.poster_for(asset) if asset.media_type=="video" else ai_quality.resolve_image(asset)
     h=dhash64(path)
     if not row:
         row=AssetFingerprint(asset_id=asset.id,profile_id=asset.profile_id,algorithm="dhash64",hash_hex=h)
