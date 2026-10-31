@@ -82,7 +82,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   document.getElementById('calendarPrev')?.addEventListener('click',()=>moveMonth(-1).catch(e=>toast(e.message)));
   document.getElementById('calendarNext')?.addEventListener('click',()=>moveMonth(1).catch(e=>toast(e.message)));
   document.getElementById('calendarToday')?.addEventListener('click',async()=>{
-    const n=new Date();state.calendarMonth=new Date(n.getFullYear(),n.getMonth(),1).toISOString().slice(0,10);
+    const n=new Date();state.calendarMonth=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-01`;
     state.calendar=await api('/api/calendar/'+state.profileId+'?month='+encodeURIComponent(state.calendarMonth));
     window.renderVisualCalendar();
   });
