@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session
 
 from ..models import ContentSession, EditorialSlot, PipelineJob, Profile
 from ..research import collect_research
+from ..research.topics import build_topics
+from ..research.synthesizer import synthesize
 from . import (
     copy_agent, job_queue, library_indexer, media_bridge, media_worker, performance_ingest,
     quality_orchestrator, session_planner, strategy_engine, theme_classifier, profile_policy
@@ -14,16 +16,6 @@ SUPPORTED={
     "RESEARCH","STRATEGY","SESSION_PLAN","MEDIA_INDEX","MEDIA","MEDIA_SELECT_OR_GENERATE",
     "QUALITY","COPY","REVIEW"
 }
-
-def _profile_topics(profile:Profile)->list[str]:
-    topics=[profile.name,profile.profile_type]
-    desc=(profile.description or "").replace("; ",",")
-    topics += [x.strip() for x in desc.split(",") if x.strip()]
-    seen=[]
-    for x in topics:
-        if x and x.casefold() not in {y.casefold() for y in seen}:
-            seen.append(x)
-    return seen[:12]
 
 def _run_research(db:Session,job:PipelineJob)->dict:
     profile=db.get(Profile,job.profile_id)
@@ -44,8 +36,13 @@ def _run_research(db:Session,job:PipelineJob)->dict:
         classification={"error":str(exc)}
     policy=profile_policy.get(db,job.profile_id)
     region=policy.region if policy else "PL"
-    research=collect_research(db,job.profile_id,_profile_topics(profile),region,20)
-    return {"performance":performance,"classification":classification,"research":research}
+    topics=build_topics(db,profile,12)
+    research=collect_research(db,job.profile_id,topics,region,20)
+    try:
+        synthesis=synthesize(db,job.profile_id,12)
+    except Exception as exc:
+        synthesis={"error":str(exc)}
+    return {"performance":performance,"classification":classification,"topics":topics,"research":research,"synthesis":synthesis}
 
 def _run_strategy(db:Session,job:PipelineJob)->dict:
     session=db.get(ContentSession,job.session_id)
