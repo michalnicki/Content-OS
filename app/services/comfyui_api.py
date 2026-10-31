@@ -48,3 +48,16 @@ def extract_output_files(history_payload: dict[str, Any], prompt_id: str) -> lis
                         "type":item.get("type","output"),
                     })
     return files
+
+
+def free_memory(unload_models: bool = True, free_cache: bool = True) -> dict[str, Any]:
+    payload={"unload_models":bool(unload_models),"free_memory":bool(free_cache)}
+    errors=[]
+    for endpoint in ("/free","/api/free"):
+        try:
+            r=httpx.post(f"{base_url()}{endpoint}",json=payload,timeout=30)
+            r.raise_for_status()
+            return {"ok":True,"endpoint":endpoint,"payload":payload}
+        except Exception as exc:
+            errors.append(f"{endpoint}: {exc}")
+    return {"ok":False,"errors":errors,"payload":payload}
