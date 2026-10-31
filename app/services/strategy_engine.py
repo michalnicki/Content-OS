@@ -20,6 +20,24 @@ def _theme_key(text: str) -> str:
     t=(text or "").strip().lower()
     return " ".join(t.split())[:120] or "unknown"
 
+
+def _signal_freshness(sig: ResearchSignal, now: datetime) -> float:
+    if sig.valid_until and sig.valid_until < now:
+        return 0.0
+    if sig.valid_from and sig.valid_from >= now:
+        return 1.0
+    age=max(0.0,(now-sig.observed_at).total_seconds()/86400.0)
+    kind=(sig.signal_type or "").lower()
+    if kind in {"news_momentum","rising_query","community_momentum"}:
+        half_life=10.0
+    elif kind in {"search_interest","synthesized_opportunity"}:
+        half_life=21.0
+    elif kind in {"public_holiday","calendar_event"}:
+        half_life=90.0
+    else:
+        half_life=30.0
+    return max(0.05,0.5 ** (age/half_life))
+
 def _outcome(p: PerformanceSnapshot) -> float:
     engagement=_safe(p.likes)+2*_safe(p.comments)+3*_safe(p.shares)+3*_safe(p.saves)+4*_safe(p.follows)
     return _safe(p.views)+0.65*_safe(p.reach)+4.0*engagement
@@ -89,8 +107,11 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         conf=max(0.0,min(1.0,_safe(sig.confidence,0.5)))
         score=max(0.0,_safe(sig.score,0.0))
         m=market[key]
-        m["score"]+=score*conf
-        m["confidence"]=max(m["confidence"],conf)
+        freshness=_signal_freshness(sig,now)
+        if freshness<=0:
+            continue
+        m["score"]+=score*conf*freshness
+        m["confidence"]=max(m["confidence"],conf*freshness)
         m["sources"].add(sig.source)
         if sig.valid_from:
             m["events"].append(sig.valid_from.isoformat())
