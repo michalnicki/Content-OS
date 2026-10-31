@@ -125,6 +125,7 @@ def select_for_slot(db: Session, slot: EditorialSlot, count: int | None = None) 
         "desired": desired,
         "coverage": coverage,
         "selected": selected,
+        "candidates": candidates[:max(12, desired * 3)],
         "candidates_considered": len(candidates),
         "note": "AI Vision metadata + quality + recent-use penalty + diversity. Vector embeddings not enabled yet.",
     }
