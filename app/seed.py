@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 import json
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from .models import Profile, Post
+from .models import Profile, ProfilePolicy, Post
 
 PROFILE_DATA = [
     dict(
@@ -27,11 +27,47 @@ PROFILE_DATA = [
     ),
 ]
 
+PROFILE_POLICIES = {
+    "michal": dict(
+        primary_platform="instagram",
+        allowed_formats_json=json.dumps(["photo","carousel","reel"]),
+        generation_mode="existing_media",
+        region="PL", language="pl", timezone="Europe/Warsaw",
+        autonomy_enabled=True, analytics_enabled=True, publishing_enabled=False, daily_post_cap=3
+    ),
+    "modelka": dict(
+        primary_platform="instagram",
+        allowed_formats_json=json.dumps(["photo","carousel"]),
+        generation_mode="fixed_comfy_workflow",
+        region="PL", language="pl", timezone="Europe/Warsaw",
+        autonomy_enabled=True, analytics_enabled=True, publishing_enabled=False, daily_post_cap=3
+    ),
+    "kulinarny": dict(
+        primary_platform="instagram",
+        allowed_formats_json=json.dumps(["photo","carousel","reel"]),
+        generation_mode="existing_media",
+        region="PL", language="pl", timezone="Europe/Warsaw",
+        autonomy_enabled=False, analytics_enabled=True, publishing_enabled=True, daily_post_cap=3
+    ),
+    "publicystyka": dict(
+        primary_platform="instagram",
+        allowed_formats_json=json.dumps(["photo","carousel"]),
+        generation_mode="existing_media",
+        region="PL", language="pl", timezone="Europe/Warsaw",
+        autonomy_enabled=False, analytics_enabled=True, publishing_enabled=False, daily_post_cap=3
+    ),
+]
+
 def seed(db: Session):
     existing = set(db.scalars(select(Profile.id)).all())
     for data in PROFILE_DATA:
         if data["id"] not in existing:
             db.add(Profile(**data))
+    db.commit()
+
+    for profile_id, policy in PROFILE_POLICIES.items():
+        if db.get(Profile, profile_id) and not db.get(ProfilePolicy, profile_id):
+            db.add(ProfilePolicy(profile_id=profile_id, **policy))
     db.commit()
 
     if not db.scalar(select(Post.id).limit(1)):
