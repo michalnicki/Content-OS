@@ -37,6 +37,8 @@ env.update({
     "CONTENT_OS_BACKGROUND_INDEX_ENABLED":"false",
     "CONTENT_OS_MASTER_ARCHIVE_ENABLED":"false",
     "CONTENT_OS_DEMO_FIXTURES_ENABLED":"true",
+    "CONTENT_OS_FAKE_USER_ID":"preview_user",
+    "CONTENT_OS_FAKE_WORKSPACE_ID":"preview_workspace",
 })
 proc=subprocess.Popen(
     [sys.executable,"-m","uvicorn","app.main:app","--host","127.0.0.1","--port",str(PORT)],

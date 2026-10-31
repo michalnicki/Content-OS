@@ -15,6 +15,7 @@ from .models import (
     EditorialSlot, PerformanceSnapshot, Post, PostAsset, Profile, ProfilePolicy,
     ReviewOption, SlotAsset,
 )
+from .services.tenancy import PREVIEW_WORKSPACE_ID, ensure_preview_tenant
 
 PREVIEW_PROFILE_ID = "preview_demo"
 FIXTURE_SOURCE = "preview_fixture"
@@ -87,6 +88,9 @@ def seed_preview_fixtures(db: Session, *, force: bool = False) -> bool:
     if not force and not enabled():
         return False
 
+    ensure_preview_tenant(db)
+    db.flush()
+
     existing = db.scalar(select(Asset.id).where(
         Asset.profile_id == PREVIEW_PROFILE_ID,
         Asset.source == FIXTURE_SOURCE,
@@ -98,6 +102,7 @@ def seed_preview_fixtures(db: Session, *, force: bool = False) -> bool:
     if not profile:
         profile = Profile(
             id=PREVIEW_PROFILE_ID,
+            workspace_id=PREVIEW_WORKSPACE_ID,
             name="Demo · Studio North",
             profile_type="preview_fixture",
             description="Isolated Render preview fixture — bundled original media; no connected accounts or customer data.",

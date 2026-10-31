@@ -21,11 +21,12 @@ from .ingest import scan_profile_folder
 from .models import Asset, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy, ReferenceItem
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
-    OverviewOut, PostCreate, PostOut, PostUpdate, ProfileOut, ProfileUpdate,
+    OverviewOut, PostCreate, PostOut, PostUpdate, ProfileCreate, ProfileOut, ProfileUpdate,
     ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate, AdPolicyUpdate, AdRecommendationDecision, AdCreativeCreate, AdPerformanceCreate
 )
 from .seed import seed
-from .preview_fixtures import PREVIEW_PROFILE_ID, enabled as preview_fixtures_enabled
+from .services.tenancy import TenantAccessDenied, TenantContext, configured_fake_identity, resolve_context
+from .services import workspace_scope
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
@@ -158,12 +159,20 @@ def dashboard(request: Request):
 def health():
     return {"ok": True, "version": "0.4.0-dev", "time": datetime.utcnow().isoformat()}
 
+def current_tenant(request: Request, db: Session = Depends(get_db)) -> TenantContext:
+    user_id, configured_workspace_id = configured_fake_identity()
+    requested_workspace_id = request.headers.get("X-Workspace-ID", configured_workspace_id).strip()
+    try:
+        return resolve_context(db, user_id=user_id, workspace_id=requested_workspace_id)
+    except TenantAccessDenied as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
 @app.get("/api/profiles", response_model=list[ProfileOut])
-def list_profiles(db: Session = Depends(get_db)):
-    stmt = select(Profile).where(Profile.active.is_(True))
-    if not preview_fixtures_enabled():
-        stmt = stmt.where(Profile.id != PREVIEW_PROFILE_ID)
-    return db.scalars(stmt.order_by(Profile.created_at)).all()
+def list_profiles(
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    return workspace_scope.list_profiles(db, context)
 
 def serialize_post(post: Post) -> PostOut:
     assets = [link.asset for link in sorted(post.asset_links, key=lambda x: x.position)]
@@ -178,22 +187,39 @@ def serialize_post(post: Post) -> PostOut:
         created_at=post.created_at, assets=[AssetOut.model_validate(a) for a in assets]
     )
 
+@app.post("/api/profiles", response_model=ProfileOut, status_code=201)
+def create_profile(
+    payload: ProfileCreate,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    try:
+        return workspace_scope.create_profile(db, context, **payload.model_dump())
+    except TenantAccessDenied as exc:
+        raise HTTPException(403, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
 @app.patch("/api/profiles/{profile_id}", response_model=ProfileOut)
-def update_profile(profile_id: str, payload: ProfileUpdate, db: Session = Depends(get_db)):
-    profile = db.get(Profile, profile_id)
-    if not profile:
-        raise HTTPException(404, "Profile not found")
-    if payload.media_folder is not None:
-        profile.media_folder = payload.media_folder.strip()
-    if payload.tone_prompt is not None:
-        profile.tone_prompt = payload.tone_prompt.strip()
-    db.commit()
-    db.refresh(profile)
-    return profile
+def update_profile(
+    profile_id: str,
+    payload: ProfileUpdate,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    try:
+        changes = payload.model_dump(exclude_unset=True)
+        changes = {
+            key: value.strip() if isinstance(value, str) else value
+            for key, value in changes.items()
+        }
+        return workspace_scope.update_profile(db, context, profile_id, **changes)
+    except TenantAccessDenied as exc:
+        raise HTTPException(404, "Profile not found") from exc
 
 @app.get("/api/posts", response_model=list[PostOut])
-def list_posts(profile_id: str | None = None, status: str | None = None, limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_db)):
-    stmt = select(Post).options(
+def list_posts(profile_id: str | None = None, status: str | None = None, limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    stmt = select(Post).join(Profile).where(Profile.workspace_id == context.workspace_id).options(
         selectinload(Post.asset_links).selectinload(PostAsset.asset)
     ).order_by(Post.publish_at.is_(None), Post.publish_at, Post.created_at.desc()).limit(limit)
     if profile_id:
@@ -203,8 +229,8 @@ def list_posts(profile_id: str | None = None, status: str | None = None, limit: 
     return [serialize_post(p) for p in db.scalars(stmt).unique().all()]
 
 @app.post("/api/posts", response_model=PostOut)
-def create_post(payload: PostCreate, db: Session = Depends(get_db)):
-    if not db.get(Profile, payload.profile_id):
+def create_post(payload: PostCreate, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    if not workspace_scope.get_profile(db, context, payload.profile_id):
         raise HTTPException(404, "Profile not found")
     post = Post(
         profile_id=payload.profile_id, title=payload.title, format=payload.format,
@@ -225,8 +251,8 @@ def create_post(payload: PostCreate, db: Session = Depends(get_db)):
     return serialize_post(post)
 
 @app.patch("/api/posts/{post_id}", response_model=PostOut)
-def update_post(post_id: int, payload: PostUpdate, db: Session = Depends(get_db)):
-    post = db.get(Post, post_id)
+def update_post(post_id: int, payload: PostUpdate, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    post = workspace_scope.get_post(db, context, post_id)
     if not post:
         raise HTTPException(404, "Post not found")
     if payload.title is not None:
@@ -248,11 +274,11 @@ def update_post(post_id: int, payload: PostUpdate, db: Session = Depends(get_db)
     return serialize_post(post)
 
 @app.patch("/api/posts/{post_id}/status", response_model=PostOut)
-def update_status(post_id: int, payload: StatusUpdate, db: Session = Depends(get_db)):
+def update_status(post_id: int, payload: StatusUpdate, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
     allowed = {s.value for s in PipelineStatus}
     if payload.status not in allowed:
         raise HTTPException(400, f"Invalid status. Allowed: {sorted(allowed)}")
-    post = db.get(Post, post_id)
+    post = workspace_scope.get_post(db, context, post_id)
     if not post:
         raise HTTPException(404, "Post not found")
     post.status = payload.status
@@ -265,15 +291,15 @@ def update_status(post_id: int, payload: StatusUpdate, db: Session = Depends(get
     return serialize_post(post)
 
 @app.get("/api/assets", response_model=list[AssetOut])
-def list_assets(profile_id: str | None = None, limit: int = Query(200, ge=1, le=1000), db: Session = Depends(get_db)):
-    stmt = select(Asset).order_by(Asset.created_at.desc()).limit(limit)
+def list_assets(profile_id: str | None = None, limit: int = Query(200, ge=1, le=1000), db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    stmt = select(Asset).join(Profile).where(Profile.workspace_id == context.workspace_id).order_by(Asset.created_at.desc()).limit(limit)
     if profile_id:
         stmt = stmt.where(Asset.profile_id == profile_id)
     return db.scalars(stmt).all()
 
 @app.get("/api/assets/{asset_id}/preview")
-def asset_preview(asset_id: int, db: Session = Depends(get_db)):
-    asset = db.get(Asset, asset_id)
+def asset_preview(asset_id: int, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    asset = workspace_scope.get_asset(db, context, asset_id)
     if not asset:
         raise HTTPException(404, "Asset not found")
     if asset.media_type not in {"image","video"}:

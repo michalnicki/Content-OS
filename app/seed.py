@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from .models import Profile, ProfilePolicy, Post
 from .preview_fixtures import seed_preview_fixtures
+from .services.tenancy import DEFAULT_WORKSPACE_ID, ensure_default_tenant
 
 PROFILE_DATA = [
     dict(
@@ -65,10 +66,12 @@ PROFILE_POLICIES = {
 }
 
 def seed(db: Session):
+    ensure_default_tenant(db)
+    db.commit()
     existing = set(db.scalars(select(Profile.id)).all())
     for data in PROFILE_DATA:
         if data["id"] not in existing:
-            db.add(Profile(**data))
+            db.add(Profile(workspace_id=DEFAULT_WORKSPACE_ID, **data))
     db.commit()
 
     for profile_id, policy in PROFILE_POLICIES.items():
