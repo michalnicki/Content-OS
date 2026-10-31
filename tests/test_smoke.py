@@ -88,7 +88,7 @@ def test_critical_product_ui_layer_is_loaded_last():
     app_js=(root/"app"/"static"/"app.js").read_text(encoding="utf-8")
     critical=(root/"app"/"static"/"product-ui.css").read_text(encoding="utf-8")
     assert "$('[data-theme-choice]').forEach" not in app_js
-    assert "$('[data-theme-choice]').forEach" in app_js
+    assert "document.querySelectorAll('[data-theme-choice]').forEach" in app_js
     assert 'product-ui.css?v=20261031-ads1' in html
     assert html.index('review.css?v=20261031-ads1') < html.index('product-ui.css?v=20261031-ads1')
     assert '.shell>main>.view.active{display:block!important}' in critical
