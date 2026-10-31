@@ -5,7 +5,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Asset, EditorialSlot, Profile, ReviewOption
+from ..models import Asset, EditorialSlot, Profile, ResearchSignal, ReviewOption
 
 def _cfg():
     return {
@@ -33,6 +33,30 @@ def _asset_context(db:Session,ids:list[int])->list[dict]:
         })
     return out
 
+def _research_context(db:Session,slot:EditorialSlot)->list[dict]:
+    try:
+        ids=[int(x) for x in json.loads(slot.research_refs_json or "[]")]
+    except Exception:
+        ids=[]
+    out=[]
+    for rid in ids[:10]:
+        row=db.get(ResearchSignal,rid)
+        if not row:
+            continue
+        out.append({
+            "id":row.id,
+            "source":row.source,
+            "type":row.signal_type,
+            "topic":row.topic,
+            "summary":row.summary,
+            "source_url":row.source_url,
+            "score":row.score,
+            "confidence":row.confidence,
+            "observed_at":row.observed_at.isoformat() if row.observed_at else None,
+            "valid_from":row.valid_from.isoformat() if row.valid_from else None,
+        })
+    return out
+
 def write_slot_copy(db:Session,slot:EditorialSlot)->dict:
     cfg=_cfg()
     if not cfg["model"]:
@@ -54,7 +78,7 @@ def write_slot_copy(db:Session,slot:EditorialSlot)->dict:
         })
     system=(
         "You are Copy Agent in Content OS. Return ONLY JSON. Write natural social copy for the profile. "
-        "Use the actual media descriptions and editorial context. Never invent locations, clients, events or facts. "
+        "Use the actual media descriptions, Creative Planner brief and supplied research evidence. Treat research evidence as context, not as a requirement to mention a trend explicitly. Never invent locations, clients, events, metrics or facts. "
         "Avoid generic influencer language and forced CTA. Each option may receive slightly different copy if its media differs."
     )
     user={
@@ -69,7 +93,9 @@ def write_slot_copy(db:Session,slot:EditorialSlot)->dict:
             "format":slot.format,
             "scheduled_for":slot.scheduled_for.isoformat(),
             "rationale":slot.rationale,
+            "creative_brief":json.loads(slot.creative_brief_json or "{}"),
         },
+        "research_evidence":_research_context(db,slot),
         "options":payload,
         "schema":{
             "items":[
