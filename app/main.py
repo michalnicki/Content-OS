@@ -26,7 +26,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -749,3 +749,17 @@ def scheduler_status():
 @app.post("/api/scheduler/run-due")
 def scheduler_run_due(db:Session=Depends(get_db)):
     return scheduler.run_due_once(db,10)
+
+
+@app.get("/api/analytics/{profile_id}")
+def profile_analytics(profile_id:str, days:int=Query(90,ge=7,le=365), db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
+    return analytics_service.build_analytics(db,profile_id,days)
+
+@app.get("/api/calendar/{profile_id}")
+def profile_calendar(profile_id:str, month:str|None=None, db:Session=Depends(get_db)):
+    if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
+    try:
+        return calendar_service.build_calendar(db,profile_id,month)
+    except ValueError:
+        raise HTTPException(400,"month must be YYYY-MM-01")
