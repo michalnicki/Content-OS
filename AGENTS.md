@@ -11,6 +11,7 @@ Research -> Strategy -> Plan -> Creative Plan -> Media / Generation -> Quality -
 Read before substantial work:
 - docs/PRODUCT_CONTRACT.md
 - docs/EXECUTION_PLAN.md
+- docs/COMMERCIAL_ARCHITECTURE.md when touching onboarding, auth, providers, tenancy or commercialization
 - docs/UI_PRODUCT_PLAN.md when touching UI
 - docs/ADS_CONTROL_PLANE.md when touching paid acquisition
 
@@ -174,3 +175,20 @@ A change is complete only when:
 - the result is committed on a feature branch ready for review.
 
 If a required local dependency is unavailable (ComfyUI, MASTER FACE, real platform account), stop at the integration boundary and state exactly what remains to be tested locally. Do not fake success.
+
+
+## Commercial SaaS rules
+
+Normal customers must not be required to create Meta Developer apps or paste App ID/App Secret.
+
+Content OS owns provider applications and exposes ordinary OAuth connection UX:
+- Connect Instagram
+- Connect Facebook
+- Connect Ads
+
+Developer-key/BYOK mode is optional future enterprise/self-hosted functionality only.
+
+Commercial work must preserve tenant isolation:
+User -> Workspace -> WorkspaceMember -> Profile -> ProviderConnection.
+
+Cloud-safe commercial development should proceed without blocking on local RTX/ComfyUI or real provider credentials. Use fake provider adapters in CI/preview until credentials and platform review are available.
