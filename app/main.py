@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, SessionLocal, engine, get_db
 from .ingest import scan_profile_folder
-from .models import Asset, ChatMessage, ContentSession, PipelineJob, PipelineStatus, Post, PostAsset, Profile
+from .models import Asset, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
     OverviewOut, PostCreate, PostOut, PostUpdate, ProfileOut, ProfileUpdate,
@@ -24,7 +24,7 @@ from .seed import seed
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner
 from .research import collect_research, provider_statuses
 from .services.publisher import publish_to_platform
 
@@ -610,3 +610,25 @@ def build_session_strategy(session_id: int, horizon_days: int = Query(30, ge=7, 
     session.status = "STRATEGY_READY"
     db.commit()
     return strategy
+
+
+@app.post("/api/sessions/{session_id}/plan")
+def build_editorial_plan(session_id:int, horizon_days:int=Query(30,ge=7,le=90),
+                         db:Session=Depends(get_db)):
+    session=db.get(ContentSession,session_id)
+    if not session: raise HTTPException(404,"Session not found")
+    plan=session_planner.build_session_plan(db,session,horizon_days)
+    stored=session_planner.persist_plan(db,session,plan)
+    return {"session_id":session.id,"status":session.status,"slots":len(stored),"plan":plan}
+
+@app.get("/api/sessions/{session_id}/slots")
+def list_editorial_slots(session_id:int, db:Session=Depends(get_db)):
+    session=db.get(ContentSession,session_id)
+    if not session: raise HTTPException(404,"Session not found")
+    rows=db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session_id).order_by(EditorialSlot.scheduled_for)).all()
+    return [{"id":x.id,"slot_key":x.slot_key,"status":x.status,"scheduled_for":x.scheduled_for,
+             "theme":x.theme,"lane":x.lane,"format":x.format,"platform":x.platform,
+             "objective":x.objective,"rationale":x.rationale,"media_query":x.media_query,
+             "creative_brief":json.loads(x.creative_brief_json or "{}"),
+             "research_refs":json.loads(x.research_refs_json or "[]"),
+             "strategy_score":x.strategy_score,"post_id":x.post_id} for x in rows]
