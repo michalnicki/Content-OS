@@ -3,8 +3,8 @@ import json
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Asset, Profile
-from . import ai_quality, embedding_service
+from ..models import Asset, AssetFingerprint, Profile
+from . import ai_quality, embedding_service, fingerprint_service
 
 def _needs_vision(asset:Asset)->bool:
     try:
@@ -28,9 +28,29 @@ def process_batch(db:Session,profile_id:str,limit:int=16)->dict:
             asset.ai_score=result["overall_score"]
             asset.status="AI_REVIEWED"
             db.add(asset);db.commit()
+            try:
+                fingerprint_service.ensure(db,asset)
+            except Exception:
+                pass
             done.append(asset.id)
         except Exception as exc:
             db.rollback();errors.append({"asset_id":asset.id,"error":str(exc)})
+    fingerprinted=0
+    fingerprint_candidates=db.scalars(select(Asset).where(
+        Asset.profile_id==profile_id,
+        Asset.media_type=="image",
+        Asset.ai_score.is_not(None)
+    ).order_by(Asset.id).limit(5000)).all()
+    for asset in fingerprint_candidates:
+        if fingerprinted>=limit:
+            break
+        if db.get(AssetFingerprint,asset.id):
+            continue
+        try:
+            fingerprint_service.ensure(db,asset)
+            fingerprinted+=1
+        except Exception:
+            pass
     embedding={"available":embedding_service.available(),"indexed":0}
     if done and embedding_service.available():
         try:
@@ -47,5 +67,5 @@ def process_batch(db:Session,profile_id:str,limit:int=16)->dict:
             remaining+=1
     return {
         "profile_id":profile_id,"processed":len(done),"asset_ids":done,
-        "errors":errors,"remaining_estimate":remaining,"embedding":embedding,
+        "errors":errors,"remaining_estimate":remaining,"embedding":embedding,"fingerprinted":fingerprinted,
     }
