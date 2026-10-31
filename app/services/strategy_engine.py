@@ -7,7 +7,7 @@ from statistics import median
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import BusinessEvent, EditorialSlot, PerformanceSnapshot, Post, ProfilePolicy, ResearchSignal, ReviewFeedback
+from ..models import AdCreative, AdPerformanceSnapshot, BusinessEvent, EditorialSlot, PerformanceSnapshot, Post, ProfilePolicy, ResearchSignal, ReviewFeedback
 from .time_utils import utc_naive_to_local
 
 def _safe(v, default=0.0):
@@ -153,6 +153,38 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         if event.event_type=="PAID_SUB":
             row["paid_subs"]+=int(event.quantity or 1)
 
+    paid_theme=defaultdict(lambda:{"samples":0,"spend":0.0,"revenue":0.0,"conversions":0,"clicks":0,"impressions":0})
+    paid_rows=db.scalars(select(AdPerformanceSnapshot).where(
+        AdPerformanceSnapshot.profile_id==profile_id,
+        AdPerformanceSnapshot.captured_at>=since
+    )).all()
+    creative_cache={}
+    paid_post_cache={}
+    for snap in paid_rows:
+        if not snap.creative_id:
+            continue
+        creative=creative_cache.get(snap.creative_id)
+        if creative is None:
+            creative=db.get(AdCreative,snap.creative_id)
+            creative_cache[snap.creative_id]=creative
+        if not creative or not creative.post_id:
+            continue
+        post=paid_post_cache.get(creative.post_id)
+        if post is None:
+            post=db.get(Post,creative.post_id)
+            paid_post_cache[creative.post_id]=post
+        if not post:
+            continue
+        key=_theme_key(post.category or post.title)
+        row=paid_theme[key]
+        row["samples"]+=1
+        if str(snap.currency or "USD").upper()=="USD":
+            row["spend"]+=float(snap.spend or 0)
+            row["revenue"]+=float(snap.revenue or 0)
+        row["conversions"]+=int(snap.conversions or 0)
+        row["clicks"]+=int(snap.clicks or 0)
+        row["impressions"]+=int(snap.impressions or 0)
+
     candidates={}
     for r in ranked:
         candidates[r["theme"]]={
@@ -182,11 +214,24 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         business_score=math.log1p(max(0.0,float(business.get("revenue",0.0))))+0.7*math.log1p(max(0,int(business.get("paid_subs",0))))
         row["business_score"]=round(business_score,4)
         row["business_confidence"]=round(business_confidence,3)
+        paid=paid_theme.get(row["theme"],{"samples":0,"spend":0.0,"revenue":0.0,"conversions":0,"clicks":0,"impressions":0})
+        paid_confidence=min(1.0,float(paid.get("samples",0))/8.0)
+        spend=max(0.0,float(paid.get("spend",0.0)))
+        paid_revenue=max(0.0,float(paid.get("revenue",0.0)))
+        conversions=max(0,int(paid.get("conversions",0)))
+        roas=(paid_revenue/spend) if spend>0 else 0.0
+        cpa=(spend/conversions) if conversions>0 else 0.0
+        paid_score=0.55*math.log1p(roas)+0.45*math.log1p(conversions)
+        row["paid_score"]=round(paid_score,4)
+        row["paid_confidence"]=round(paid_confidence,3)
+        row["paid_roas"]=round(roas,3)
+        row["paid_cpa"]=round(cpa,2)
         row["priority_score"]=round(
             owned_weight*row["performance_score"]
             + market_weight*math.log1p(row["market_score"])
             + exploration_bonus + event_bonus + 0.35*feedback
-            + 0.25*business_confidence*business_score,
+            + 0.25*business_confidence*business_score
+            + 0.20*paid_confidence*paid_score,
             4
         )
 
@@ -315,5 +360,6 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         "policy":{"objective":"maximize total account outcome while preserving diversity and exploration",
                   "notes":["Do not overreact to one viral post","Upcoming verified events may temporarily override baseline mix",
                            "Business/revenue signals are confidence-gated and cannot dominate from one conversion",
+                           "Paid performance is confidence-gated and starts with a small strategy weight",
                            "Frequency recommendation is provisional until controlled experiments are available"]}
     }
