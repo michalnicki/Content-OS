@@ -50,11 +50,12 @@ function renderCurrentReview(){
         '</div>'+
         '<div class="review-actions-bar">'+
           '<button class="review-action decline" onclick="declineCurrent()">✕ Odrzuć</button>'+
+          '<button class="review-action edit" onclick="editCurrentCopy()">✎ Edytuj copy</button>'+
           '<button class="review-action more" onclick="moreLikeCurrent()">↻ Więcej podobnych</button>'+
           '<button class="review-action approve" onclick="approveCurrent()">✓ Akceptuj</button>'+
         '</div>'+
       '</article>'+
-      '<div class="review-shortcuts">← odrzuć · M więcej podobnych · → akceptuj · 1–3 wariant</div>'+
+      '<div class="review-shortcuts">← odrzuć · E edytuj copy · M więcej podobnych · → akceptuj · 1–3 wariant</div>'+
     '</div>';
 }
 function selectReviewOption(index){optionPosition=index;renderCurrentReview();}
@@ -85,6 +86,23 @@ async function declineCurrent(){
     renderCurrentReview();
   }catch(e){toast(e.message||'Błąd odrzucenia');}
 }
+async function editCurrentCopy(){
+  const option=activeOption();if(!option)return;
+  const updated=prompt('Edytuj copy przed akceptacją:',option.caption||'');
+  if(updated===null)return;
+  const caption=updated.trim();
+  if(!caption){toast('Copy nie może być puste');return;}
+  try{
+    const result=await api('/api/review/options/'+option.id,{
+      method:'PATCH',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({caption,note:'Manual edit in Review'})
+    });
+    option.caption=result.caption||caption;
+    toast('Copy zaktualizowane');
+    renderCurrentReview();
+  }catch(e){toast(e.message||'Nie udało się zapisać copy');}
+}
 async function moreLikeCurrent(){
   const option=activeOption();if(!option)return;
   try{
@@ -96,6 +114,7 @@ document.addEventListener('keydown',e=>{
   if(!document.querySelector('#dashboardView')?.classList.contains('active'))return;
   if(e.key==='ArrowLeft')declineCurrent();
   if(e.key==='ArrowRight')approveCurrent();
+  if(e.key.toLowerCase()==='e')editCurrentCopy();
   if(e.key.toLowerCase()==='m')moreLikeCurrent();
   if(['1','2','3'].includes(e.key)){
     const i=Number(e.key)-1;
@@ -106,4 +125,5 @@ renderQueue=renderReviewDeck;
 window.approveCurrent=approveCurrent;
 window.declineCurrent=declineCurrent;
 window.moreLikeCurrent=moreLikeCurrent;
+window.editCurrentCopy=editCurrentCopy;
 window.selectReviewOption=selectReviewOption;
