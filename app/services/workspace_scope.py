@@ -7,7 +7,10 @@ from collections.abc import Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Asset, AuditEvent, Post, Profile, User, WorkspaceMember, WorkspaceRole
+from ..models import (
+    AdRecommendation, Asset, AuditEvent, ContentSession, EditorialSlot, PipelineJob,
+    Post, Profile, PublicationAttempt, ReviewOption, User, WorkspaceMember, WorkspaceRole,
+)
 from .tenancy import TenantAccessDenied, TenantContext, VALID_ROLES
 
 MUTATING_ROLES = {WorkspaceRole.OWNER.value, WorkspaceRole.ADMIN.value, WorkspaceRole.MEMBER.value}
@@ -118,3 +121,98 @@ def add_member(db: Session, context: TenantContext, *, user_id: str, role: str) 
     db.commit()
     db.refresh(membership)
     return membership
+
+
+def _owned_profile_id(db: Session, model, object_id: int) -> str | None:
+    row = db.get(model, object_id)
+    return str(row.profile_id) if row else None
+
+
+def require_owned_profile_id(db: Session, context: TenantContext, profile_id: str | None) -> None:
+    if not profile_id:
+        raise TenantAccessDenied("Tenant-owned resource does not exist")
+    require_profile(db, context, profile_id)
+
+
+def require_post(db: Session, context: TenantContext, post_id: int) -> Post:
+    row = get_post(db, context, post_id)
+    if not row:
+        raise TenantAccessDenied("Post is outside the active workspace or does not exist")
+    return row
+
+
+def require_asset(db: Session, context: TenantContext, asset_id: int) -> Asset:
+    row = get_asset(db, context, asset_id)
+    if not row:
+        raise TenantAccessDenied("Asset is outside the active workspace or does not exist")
+    return row
+
+
+def require_session(db: Session, context: TenantContext, session_id: int) -> ContentSession:
+    row = db.get(ContentSession, session_id)
+    require_owned_profile_id(db, context, row.profile_id if row else None)
+    return row
+
+
+def require_slot(db: Session, context: TenantContext, slot_id: int) -> EditorialSlot:
+    row = db.get(EditorialSlot, slot_id)
+    require_owned_profile_id(db, context, row.profile_id if row else None)
+    return row
+
+
+def require_review_option(db: Session, context: TenantContext, option_id: int) -> ReviewOption:
+    row = db.get(ReviewOption, option_id)
+    require_owned_profile_id(db, context, row.profile_id if row else None)
+    return row
+
+
+def require_job(db: Session, context: TenantContext, job_id: int) -> PipelineJob:
+    row = db.get(PipelineJob, job_id)
+    require_owned_profile_id(db, context, row.profile_id if row else None)
+    return row
+
+
+def require_ad_recommendation(
+    db: Session, context: TenantContext, recommendation_id: int,
+) -> AdRecommendation:
+    row = db.get(AdRecommendation, recommendation_id)
+    require_owned_profile_id(db, context, row.profile_id if row else None)
+    return row
+
+
+def require_publication_attempt(
+    db: Session, context: TenantContext, attempt_id: int,
+) -> PublicationAttempt:
+    row = db.get(PublicationAttempt, attempt_id)
+    require_owned_profile_id(db, context, row.profile_id if row else None)
+    return row
+
+
+def validate_request_ownership(
+    db: Session,
+    context: TenantContext,
+    *,
+    path_params: dict,
+    query_profile_id: str | None = None,
+) -> None:
+    """Central ownership guard for legacy routes that still load objects directly."""
+    if "profile_id" in path_params:
+        require_profile(db, context, str(path_params["profile_id"]))
+    if query_profile_id:
+        require_profile(db, context, query_profile_id)
+    if "post_id" in path_params:
+        require_post(db, context, int(path_params["post_id"]))
+    if "asset_id" in path_params:
+        require_asset(db, context, int(path_params["asset_id"]))
+    if "session_id" in path_params:
+        require_session(db, context, int(path_params["session_id"]))
+    if "slot_id" in path_params:
+        require_slot(db, context, int(path_params["slot_id"]))
+    if "option_id" in path_params:
+        require_review_option(db, context, int(path_params["option_id"]))
+    if "job_id" in path_params:
+        require_job(db, context, int(path_params["job_id"]))
+    if "recommendation_id" in path_params:
+        require_ad_recommendation(db, context, int(path_params["recommendation_id"]))
+    if "attempt_id" in path_params:
+        require_publication_attempt(db, context, int(path_params["attempt_id"]))
