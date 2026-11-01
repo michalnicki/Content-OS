@@ -1,6 +1,6 @@
 const initialNow=new Date();
 const initialMonth=`${initialNow.getFullYear()}-${String(initialNow.getMonth()+1).padStart(2,'0')}-01`;
-const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null };
+const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], providerConnections: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const fmtDate = (v) => v ? new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)) : 'bez terminu';
@@ -485,11 +485,13 @@ init().catch(e=>{console.error(e);toast('Nie udało się załadować dashboardu'
 
 async function loadIntegrations(){
   try{
-    [state.integrations,state.readiness,state.health,state.publicationUnknown]=await Promise.all([
-      api('/api/integrations'),api('/api/readiness'),api('/api/system/health'),
+    [state.integrations,state.providerConnections,state.readiness,state.health,state.publicationUnknown]=await Promise.all([
+      api('/api/integrations'),
+      api('/api/provider-connections?profile_id='+encodeURIComponent(state.profileId)),
+      api('/api/readiness'),api('/api/system/health'),
       api('/api/publication/unknown?profile_id='+encodeURIComponent(state.profileId))
     ]);
-    renderIntegrations();renderReadiness();renderSystemHealth();renderSystemOverview();renderPublicationExceptions();renderShellStatus();
+    renderIntegrations();renderProviderConnections();renderReadiness();renderSystemHealth();renderSystemOverview();renderPublicationExceptions();renderShellStatus();
   }catch(e){console.error(e);}
 }
 function renderReadiness(){
@@ -571,6 +573,18 @@ function renderIntegrations(){
     const label=i.connected?'Połączone':i.configured?'Skonfigurowane':'Brak konfiguracji';
     const auth=i.key==='google_drive'&&i.configured&&!i.connected?`<button class="button secondary" onclick="authorizeDrive()">Autoryzuj</button>`:'';
     return `<article class="integration-card" id="integration-${esc(i.key)}"><div class="integration-head"><h3>${esc(i.name)}</h3><span class="integration-state ${cls}">${label}</span></div><div class="integration-detail">${esc(i.detail||'')}</div><div class="integration-capabilities">${(i.capabilities||[]).map(c=>`<span class="pill">${esc(c)}</span>`).join('')}</div><div class="integration-actions"><button class="button secondary" onclick="testIntegration('${esc(i.key)}')">Testuj połączenie</button>${auth}</div></article>`;
+  }).join('');
+}
+function renderProviderConnections(){
+  const root=$('#providerConnectionsGrid'); if(!root)return;
+  const labels={connected:'Połączone',disconnected:'Rozłączone',connecting:'Łączenie',error:'Błąd',reauth_required:'Wymaga ponownego połączenia'};
+  const capabilityLabels={analytics:'Analizy',publish:'Publikowanie',ads_read:'Odczyt reklam',ads_write:'Zarządzanie reklamami'};
+  const rows=state.providerConnections||[];
+  if(!rows.length){root.innerHTML='<div class="empty">Brak połączeń dla tego profilu. Konfiguracja kont pojawi się w onboardingu.</div>';return;}
+  root.innerHTML=rows.map(row=>{
+    const cls=row.status==='connected'?'ok':row.status==='connecting'?'ready':'';
+    const detail=row.last_error||row.external_account_label||'Konto zewnętrzne';
+    return `<article class="integration-card"><div class="integration-head"><div><span class="eyebrow">${esc(row.provider==='fake'?'DEMO PROVIDER':row.provider)}</span><h3>${esc(row.external_account_label||'Połączenie konta')}</h3></div><span class="integration-state ${cls}">${esc(labels[row.status]||row.status)}</span></div><div class="integration-detail">${esc(detail)}</div><div class="integration-capabilities">${(row.capabilities||[]).map(c=>`<span class="pill">${esc(capabilityLabels[c]||c)}</span>`).join('')}</div></article>`;
   }).join('');
 }
 async function testIntegration(key){

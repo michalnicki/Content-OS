@@ -25,6 +25,37 @@ class ProfileUpdate(BaseModel):
     media_folder: str | None = None
     tone_prompt: str | None = None
 
+ProviderCapabilityValue = Literal["analytics", "publish", "ads_read", "ads_write"]
+
+class ProviderConnectRequest(BaseModel):
+    profile_id: str = Field(min_length=1, max_length=64)
+    provider: str = Field(default="fake", min_length=1, max_length=64)
+    capabilities: list[ProviderCapabilityValue] = Field(min_length=1, max_length=4)
+
+class ProviderReconnectRequest(BaseModel):
+    capabilities: list[ProviderCapabilityValue] | None = Field(default=None, min_length=1, max_length=4)
+
+class ProviderConnectionOut(BaseModel):
+    id: int
+    profile_id: str
+    provider: str
+    status: Literal["disconnected", "connecting", "connected", "error", "reauth_required"]
+    external_account_id: str = ""
+    external_account_label: str = ""
+    capabilities: list[ProviderCapabilityValue] = Field(default_factory=list)
+    token_expires_at: datetime | None = None
+    refresh_supported: bool = False
+    connected_at: datetime | None = None
+    disconnected_at: datetime | None = None
+    last_error: str = ""
+    health: str = "unknown"
+    health_checked_at: datetime | None = None
+
+class ProviderConnectStartOut(BaseModel):
+    connection: ProviderConnectionOut
+    authorization_url: str
+    state_expires_at: datetime
+
 class AssetOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int

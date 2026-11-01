@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from ..models import (
     AdRecommendation, Asset, AuditEvent, ContentSession, EditorialSlot, PipelineJob,
-    Post, Profile, PublicationAttempt, ReviewOption, User, WorkspaceMember, WorkspaceRole,
+    Post, Profile, ProviderConnection, PublicationAttempt, ReviewOption, User,
+    WorkspaceMember, WorkspaceRole,
 )
 from .tenancy import TenantAccessDenied, TenantContext, VALID_ROLES
 
@@ -188,6 +189,17 @@ def require_publication_attempt(
     return row
 
 
+def require_provider_connection(
+    db: Session, context: TenantContext, connection_id: int,
+) -> ProviderConnection:
+    row = db.scalar(select(ProviderConnection).where(
+        ProviderConnection.id == connection_id,
+        ProviderConnection.workspace_id == context.workspace_id,
+    ))
+    require_owned_profile_id(db, context, row.profile_id if row else None)
+    return row
+
+
 def validate_request_ownership(
     db: Session,
     context: TenantContext,
@@ -216,6 +228,8 @@ def validate_request_ownership(
         require_ad_recommendation(db, context, int(path_params["recommendation_id"]))
     if "attempt_id" in path_params:
         require_publication_attempt(db, context, int(path_params["attempt_id"]))
+    if "connection_id" in path_params:
+        require_provider_connection(db, context, int(path_params["connection_id"]))
 
 
 def profile_ids(db: Session, context: TenantContext, *, active_only: bool = False) -> list[str]:

@@ -14,6 +14,8 @@ from app.models import (
     Post,
     Profile,
     ProfilePolicy,
+    ProviderConnection,
+    OAuthSession,
     PublicationAttempt,
     ReviewOption,
     User,
@@ -30,6 +32,8 @@ PROFILE_B = PREFIX + "profile_b"
 
 
 def _cleanup(db):
+    db.query(OAuthSession).filter(OAuthSession.profile_id == PROFILE_B).delete(synchronize_session=False)
+    db.query(ProviderConnection).filter(ProviderConnection.profile_id == PROFILE_B).delete(synchronize_session=False)
     db.query(PublicationAttempt).filter(PublicationAttempt.profile_id == PROFILE_B).delete(synchronize_session=False)
     db.query(AdRecommendation).filter(AdRecommendation.profile_id == PROFILE_B).delete(synchronize_session=False)
     db.query(ReviewOption).filter(ReviewOption.profile_id == PROFILE_B).delete(synchronize_session=False)
@@ -92,6 +96,18 @@ def _seed_foreign_workspace():
         analytics_enabled=True,
         publishing_enabled=True,
     ))
+    connection = ProviderConnection(
+        workspace_id=WORKSPACE_B,
+        profile_id=PROFILE_B,
+        provider="fake",
+        status="connected",
+        external_account_id="foreign-account",
+        external_account_label="Foreign provider account",
+        capabilities_json='["analytics"]',
+        token_reference="fake-vault://foreign",
+        health="healthy",
+    )
+    db.add(connection)
 
     asset = Asset(
         profile_id=PROFILE_B,
@@ -170,6 +186,7 @@ def _seed_foreign_workspace():
         "option": option.id,
         "recommendation": recommendation.id,
         "attempt": attempt.id,
+        "connection": connection.id,
     }
     db.close()
     return ids
@@ -191,6 +208,9 @@ def test_api_blocks_cross_workspace_ids_and_lists():
                 ("post", f"/api/posts/{ids['post']}/publish", None),
                 ("post", f"/api/publication/attempts/{ids['attempt']}/resolve?action=retry", None),
                 ("post", f"/api/jobs/{ids['job']}/complete", {}),
+                ("get", f"/api/provider-connections/{ids['connection']}", None),
+                ("post", f"/api/provider-connections/{ids['connection']}/disconnect", None),
+                ("post", f"/api/provider-connections/{ids['connection']}/reconnect", None),
             ]
             for method, url, payload in blocked:
                 response = getattr(client, method)(url, json=payload) if payload is not None else getattr(client, method)(url)
@@ -200,6 +220,10 @@ def test_api_blocks_cross_workspace_ids_and_lists():
             assert sessions.status_code == 200
             assert ids["session"] not in {row["id"] for row in sessions.json()}
 
+            connections = client.get("/api/provider-connections")
+            assert connections.status_code == 200
+            assert ids["connection"] not in {row["id"] for row in connections.json()}
+
             unknown = client.get("/api/publication/unknown")
             assert unknown.status_code == 200
             assert ids["attempt"] not in {row["id"] for row in unknown.json()}
@@ -207,6 +231,9 @@ def test_api_blocks_cross_workspace_ids_and_lists():
             health = client.get("/api/system/health")
             assert health.status_code == 200
             assert PROFILE_B not in {row["id"] for row in health.json()["profiles"]}
+            assert ids["connection"] not in {
+                row["id"] for row in health.json()["provider_connections"]["items"]
+            }
 
             claim = client.post("/api/jobs/claim")
             assert claim.status_code == 200

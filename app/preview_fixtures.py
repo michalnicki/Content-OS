@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 
 from .models import (
     AdCreative, AdPerformanceSnapshot, AdPolicy, AdRecommendation, Asset, ContentSession,
-    EditorialSlot, PerformanceSnapshot, Post, PostAsset, Profile, ProfilePolicy,
-    ReviewOption, SlotAsset,
+    EditorialSlot, OAuthSession, PerformanceSnapshot, Post, PostAsset, Profile,
+    ProfilePolicy, ProviderConnection, ReviewOption, SlotAsset,
 )
 from .services.tenancy import PREVIEW_WORKSPACE_ID, ensure_preview_tenant
 
@@ -23,6 +23,10 @@ FIXTURE_MARKER = "DEMO_FIXTURE:"
 FIXTURE_SLOT_PREFIX = "preview-fixture-"
 FIXTURE_SESSION_KIND = "preview_fixture"
 FIXTURE_MEDIA_DIR = Path(__file__).resolve().parent / "static" / "demo-fixtures"
+PREVIEW_DESCRIPTION = (
+    "Isolated Render preview fixture — bundled original media and a "
+    "credential-free demo provider; no customer data."
+)
 
 
 def enabled() -> bool:
@@ -37,6 +41,32 @@ def _fixture_start() -> datetime:
 
 def _fixture_hash(filename: str) -> str:
     return hashlib.sha256(f"{FIXTURE_SOURCE}:{filename}".encode()).hexdigest()
+
+
+def _ensure_preview_connection(db: Session) -> None:
+    if db.scalar(select(ProviderConnection.id).where(
+        ProviderConnection.profile_id == PREVIEW_PROFILE_ID,
+        ProviderConnection.provider == "fake",
+    )):
+        return
+    now = datetime.utcnow()
+    db.add(ProviderConnection(
+        workspace_id=PREVIEW_WORKSPACE_ID,
+        profile_id=PREVIEW_PROFILE_ID,
+        provider="fake",
+        status="connected",
+        external_account_id="fake-account-preview_demo",
+        external_account_label="Demo Instagram · Studio North",
+        capabilities_json=json.dumps(["analytics", "publish", "ads_read"]),
+        token_reference="fake-vault://preview/preview_demo",
+        token_type="fake_reference",
+        token_issued_at=now,
+        token_expires_at=now + timedelta(days=30),
+        refresh_supported=True,
+        connected_at=now,
+        health="healthy",
+        health_checked_at=now,
+    ))
 
 
 def reset_preview_fixtures(db: Session) -> None:
@@ -78,6 +108,8 @@ def reset_preview_fixtures(db: Session) -> None:
         Asset.profile_id == PREVIEW_PROFILE_ID,
         Asset.source == FIXTURE_SOURCE,
     ))
+    db.execute(delete(OAuthSession).where(OAuthSession.profile_id == PREVIEW_PROFILE_ID))
+    db.execute(delete(ProviderConnection).where(ProviderConnection.profile_id == PREVIEW_PROFILE_ID))
     db.execute(delete(AdPolicy).where(AdPolicy.profile_id == PREVIEW_PROFILE_ID))
     db.execute(delete(ProfilePolicy).where(ProfilePolicy.profile_id == PREVIEW_PROFILE_ID))
     db.execute(delete(Profile).where(Profile.id == PREVIEW_PROFILE_ID))
@@ -96,6 +128,11 @@ def seed_preview_fixtures(db: Session, *, force: bool = False) -> bool:
         Asset.source == FIXTURE_SOURCE,
     ).limit(1))
     if existing:
+        profile = db.get(Profile, PREVIEW_PROFILE_ID)
+        if profile:
+            profile.description = PREVIEW_DESCRIPTION
+        _ensure_preview_connection(db)
+        db.commit()
         return False
 
     profile = db.get(Profile, PREVIEW_PROFILE_ID)
@@ -105,7 +142,7 @@ def seed_preview_fixtures(db: Session, *, force: bool = False) -> bool:
             workspace_id=PREVIEW_WORKSPACE_ID,
             name="Demo · Studio North",
             profile_type="preview_fixture",
-            description="Isolated Render preview fixture — bundled original media; no connected accounts or customer data.",
+            description=PREVIEW_DESCRIPTION,
             media_folder="preview-fixtures",
             tone_prompt="Repository-safe demo content only. No real account or customer data.",
             active=True,
@@ -119,6 +156,7 @@ def seed_preview_fixtures(db: Session, *, force: bool = False) -> bool:
             analytics_enabled=True,
             publishing_enabled=False,
         ))
+    _ensure_preview_connection(db)
 
     media = [
         ("studio-vase.png", "Editorial still life", 0.94, ["still-life", "warm", "editorial"]),
