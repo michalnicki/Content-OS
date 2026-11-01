@@ -30,6 +30,15 @@ PROFILE_B = PREFIX + "profile_b"
 
 
 def _cleanup(db):
+    db.query(PublicationAttempt).filter(PublicationAttempt.profile_id == PROFILE_B).delete(synchronize_session=False)
+    db.query(AdRecommendation).filter(AdRecommendation.profile_id == PROFILE_B).delete(synchronize_session=False)
+    db.query(ReviewOption).filter(ReviewOption.profile_id == PROFILE_B).delete(synchronize_session=False)
+    db.query(PipelineJob).filter(PipelineJob.profile_id == PROFILE_B).delete(synchronize_session=False)
+    db.query(EditorialSlot).filter(EditorialSlot.profile_id == PROFILE_B).delete(synchronize_session=False)
+    db.query(ContentSession).filter(ContentSession.profile_id == PROFILE_B).delete(synchronize_session=False)
+    db.query(Asset).filter(Asset.profile_id == PROFILE_B).delete(synchronize_session=False)
+    db.query(Post).filter(Post.profile_id == PROFILE_B).delete(synchronize_session=False)
+    db.query(ProfilePolicy).filter(ProfilePolicy.profile_id == PROFILE_B).delete(synchronize_session=False)
     profile = db.get(Profile, PROFILE_B)
     if profile:
         db.delete(profile)
