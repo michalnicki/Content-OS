@@ -13,6 +13,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from fastapi.routing import APIRoute
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -34,6 +35,40 @@ from .services import google_drive_api, meta_api, ai_quality, job_queue, perform
 from .research import collect_research, provider_statuses
 
 BASE_DIR = Path(__file__).resolve().parent
+
+TENANT_GUARD_PUBLIC_PATHS = {"/api/health"}
+
+class TenantScopedRoute(APIRoute):
+    """Apply workspace membership + ownership checks after routing resolved path params."""
+
+    def get_route_handler(self):
+        original = super().get_route_handler()
+
+        async def guarded(request: Request):
+            if request.url.path.startswith("/api/") and request.url.path not in TENANT_GUARD_PUBLIC_PATHS:
+                user_id, configured_workspace_id = configured_fake_identity()
+                requested_workspace_id = request.headers.get(
+                    "X-Workspace-ID", configured_workspace_id
+                ).strip()
+                with SessionLocal() as tenant_db:
+                    try:
+                        context = resolve_context(
+                            tenant_db,
+                            user_id=user_id,
+                            workspace_id=requested_workspace_id,
+                        )
+                        workspace_scope.validate_request_ownership(
+                            tenant_db,
+                            context,
+                            path_params=request.path_params,
+                            query_profile_id=request.query_params.get("profile_id"),
+                        )
+                    except TenantAccessDenied as exc:
+                        raise HTTPException(status_code=404, detail="Resource not found") from exc
+            return await original(request)
+
+        return guarded
+
 
 async def _scheduler_loop():
     interval=max(10,int(os.getenv("CONTENT_OS_SCHEDULER_INTERVAL_SECONDS","30") or "30"))
@@ -124,6 +159,7 @@ async def lifespan(app: FastAPI):
                 pass
 
 app = FastAPI(title="Content OS", version="0.4.0-dev", lifespan=lifespan)
+app.router.route_class = TenantScopedRoute
 
 
 @app.middleware("http")
