@@ -27,9 +27,12 @@ DEFAULT_STAGES=[
 def enabled()->bool:
     return os.getenv("CONTENT_OS_AUTONOMY_ENABLED","").strip().lower() in {"1","true","yes"}
 
-def _profile_scope(db:Session)->list[Profile]:
+def _profile_scope(db:Session,workspace_id:str|None=None)->list[Profile]:
     raw=os.getenv("CONTENT_OS_AUTONOMY_PROFILES","").strip()
-    stmt=select(Profile).where(Profile.active.is_(True)).order_by(Profile.created_at)
+    stmt=select(Profile).where(Profile.active.is_(True))
+    if workspace_id:
+        stmt=stmt.where(Profile.workspace_id==workspace_id)
+    stmt=stmt.order_by(Profile.created_at)
     profiles=db.scalars(stmt).all()
     if raw and raw!="*":
         allowed={x.strip() for x in raw.split(",") if x.strip()}
@@ -58,14 +61,14 @@ def _coverage_days(db:Session,profile_id:str)->int:
     if not last:return 0
     return max(0,(last-now).days)
 
-def ensure_replenishment(db:Session,dry_run:bool=False)->dict:
+def ensure_replenishment(db:Session,dry_run:bool=False,workspace_id:str|None=None)->dict:
     if not enabled():
         return {"enabled":False,"created":[]}
     minimum=max(7,int(os.getenv("CONTENT_OS_MIN_CALENDAR_DAYS","21") or "21"))
     cooldown=max(15,int(os.getenv("CONTENT_OS_REPLENISH_COOLDOWN_MINUTES","120") or "120"))
     created=[];status=[]
     now=utc_now()
-    for profile in _profile_scope(db):
+    for profile in _profile_scope(db,workspace_id):
         coverage=_coverage_days(db,profile.id)
         latest=db.scalar(select(ContentSession).where(
             ContentSession.profile_id==profile.id
@@ -81,8 +84,11 @@ def ensure_replenishment(db:Session,dry_run:bool=False)->dict:
         status.append({"profile_id":profile.id,"coverage_days":coverage,"active":bool(active),"recent_cycle":recent})
     return {"enabled":True,"minimum_days":minimum,"created":created,"profiles":status,"dry_run":dry_run}
 
-def collect_external(db:Session,limit:int=4)->dict:
-    jobs=db.scalars(select(PipelineJob).where(
+def collect_external(db:Session,limit:int=4,workspace_id:str|None=None)->dict:
+    stmt=select(PipelineJob)
+    if workspace_id:
+        stmt=stmt.join(Profile,Profile.id==PipelineJob.profile_id).where(Profile.workspace_id==workspace_id)
+    jobs=db.scalars(stmt.where(
         PipelineJob.status=="WAITING_EXTERNAL",
         PipelineJob.job_type=="MEDIA_SELECT_OR_GENERATE"
     ).order_by(PipelineJob.updated_at).limit(limit)).all()
@@ -118,9 +124,9 @@ def collect_external(db:Session,limit:int=4)->dict:
     return {"completed":completed,"pending":pending,"errors":errors}
 
 
-def refresh_intelligence(db:Session)->dict:
+def refresh_intelligence(db:Session,workspace_id:str|None=None)->dict:
     results=[]
-    for profile in _profile_scope(db):
+    for profile in _profile_scope(db,workspace_id):
         perf={"instagram":{},"facebook":{}}
         try:
             perf["instagram"]=performance_ingest.ingest_instagram_performance(db,profile.id,50)
@@ -150,22 +156,22 @@ def refresh_intelligence(db:Session)->dict:
         results.append({"profile_id":profile.id,"performance":perf,"classification":classification,"topics":topics,"research":research,"synthesis":synthesis})
     return {"profiles":results}
 
-def maintenance_index(db:Session)->dict|None:
+def maintenance_index(db:Session,workspace_id:str|None=None)->dict|None:
     if os.getenv("CONTENT_OS_BACKGROUND_INDEX_ENABLED","true").strip().lower() not in {"1","true","yes"}:
         return None
     if not os.getenv("CONTENT_OS_VISION_MODEL","").strip():
         return None
     batch=max(1,int(os.getenv("CONTENT_OS_MAINTENANCE_INDEX_BATCH","8") or "8"))
     lmstudio_manager.restore_for_ai_stage("quality")
-    for profile in _profile_scope(db):
+    for profile in _profile_scope(db,workspace_id):
         result=library_indexer.process_batch(db,profile.id,batch)
         if result.get("processed") or result.get("errors"):
             return result
     return None
 
-def tick(db:Session)->dict:
-    external=collect_external(db)
-    job=job_queue.claim_next(db)
+def tick(db:Session,workspace_id:str|None=None)->dict:
+    external=collect_external(db,workspace_id=workspace_id)
+    job=job_queue.claim_next(db,workspace_id=workspace_id)
     ran=None
     maintenance=None
     if job:
@@ -176,5 +182,5 @@ def tick(db:Session)->dict:
         session=db.get(ContentSession,job.session_id)
         if session:job_queue.refresh_session_status(db,session)
     elif not external.get("pending"):
-        maintenance=maintenance_index(db)
+        maintenance=maintenance_index(db,workspace_id=workspace_id)
     return {"external":external,"ran":ran,"maintenance":maintenance}
