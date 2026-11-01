@@ -303,3 +303,35 @@ Do not claim complete without external validation:
 - real Facebook Page publishing;
 - real Ads account read/write;
 - ComfyUI/RTX worker pipeline.
+
+
+### C5 — Creative Engine foundation
+
+Goal: produce campaign graphics that look like deliberate brand design, not one-shot AI image generations.
+
+Prerequisites:
+- C1 tenant isolation merged and stable;
+- C2 ProviderConnection stable;
+- C3 onboarding stable enough to carry BrandKit/profile configuration.
+
+Cloud-safe first milestone:
+- BrandKit + Creative DNA data model;
+- CreativeBrief / CreativeSpec / CreativeVariant;
+- rule-based LayoutFamily / LayoutRecipe;
+- layered renderer proof of concept;
+- repository-safe demo brand;
+- 1:1, 4:5 and 9:16 output;
+- deterministic typography and logo placement;
+- basic Brand QA and anti-slop QA;
+- Review integration for rendered variants.
+
+Do not require RTX/ComfyUI for the composer foundation.
+
+Generative asset backends come after the layered composer works. They remain adapters used for visual assets, not the default final campaign renderer.
+
+Local/advanced follow-up:
+- ComfyUI/Qwen-Image/FLUX-class asset generation or editing;
+- model/license benchmark;
+- product scene generation;
+- reference-controlled imagery;
+- performance feedback from organic/Ads into Creative Direction selection.
