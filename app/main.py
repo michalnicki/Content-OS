@@ -755,8 +755,8 @@ def get_content_session(session_id: int, db: Session = Depends(get_db)):
                      "max_attempts":j.max_attempts,"error":j.error} for j in jobs]}
 
 @app.post("/api/jobs/claim")
-def claim_pipeline_job(db: Session = Depends(get_db)):
-    job = job_queue.claim_next(db)
+def claim_pipeline_job(db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    job = job_queue.claim_next(db, workspace_id=context.workspace_id)
     if not job:
         return {"job":None}
     return {"job":{"id":job.id,"session_id":job.session_id,"profile_id":job.profile_id,
@@ -975,8 +975,8 @@ def scheduler_status():
     }
 
 @app.post("/api/scheduler/run-due")
-def scheduler_run_due(db:Session=Depends(get_db)):
-    return scheduler.run_due_once(db,10)
+def scheduler_run_due(db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
+    return scheduler.run_due_once(db,10,workspace_id=context.workspace_id)
 
 
 
@@ -1112,20 +1112,20 @@ def profile_calendar(profile_id:str, month:str|None=None, db:Session=Depends(get
 
 
 @app.get("/api/autonomy/status")
-def autonomy_status(db:Session=Depends(get_db)):
+def autonomy_status(db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
     return {
         "enabled":autonomy.enabled(),
-        "profiles":autonomy.ensure_replenishment(db,dry_run=True) if autonomy.enabled() else {"enabled":False},
+        "profiles":autonomy.ensure_replenishment(db,dry_run=True,workspace_id=context.workspace_id) if autonomy.enabled() else {"enabled":False},
         "interval_seconds":max(2,int(os.getenv("CONTENT_OS_AUTONOMY_INTERVAL_SECONDS","5") or "5")),
     }
 
 @app.post("/api/autonomy/replenish")
-def autonomy_replenish(db:Session=Depends(get_db)):
-    return autonomy.ensure_replenishment(db)
+def autonomy_replenish(db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
+    return autonomy.ensure_replenishment(db,workspace_id=context.workspace_id)
 
 @app.post("/api/autonomy/tick")
-def autonomy_tick(db:Session=Depends(get_db)):
-    return autonomy.tick(db)
+def autonomy_tick(db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
+    return autonomy.tick(db,workspace_id=context.workspace_id)
 
 
 @app.get("/api/embeddings/status")
@@ -1143,10 +1143,10 @@ def index_profile_embeddings(profile_id:str, limit:int=Query(64,ge=1,le=512),
 
 
 @app.post("/api/autonomy/refresh-intelligence")
-def autonomy_refresh_intelligence(db:Session=Depends(get_db)):
+def autonomy_refresh_intelligence(db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
     if not autonomy.enabled():
         raise HTTPException(409,"Autonomy is disabled")
-    return autonomy.refresh_intelligence(db)
+    return autonomy.refresh_intelligence(db,workspace_id=context.workspace_id)
 
 
 @app.get("/api/readiness")
@@ -1156,8 +1156,11 @@ def system_readiness():
 
 @app.get("/api/sessions")
 def list_content_sessions(profile_id:str|None=None, limit:int=Query(20,ge=1,le=100),
-                          db:Session=Depends(get_db)):
-    stmt=select(ContentSession).order_by(ContentSession.created_at.desc()).limit(limit)
+                          db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
+    allowed_profile_ids=workspace_scope.profile_ids(db,context)
+    stmt=select(ContentSession).where(
+        ContentSession.profile_id.in_(allowed_profile_ids or ["__none__"])
+    ).order_by(ContentSession.created_at.desc()).limit(limit)
     if profile_id:
         stmt=stmt.where(ContentSession.profile_id==profile_id)
     sessions=db.scalars(stmt).all()
@@ -1180,8 +1183,8 @@ def mobile_review_status():
     return {"enabled":mobile_review.enabled()}
 
 @app.post("/api/mobile-review/send-next")
-def mobile_review_send_next(db:Session=Depends(get_db)):
-    return mobile_review.send_next(db)
+def mobile_review_send_next(db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
+    return mobile_review.send_next(db,workspace_id=context.workspace_id)
 
 
 @app.get("/api/database/migrations")
@@ -1224,19 +1227,19 @@ def bootstrap_report(profile_id:str, db:Session=Depends(get_db)):
 
 
 @app.get("/api/system/health")
-def system_health_status(db:Session=Depends(get_db)):
-    return system_health.build_health(db)
+def system_health_status(db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
+    return system_health.build_health(db,workspace_id=context.workspace_id)
 
 
 @app.get("/api/storage/retention")
-def storage_retention_preview(retention_days:int|None=None, db:Session=Depends(get_db)):
-    return storage_retention.cleanup(db,dry_run=True,retention_days=retention_days)
+def storage_retention_preview(retention_days:int|None=None, db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
+    return storage_retention.cleanup(db,dry_run=True,retention_days=retention_days,workspace_id=context.workspace_id)
 
 @app.post("/api/storage/retention/cleanup")
-def storage_retention_cleanup(confirm:bool=False, retention_days:int|None=None, db:Session=Depends(get_db)):
+def storage_retention_cleanup(confirm:bool=False, retention_days:int|None=None, db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
     if not confirm:
         raise HTTPException(400,"Set confirm=true after reviewing /api/storage/retention")
-    return storage_retention.cleanup(db,dry_run=False,retention_days=retention_days)
+    return storage_retention.cleanup(db,dry_run=False,retention_days=retention_days,workspace_id=context.workspace_id)
 
 
 @app.get("/api/archive/status")
@@ -1247,13 +1250,13 @@ def archive_status():
     }
 
 @app.post("/api/archive/run")
-def archive_run(db:Session=Depends(get_db)):
-    return master_archive.archive_next(db,2)
+def archive_run(db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
+    return master_archive.archive_next(db,2,workspace_id=context.workspace_id)
 
 
 @app.get("/api/publication/unknown")
-def publication_unknown(profile_id:str|None=None, db:Session=Depends(get_db)):
-    return publication_service.unknown_attempts(db,profile_id)
+def publication_unknown(profile_id:str|None=None, db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
+    return publication_service.unknown_attempts(db,profile_id,workspace_id=context.workspace_id)
 
 @app.post("/api/publication/attempts/{attempt_id}/resolve")
 def publication_resolve_unknown(attempt_id:int, action:str, external_id:str="", db:Session=Depends(get_db)):
