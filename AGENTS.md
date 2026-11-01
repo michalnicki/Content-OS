@@ -192,3 +192,24 @@ Commercial work must preserve tenant isolation:
 User -> Workspace -> WorkspaceMember -> Profile -> ProviderConnection.
 
 Cloud-safe commercial development should proceed without blocking on local RTX/ComfyUI or real provider credentials. Use fake provider adapters in CI/preview until credentials and platform review are available.
+
+
+## Creative Engine rules
+
+Commercial campaign graphics must not default to one-shot AI image generation.
+
+Required composition model:
+Brief -> Copy -> Creative Direction -> Layout Recipe -> Assets -> Deterministic Typography/Brand Composition -> Render -> Creative QA -> Review.
+
+Codex must preserve these rules:
+- final campaign creatives are structured/editable layouts, not opaque prompt-generated images;
+- logos, prices, CTA and critical copy should be rendered deterministically when possible;
+- generative image models may produce/edit visual assets but are not the default final layout renderer;
+- BrandKit and Creative DNA constrain typography, colors, spacing, imagery and prohibited styles;
+- use rule-based layout families rather than only rigid templates;
+- retain 1:1, 4:5 and 9:16 variant capability;
+- Creative QA must include brand compliance and anti-slop checks;
+- do not adopt a model/provider as a commercial default without checking its license;
+- Fabric.js is the preferred first renderer candidate unless testing reveals a concrete blocker.
+
+Do not dynamically invent arbitrary image-generation graphs for commercial graphics.
