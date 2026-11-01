@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import PipelineStatus, Post, PublicationAttempt
+from ..models import PipelineStatus, Post, Profile, PublicationAttempt
 from . import publisher
 
 RETRY_DELAYS_MINUTES=(1,5,15)
@@ -130,8 +130,11 @@ def publish_post(db:Session,post:Post)->dict:
         db.add(post);db.commit()
     return {"post_id":post.id,"status":post.status,"results":results,"deferred":deferred}
 
-def unknown_attempts(db:Session,profile_id:str|None=None)->list[dict]:
-    stmt=select(PublicationAttempt).where(PublicationAttempt.status=="UNKNOWN").order_by(PublicationAttempt.updated_at.desc())
+def unknown_attempts(db:Session,profile_id:str|None=None,workspace_id:str|None=None)->list[dict]:
+    stmt=select(PublicationAttempt)
+    if workspace_id:
+        stmt=stmt.join(Profile,Profile.id==PublicationAttempt.profile_id).where(Profile.workspace_id==workspace_id)
+    stmt=stmt.where(PublicationAttempt.status=="UNKNOWN").order_by(PublicationAttempt.updated_at.desc())
     if profile_id:
         stmt=stmt.where(PublicationAttempt.profile_id==profile_id)
     rows=db.scalars(stmt).all()
