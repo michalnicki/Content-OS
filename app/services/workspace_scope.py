@@ -216,3 +216,14 @@ def validate_request_ownership(
         require_ad_recommendation(db, context, int(path_params["recommendation_id"]))
     if "attempt_id" in path_params:
         require_publication_attempt(db, context, int(path_params["attempt_id"]))
+
+
+def profile_ids(db: Session, context: TenantContext, *, active_only: bool = False) -> list[str]:
+    stmt = select(Profile.id).where(Profile.workspace_id == context.workspace_id)
+    if active_only:
+        stmt = stmt.where(Profile.active.is_(True))
+    return list(db.scalars(stmt).all())
+
+
+def require_admin(context: TenantContext) -> None:
+    require_role(context, ADMIN_ROLES)
