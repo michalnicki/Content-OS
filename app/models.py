@@ -24,6 +24,25 @@ class WorkspaceRole(str, Enum):
     MEMBER = "member"
     REVIEWER = "reviewer"
 
+class ProviderCapability(str, Enum):
+    ANALYTICS = "analytics"
+    PUBLISH = "publish"
+    ADS_READ = "ads_read"
+    ADS_WRITE = "ads_write"
+
+class ProviderConnectionStatus(str, Enum):
+    DISCONNECTED = "disconnected"
+    CONNECTING = "connecting"
+    CONNECTED = "connected"
+    ERROR = "error"
+    REAUTH_REQUIRED = "reauth_required"
+
+class OAuthSessionStatus(str, Enum):
+    PENDING = "pending"
+    USED = "used"
+    EXPIRED = "expired"
+    ERROR = "error"
+
 class User(Base):
     __tablename__ = "users"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -73,6 +92,50 @@ class Profile(Base):
     workspace: Mapped[Workspace] = relationship(back_populates="profiles")
     assets: Mapped[list[Asset]] = relationship(back_populates="profile", cascade="all, delete-orphan")
     posts: Mapped[list[Post]] = relationship(back_populates="profile", cascade="all, delete-orphan")
+    provider_connections: Mapped[list[ProviderConnection]] = relationship(back_populates="profile", cascade="all, delete-orphan")
+
+class ProviderConnection(Base):
+    __tablename__ = "provider_connections"
+    __table_args__ = (UniqueConstraint("profile_id", "provider", name="uq_profile_provider_connection"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(32), default=ProviderConnectionStatus.DISCONNECTED.value, nullable=False, index=True)
+    external_account_id: Mapped[str] = mapped_column(String(250), default="")
+    external_account_label: Mapped[str] = mapped_column(String(250), default="")
+    capabilities_json: Mapped[str] = mapped_column(Text, default="[]")
+    token_reference: Mapped[str] = mapped_column(String(500), default="")
+    token_type: Mapped[str] = mapped_column(String(64), default="")
+    token_issued_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    refresh_supported: Mapped[bool] = mapped_column(Boolean, default=False)
+    connected_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    disconnected_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    health: Mapped[str] = mapped_column(String(32), default="unknown")
+    health_checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    profile: Mapped[Profile] = relationship(back_populates="provider_connections")
+    oauth_sessions: Mapped[list[OAuthSession]] = relationship(back_populates="connection", cascade="all, delete-orphan")
+
+class OAuthSession(Base):
+    __tablename__ = "oauth_sessions"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    state_digest: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    actor_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False, index=True)
+    connection_id: Mapped[int] = mapped_column(ForeignKey("provider_connections.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    requested_capabilities_json: Mapped[str] = mapped_column(Text, default="[]")
+    status: Mapped[str] = mapped_column(String(32), default=OAuthSessionStatus.PENDING.value, nullable=False, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    connection: Mapped[ProviderConnection] = relationship(back_populates="oauth_sessions")
 
 class Asset(Base):
     __tablename__ = "assets"

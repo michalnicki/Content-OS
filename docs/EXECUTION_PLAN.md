@@ -269,13 +269,13 @@ Goal: prevent future customer data mixing.
 
 ### C2 — provider connection abstraction
 Goal: remove developer credentials from customer UX.
-- [ ] ProviderConnection domain model;
-- [ ] capability model: analytics, publish, ads_read, ads_write;
-- [ ] OAuth state/session abstraction;
-- [ ] token metadata/lifecycle interface without storing secrets in browser;
-- [ ] fake provider adapter for CI and preview;
-- [ ] disconnect/reconnect/error states;
-- [ ] connection readiness surfaced in System.
+- [x] ProviderConnection domain model;
+- [x] capability model: analytics, publish, ads_read, ads_write;
+- [x] OAuth state/session abstraction;
+- [x] token metadata/lifecycle interface without storing secrets in browser;
+- [x] fake provider adapter for CI and preview;
+- [x] disconnect/reconnect/error states;
+- [x] connection readiness surfaced in System.
 
 ### C3 — commercial onboarding UI
 Goal: normal SaaS connection flow.

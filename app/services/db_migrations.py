@@ -109,10 +109,31 @@ def _workspace_tenant_foundation(conn):
         "CREATE INDEX IF NOT EXISTS ix_profiles_workspace_id ON profiles(workspace_id)"
     ))
 
+def _provider_connection_foundation(conn):
+    # SQLAlchemy metadata creates these tables before migrations run. This
+    # migration records the durable C2 boundary and adds lookup indexes safely.
+    tables = {
+        str(row[0]) for row in conn.execute(text(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )).fetchall()
+    }
+    missing = {"provider_connections", "oauth_sessions"} - tables
+    if missing:
+        raise RuntimeError(f"Provider connection schema missing tables: {sorted(missing)}")
+    conn.execute(text(
+        "CREATE INDEX IF NOT EXISTS ix_provider_connections_workspace_profile "
+        "ON provider_connections(workspace_id, profile_id)"
+    ))
+    conn.execute(text(
+        "CREATE INDEX IF NOT EXISTS ix_oauth_sessions_tenant_state "
+        "ON oauth_sessions(workspace_id, actor_user_id, state_digest)"
+    ))
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
     (3, "workspace_tenant_foundation", _workspace_tenant_foundation),
+    (4, "provider_connection_foundation", _provider_connection_foundation),
 ]
 
 def apply(engine:Engine)->dict:

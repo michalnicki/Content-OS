@@ -5,6 +5,7 @@ export PYTHONPATH="${PYTHONPATH:-.}"
 export DATABASE_URL="${DATABASE_URL:-sqlite:///./codex_check.db}"
 export CONTENT_OS_AUTONOMY_ENABLED="false"
 export CONTENT_OS_AUTOPUBLISH_ENABLED="false"
+export CONTENT_OS_FAKE_PROVIDER_ENABLED="true"
 
 python -m compileall -q app
 

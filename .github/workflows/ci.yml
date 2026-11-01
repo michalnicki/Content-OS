@@ -21,6 +21,7 @@ jobs:
       PYTHONPATH: "."
       CONTENT_OS_FAKE_USER_ID: default_user
       CONTENT_OS_FAKE_WORKSPACE_ID: default_workspace
+      CONTENT_OS_FAKE_PROVIDER_ENABLED: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

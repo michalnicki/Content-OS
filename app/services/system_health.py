@@ -4,7 +4,8 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import Asset, ContentSession, EditorialSlot, PipelineJob, Profile, PublicationAttempt
+from ..models import Asset, ContentSession, EditorialSlot, PipelineJob, Profile, ProviderConnection, PublicationAttempt
+from . import provider_connections
 from . import autonomy, scheduler, embedding_service, profile_policy, lmstudio_manager
 
 def _env(name:str)->bool:
@@ -22,6 +23,9 @@ def build_health(db:Session,workspace_id:str|None=None)->dict:
         profile_stmt=profile_stmt.where(Profile.workspace_id==workspace_id)
     profiles=db.scalars(profile_stmt.order_by(Profile.created_at)).all()
     profile_ids=[p.id for p in profiles]
+    connection_rows=list(db.scalars(select(ProviderConnection).where(
+        ProviderConnection.workspace_id==workspace_id
+    ).order_by(ProviderConnection.profile_id,ProviderConnection.provider)).all()) if workspace_id else []
     jobs_base=select(func.count(PipelineJob.id))
     sessions_base=select(func.count(ContentSession.id))
     publication_base=select(func.count(PublicationAttempt.id))
@@ -104,6 +108,13 @@ def build_health(db:Session,workspace_id:str|None=None)->dict:
             "jobs_running":jobs_running,"jobs_failed":jobs_failed,
             "active_sessions":sessions_active,
             "publication_unknown":publication_unknown,
+        },
+        "provider_connections":{
+            "total":len(connection_rows),
+            "connected":sum(row.status=="connected" for row in connection_rows),
+            "reauth_required":sum(row.status=="reauth_required" for row in connection_rows),
+            "error":sum(row.status=="error" for row in connection_rows),
+            "items":[provider_connections.serialize(row) for row in connection_rows],
         },
         "profiles":profile_rows,
     }

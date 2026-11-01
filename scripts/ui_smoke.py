@@ -37,6 +37,7 @@ env.update({
     "CONTENT_OS_BACKGROUND_INDEX_ENABLED":"false",
     "CONTENT_OS_MASTER_ARCHIVE_ENABLED":"false",
     "CONTENT_OS_DEMO_FIXTURES_ENABLED":"true",
+    "CONTENT_OS_FAKE_PROVIDER_ENABLED":"true",
     "CONTENT_OS_FAKE_USER_ID":"preview_user",
     "CONTENT_OS_FAKE_WORKSPACE_ID":"preview_workspace",
 })
@@ -67,6 +68,7 @@ try:
         assert page.locator("[data-theme-choice='soft-ember']").count()>=1
         assert page.locator("#profileSelect").input_value() == "preview_demo"
         assert_rendered_image(page, "#activeReviewCard img")
+        page.screenshot(path="artifacts/ui-desktop-review.png",full_page=True)
         page.locator("[data-view='library']").first.click()
         page.locator("#libraryView").wait_for(state="visible")
         lib_box=page.locator("#libraryView").bounding_box()
@@ -81,6 +83,13 @@ try:
         page.locator("[data-view='ads']").first.click()
         page.locator("#adsView").wait_for(state="visible")
         assert "TEST_CREATIVE" in page.locator("#adsView").inner_text()
+        page.locator("[data-view='settings']").first.click()
+        page.locator("#settingsView").wait_for(state="visible")
+        page.locator("[data-system-target='connections']").click()
+        provider_grid=page.locator("#providerConnectionsGrid")
+        provider_grid.wait_for(state="visible")
+        assert "Demo Instagram" in provider_grid.inner_text()
+        assert "Połączone" in provider_grid.inner_text()
         assert not console_errors, console_errors
         page.screenshot(path="artifacts/ui-desktop.png",full_page=True)
 
@@ -93,10 +102,18 @@ try:
         assert mobile.locator(".mobile-nav").evaluate("el => getComputedStyle(el).display")!="none"
         assert mobile.locator(".mobile-nav [data-view='dashboard']").is_visible()
         assert_rendered_image(mobile, "#activeReviewCard img")
+        mobile.screenshot(path="artifacts/ui-mobile-review.png",full_page=True)
         mobile.locator(".mobile-nav [data-view='analytics']").click()
         mobile.locator("#analyticsView").wait_for(state="visible")
         main_mobile=mobile.locator(".shell > main").bounding_box()
         assert main_mobile and main_mobile["width"]>=350, main_mobile
+        mobile.locator(".mobile-nav [data-view='settings']").click()
+        mobile.locator("#settingsView").wait_for(state="visible")
+        mobile.locator("[data-system-target='connections']").click()
+        mobile_provider_grid=mobile.locator("#providerConnectionsGrid")
+        mobile_provider_grid.wait_for(state="visible")
+        assert "Demo Instagram" in mobile_provider_grid.inner_text()
+        assert "Połączone" in mobile_provider_grid.inner_text()
         assert not mobile_errors, mobile_errors
         mobile.screenshot(path="artifacts/ui-mobile.png",full_page=True)
 

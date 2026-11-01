@@ -8,9 +8,10 @@ import os
 import hashlib
 import json
 from pathlib import Path
+from urllib.parse import urlencode
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.routing import APIRoute
@@ -23,6 +24,7 @@ from .models import Asset, BusinessEvent, ChatMessage, ContentSession, Editorial
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
     OverviewOut, PostCreate, PostOut, PostUpdate, ProfileCreate, ProfileOut, ProfileUpdate,
+    ProviderConnectRequest, ProviderConnectionOut, ProviderConnectStartOut, ProviderReconnectRequest,
     ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate, AdPolicyUpdate, AdRecommendationDecision, AdCreativeCreate, AdPerformanceCreate
 )
 from .seed import seed
@@ -31,7 +33,8 @@ from .services import workspace_scope
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections
+from .providers.base import ProviderAdapterError
 from .research import collect_research, provider_statuses
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -487,6 +490,157 @@ def chat(profile_id: str, payload: ChatRequest, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(assistant_msg)
     return ChatReplyOut(user_message=user_msg, assistant_message=assistant_msg, usage=usage)
+
+def _oauth_http_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, provider_connections.OAuthStateExpired):
+        return HTTPException(410, str(exc))
+    if isinstance(exc, provider_connections.OAuthStateReplayed):
+        return HTTPException(409, str(exc))
+    if isinstance(exc, TenantAccessDenied):
+        return HTTPException(404, "Resource not found")
+    return HTTPException(400, str(exc))
+
+
+@app.get("/api/provider-connections", response_model=list[ProviderConnectionOut])
+def provider_connection_list(
+    profile_id: str | None = None,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    return [provider_connections.serialize(row) for row in provider_connections.list_connections(
+        db, context, profile_id=profile_id,
+    )]
+
+
+@app.get("/api/provider-connections/capabilities")
+def provider_connection_capabilities(
+    profile_id: str,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    return provider_connections.inspect_capabilities(db, context, profile_id=profile_id)
+
+
+@app.post("/api/provider-connections/connect", response_model=ProviderConnectStartOut)
+def provider_connection_start(
+    payload: ProviderConnectRequest,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    try:
+        connection, oauth_session, _, authorization_url = provider_connections.start_connect(
+            db, context, profile_id=payload.profile_id,
+            provider=payload.provider, capabilities=payload.capabilities,
+        )
+    except (TenantAccessDenied, ValueError) as exc:
+        raise _oauth_http_error(exc) from exc
+    return {
+        "connection": provider_connections.serialize(connection),
+        "authorization_url": authorization_url,
+        "state_expires_at": oauth_session.expires_at,
+    }
+
+
+@app.get("/api/provider-connections/{connection_id}", response_model=ProviderConnectionOut)
+def provider_connection_detail(
+    connection_id: int,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    try:
+        return provider_connections.serialize(
+            provider_connections.require_connection(db, context, connection_id)
+        )
+    except TenantAccessDenied as exc:
+        raise HTTPException(404, "Provider connection not found") from exc
+
+
+@app.post("/api/provider-connections/{connection_id}/disconnect", response_model=ProviderConnectionOut)
+def provider_connection_disconnect(
+    connection_id: int,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    try:
+        return provider_connections.serialize(
+            provider_connections.disconnect(db, context, connection_id)
+        )
+    except (TenantAccessDenied, ValueError) as exc:
+        raise _oauth_http_error(exc) from exc
+
+
+@app.post("/api/provider-connections/{connection_id}/reconnect", response_model=ProviderConnectStartOut)
+def provider_connection_reconnect(
+    connection_id: int,
+    payload: ProviderReconnectRequest | None = None,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    try:
+        connection, oauth_session, _, authorization_url = provider_connections.reconnect(
+            db, context, connection_id,
+            capabilities=payload.capabilities if payload else None,
+        )
+    except (TenantAccessDenied, ValueError) as exc:
+        raise _oauth_http_error(exc) from exc
+    return {
+        "connection": provider_connections.serialize(connection),
+        "authorization_url": authorization_url,
+        "state_expires_at": oauth_session.expires_at,
+    }
+
+
+@app.get("/api/provider-oauth/{provider}/authorize")
+def provider_fake_authorize(
+    provider: str,
+    state: str,
+    outcome: str = "success",
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    if provider != "fake":
+        raise HTTPException(404, "Provider authorization endpoint not available")
+    try:
+        provider_connections.validate_authorization_state(
+            db, context, raw_state=state, provider=provider,
+        )
+    except (TenantAccessDenied, ValueError) as exc:
+        raise _oauth_http_error(exc) from exc
+    code_by_outcome = {
+        "success": "fake-success",
+        "error": "fake-error",
+        "reauth_required": "fake-reauth-required",
+        "invalid_code": "fake-invalid",
+    }
+    if outcome not in code_by_outcome:
+        raise HTTPException(400, "Unknown fake authorization outcome")
+    callback_query = urlencode({"state": state, "code": code_by_outcome[outcome]})
+    return RedirectResponse(
+        url=f"/api/provider-oauth/{provider}/callback?{callback_query}", status_code=303,
+    )
+
+
+@app.get("/api/provider-oauth/{provider}/callback", response_model=ProviderConnectionOut)
+def provider_oauth_callback(
+    provider: str,
+    state: str,
+    code: str = "",
+    error: str = "",
+    workspace_id: str | None = None,
+    profile_id: str | None = None,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    try:
+        connection = provider_connections.complete_callback(
+            db, context, provider=provider, raw_state=state, code=code,
+            provider_error=error, claimed_workspace_id=workspace_id,
+            claimed_profile_id=profile_id,
+        )
+        return provider_connections.serialize(connection)
+    except (TenantAccessDenied, ValueError, ProviderAdapterError) as exc:
+        raise _oauth_http_error(exc) from exc
+
 
 @app.get("/api/integrations")
 def integrations_status():
