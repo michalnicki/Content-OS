@@ -174,3 +174,72 @@ Keep separate from the cloud queue:
 - real Meta OAuth credentials;
 - real IG/FB publish;
 - real Ads account read/write.
+
+
+## Task 6 — C5 Creative Engine foundation
+
+GitHub issue: #12
+
+Recommended model:
+GPT-5.6 Sol / Medium / Standard
+
+Prompt:
+
+Read AGENTS.md, docs/COMMERCIAL_ARCHITECTURE.md, docs/EXECUTION_PLAN.md and GitHub issue #12.
+
+Implement the first Creative Engine foundation on a feature branch from dev.
+
+This is NOT a prompt-to-image feature.
+
+Required architecture:
+Brief -> Copy -> Creative Direction -> Layout Recipe -> Asset Resolution -> Deterministic Typography/Brand Composition -> Render -> Creative QA -> Review.
+
+Implement:
+- BrandKit;
+- Creative DNA;
+- CreativeBrief;
+- CreativeDirection;
+- LayoutFamily / LayoutRecipe;
+- CreativeSpec;
+- CreativeVariant;
+- CreativeRender;
+- CreativeQAResult.
+
+Use repository-safe demo brand/assets.
+
+Renderer:
+- evaluate Fabric.js first;
+- preserve editable structured layout representation;
+- deterministic text/logo rendering;
+- support 1:1, 4:5 and 9:16;
+- provide a headless/server render path suitable for automation.
+
+Do not:
+- generate final campaign graphics as one opaque AI image;
+- bake critical copy into generative imagery when deterministic text rendering is available;
+- require ComfyUI/RTX for this milestone;
+- add a model/provider whose commercial license has not been checked;
+- redesign unrelated product screens.
+
+Creative QA must cover at least:
+- hierarchy;
+- contrast;
+- margins/safe zones;
+- overflow;
+- typography consistency;
+- logo rules;
+- CTA visibility;
+- brand colors/fonts;
+- generic AI/slop indicators.
+
+Integrate rendered variants into Review so the operator can compare/select them.
+
+Verify:
+- at least three coherent variants from one brief;
+- 1:1, 4:5 and 9:16 outputs;
+- editable structured spec remains persisted;
+- intentional Brand QA failures are detected;
+- browser smoke desktop/mobile;
+- no console errors.
+
+Do not merge automatically.
