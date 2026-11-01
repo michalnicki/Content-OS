@@ -16,16 +16,27 @@ def _path_state(value:str)->dict:
     p=Path(value)
     return {"configured":True,"exists":p.exists(),"value":str(p)}
 
-def build_health(db:Session)->dict:
-    profiles=db.scalars(select(Profile).where(Profile.active.is_(True)).order_by(Profile.created_at)).all()
-    jobs_total=db.scalar(select(func.count(PipelineJob.id))) or 0
-    jobs_pending=db.scalar(select(func.count(PipelineJob.id)).where(PipelineJob.status=="PENDING")) or 0
-    jobs_running=db.scalar(select(func.count(PipelineJob.id)).where(PipelineJob.status.in_(["RUNNING","WAITING_EXTERNAL"]))) or 0
-    jobs_failed=db.scalar(select(func.count(PipelineJob.id)).where(PipelineJob.status=="FAILED")) or 0
-    sessions_active=db.scalar(select(func.count(ContentSession.id)).where(
+def build_health(db:Session,workspace_id:str|None=None)->dict:
+    profile_stmt=select(Profile).where(Profile.active.is_(True))
+    if workspace_id:
+        profile_stmt=profile_stmt.where(Profile.workspace_id==workspace_id)
+    profiles=db.scalars(profile_stmt.order_by(Profile.created_at)).all()
+    profile_ids=[p.id for p in profiles]
+    jobs_base=select(func.count(PipelineJob.id))
+    sessions_base=select(func.count(ContentSession.id))
+    publication_base=select(func.count(PublicationAttempt.id))
+    if workspace_id:
+        jobs_base=jobs_base.where(PipelineJob.profile_id.in_(profile_ids or ["__none__"]))
+        sessions_base=sessions_base.where(ContentSession.profile_id.in_(profile_ids or ["__none__"]))
+        publication_base=publication_base.where(PublicationAttempt.profile_id.in_(profile_ids or ["__none__"]))
+    jobs_total=db.scalar(jobs_base) or 0
+    jobs_pending=db.scalar(jobs_base.where(PipelineJob.status=="PENDING")) or 0
+    jobs_running=db.scalar(jobs_base.where(PipelineJob.status.in_(["RUNNING","WAITING_EXTERNAL"]))) or 0
+    jobs_failed=db.scalar(jobs_base.where(PipelineJob.status=="FAILED")) or 0
+    sessions_active=db.scalar(sessions_base.where(
         ContentSession.status.in_(["NEW","QUEUED","RUNNING","STRATEGY_READY","PLANNED","WAITING_FOR_HUMAN"])
     )) or 0
-    publication_unknown=db.scalar(select(func.count(PublicationAttempt.id)).where(
+    publication_unknown=db.scalar(publication_base.where(
         PublicationAttempt.status=="UNKNOWN"
     )) or 0
     warnings=[]

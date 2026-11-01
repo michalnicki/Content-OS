@@ -6,7 +6,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Asset, Post, PostAsset
+from ..models import Asset, Post, PostAsset, Profile
 from . import google_drive_api
 
 def enabled()->bool:
@@ -38,20 +38,18 @@ def _mark(asset:Asset,result:dict):
     data["archive"]=archive
     asset.tags=json.dumps(data,ensure_ascii=False)
 
-def archive_next(db:Session,limit:int=2)->dict:
+def archive_next(db:Session,limit:int=2,workspace_id:str|None=None)->dict:
     if not enabled():
         return {"enabled":False,"archived":[]}
     folder=os.getenv("GOOGLE_DRIVE_MASTER_FOLDER_ID","").strip()
+    stmt=select(Asset,Post).join(PostAsset,PostAsset.asset_id==Asset.id).join(Post,Post.id==PostAsset.post_id)
+    if workspace_id:
+        stmt=stmt.join(Profile,Profile.id==Post.profile_id).where(Profile.workspace_id==workspace_id)
     rows=db.execute(
-        select(Asset,Post)
-        .join(PostAsset,PostAsset.asset_id==Asset.id)
-        .join(Post,Post.id==PostAsset.post_id)
-        .where(
+        stmt.where(
             Asset.source=="comfyui",
             Post.status.in_(["SCHEDULED","PUBLISHING","PUBLISHED","ANALYZED"])
-        )
-        .order_by(Post.created_at,PostAsset.position)
-        .limit(500)
+        ).order_by(Post.created_at,PostAsset.position).limit(500)
     ).all()
     archived=[];errors=[];seen=set()
     for asset,post in rows:

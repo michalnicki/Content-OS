@@ -44,9 +44,75 @@ def _creator_business_foundation(conn):
         WHERE profile_id='modelka'
     """))
 
+def _workspace_tenant_foundation(conn):
+    # Metadata creates the new tenant tables first. Preserve and backfill every
+    # existing profile in place; preview_demo is the only preview tenant row.
+    profile_cols = _column_names(conn, "profiles")
+    if "workspace_id" not in profile_cols:
+        conn.execute(text("ALTER TABLE profiles ADD COLUMN workspace_id VARCHAR(64)"))
+
+    conn.execute(text("""
+        INSERT INTO users(id,email,display_name,active,created_at)
+        SELECT 'default_user','local-user@content-os.invalid','Local Content OS User',1,CURRENT_TIMESTAMP
+        WHERE NOT EXISTS (SELECT 1 FROM users WHERE id='default_user')
+    """))
+    conn.execute(text("""
+        INSERT INTO workspaces(id,name,slug,kind,active,created_at)
+        SELECT 'default_workspace','Default Workspace','default-workspace','default',1,CURRENT_TIMESTAMP
+        WHERE NOT EXISTS (SELECT 1 FROM workspaces WHERE id='default_workspace')
+    """))
+    conn.execute(text("""
+        INSERT INTO workspace_members(workspace_id,user_id,role,active,created_at)
+        SELECT 'default_workspace','default_user','owner',1,CURRENT_TIMESTAMP
+        WHERE NOT EXISTS (
+            SELECT 1 FROM workspace_members
+            WHERE workspace_id='default_workspace' AND user_id='default_user'
+        )
+    """))
+
+    preview_exists = conn.execute(text(
+        "SELECT 1 FROM profiles WHERE id='preview_demo' LIMIT 1"
+    )).first()
+    if preview_exists:
+        conn.execute(text("""
+            INSERT INTO users(id,email,display_name,active,created_at)
+            SELECT 'preview_user','preview-user@content-os.invalid','Render Preview User',1,CURRENT_TIMESTAMP
+            WHERE NOT EXISTS (SELECT 1 FROM users WHERE id='preview_user')
+        """))
+        conn.execute(text("""
+            INSERT INTO workspaces(id,name,slug,kind,active,created_at)
+            SELECT 'preview_workspace','Preview Workspace','preview-workspace','preview',1,CURRENT_TIMESTAMP
+            WHERE NOT EXISTS (SELECT 1 FROM workspaces WHERE id='preview_workspace')
+        """))
+        conn.execute(text("""
+            INSERT INTO workspace_members(workspace_id,user_id,role,active,created_at)
+            SELECT 'preview_workspace','preview_user','owner',1,CURRENT_TIMESTAMP
+            WHERE NOT EXISTS (
+                SELECT 1 FROM workspace_members
+                WHERE workspace_id='preview_workspace' AND user_id='preview_user'
+            )
+        """))
+        conn.execute(text(
+            "UPDATE profiles SET workspace_id='preview_workspace' WHERE id='preview_demo'"
+        ))
+
+    conn.execute(text("""
+        UPDATE profiles SET workspace_id='default_workspace'
+        WHERE (workspace_id IS NULL OR workspace_id='') AND id<>'preview_demo'
+    """))
+    unassigned = conn.execute(text(
+        "SELECT COUNT(*) FROM profiles WHERE workspace_id IS NULL OR workspace_id=''"
+    )).scalar_one()
+    if unassigned:
+        raise RuntimeError(f"Workspace migration left {unassigned} profiles unassigned")
+    conn.execute(text(
+        "CREATE INDEX IF NOT EXISTS ix_profiles_workspace_id ON profiles(workspace_id)"
+    ))
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
+    (3, "workspace_tenant_foundation", _workspace_tenant_foundation),
 ]
 
 def apply(engine:Engine)->dict:

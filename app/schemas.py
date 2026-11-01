@@ -5,10 +5,19 @@ from pydantic import BaseModel, ConfigDict, Field
 class ProfileOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
+    workspace_id: str
     name: str
     profile_type: str
     description: str
     active: bool
+    tone_prompt: str = ""
+    media_folder: str = ""
+
+class ProfileCreate(BaseModel):
+    id: str = Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
+    name: str = Field(min_length=1, max_length=120)
+    profile_type: str = "brand"
+    description: str = ""
     tone_prompt: str = ""
     media_folder: str = ""
 

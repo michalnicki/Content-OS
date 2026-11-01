@@ -10,6 +10,7 @@ from app.models import (
 )
 from app.preview_fixtures import FIXTURE_SOURCE, PREVIEW_PROFILE_ID, reseed_preview_fixtures, reset_preview_fixtures
 from app.seed import seed
+from app.services.tenancy import DEFAULT_WORKSPACE_ID, PREVIEW_WORKSPACE_ID
 from app.services import ads_service, analytics_service, calendar_service, review_service
 
 
@@ -39,6 +40,8 @@ def test_preview_fixture_namespace_is_complete_resettable_and_never_reuses_real_
         assert preview.id == "preview_demo"
         assert preview.name == "Demo · Studio North"
         assert preview.profile_type == "preview_fixture"
+        assert preview.workspace_id == PREVIEW_WORKSPACE_ID
+        assert real.workspace_id == DEFAULT_WORKSPACE_ID
         assert (real.name, real.description, real.media_folder) == real_identity
         assert (
             db.get(ProfilePolicy, "michal").autonomy_enabled,
@@ -72,6 +75,7 @@ def test_preview_fixture_namespace_is_complete_resettable_and_never_reuses_real_
         assert db.get(Profile, PREVIEW_PROFILE_ID) is None
         assert db.scalar(select(Asset).where(Asset.source == FIXTURE_SOURCE)) is None
         assert db.get(Profile, "michal") is not None
+        assert db.get(Profile, "michal").workspace_id == DEFAULT_WORKSPACE_ID
         assert (db.get(Profile, "michal").name, db.get(Profile, "michal").description, db.get(Profile, "michal").media_folder) == real_identity
 
         reseed_preview_fixtures(db)

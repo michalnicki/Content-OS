@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import (
-    Asset, ConnectorCursor, EditorialSlot, ReviewDelivery, ReviewOption
+    Asset, ConnectorCursor, EditorialSlot, Profile, ReviewDelivery, ReviewOption
 )
 from . import ai_quality, review_service, telegram_api
 from .previews import thumbnail_for
@@ -63,11 +63,14 @@ def _send_option(db:Session,slot:EditorialSlot,option:ReviewOption,label:str,cha
             return telegram_api.send_video(str(path),caption=text,chat_id=chat_id,reply_markup=_buttons(option.id))
     return telegram_api.send_message(text,chat_id=chat_id,reply_markup=_buttons(option.id))
 
-def send_next(db:Session)->dict:
+def send_next(db:Session,workspace_id:str|None=None)->dict:
     if not enabled():
         return {"enabled":False}
     chat_id=os.getenv("TELEGRAM_CHAT_ID","").strip()
-    slots=db.scalars(select(EditorialSlot).where(
+    stmt=select(EditorialSlot)
+    if workspace_id:
+        stmt=stmt.join(Profile,Profile.id==EditorialSlot.profile_id).where(Profile.workspace_id==workspace_id)
+    slots=db.scalars(stmt.where(
         EditorialSlot.status=="WAITING_FOR_HUMAN"
     ).order_by(EditorialSlot.scheduled_for).limit(100)).all()
     for slot in slots:

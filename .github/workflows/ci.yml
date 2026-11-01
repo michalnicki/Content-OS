@@ -19,6 +19,8 @@ jobs:
       CONTENT_OS_AUTONOMY_ENABLED: "false"
       CONTENT_OS_AUTOPUBLISH_ENABLED: "false"
       PYTHONPATH: "."
+      CONTENT_OS_FAKE_USER_ID: default_user
+      CONTENT_OS_FAKE_WORKSPACE_ID: default_workspace
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from ..models import ContentSession, EditorialSlot, PipelineJob
+from ..models import ContentSession, EditorialSlot, PipelineJob, Profile
 
 TERMINAL={"DONE","FAILED","CANCELLED"}
 
@@ -21,9 +21,12 @@ def enqueue(db:Session, session:ContentSession, job_key:str, job_type:str, paylo
                     not_before=not_before)
     db.add(job);db.commit();db.refresh(job);return job
 
-def claim_next(db:Session)->PipelineJob|None:
+def claim_next(db:Session,workspace_id:str|None=None)->PipelineJob|None:
     now=datetime.utcnow()
-    candidates=db.scalars(select(PipelineJob).where(
+    stmt=select(PipelineJob)
+    if workspace_id:
+        stmt=stmt.join(Profile,Profile.id==PipelineJob.profile_id).where(Profile.workspace_id==workspace_id)
+    candidates=db.scalars(stmt.where(
         PipelineJob.status=="PENDING",
         (PipelineJob.not_before.is_(None)) | (PipelineJob.not_before<=now)
     ).order_by(PipelineJob.priority.asc(),PipelineJob.created_at.asc()).limit(100)).all()

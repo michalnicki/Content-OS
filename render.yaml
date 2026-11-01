@@ -25,6 +25,10 @@ services:
         value: "false"
       - key: CONTENT_OS_DEMO_FIXTURES_ENABLED
         value: "true"
+      - key: CONTENT_OS_FAKE_USER_ID
+        value: preview_user
+      - key: CONTENT_OS_FAKE_WORKSPACE_ID
+        value: preview_workspace
       - key: CONTENT_OS_PREVIEW_AUTH_ENABLED
         value: "true"
       - key: CONTENT_OS_PREVIEW_USER

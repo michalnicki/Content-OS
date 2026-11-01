@@ -6,7 +6,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Asset, AssetEmbedding, AssetFingerprint, EditorialSlot, Post, PostAsset, ReviewOption, SlotAsset
+from ..models import Asset, AssetEmbedding, AssetFingerprint, EditorialSlot, Post, PostAsset, Profile, ReviewOption, SlotAsset
 
 ACTIVE_SLOT_STATES={
     "PLANNED","MEDIA_QUEUED","GENERATING","GENERATED","MEDIA_SELECTED",
@@ -25,13 +25,16 @@ def _safe_under_root(path:Path,root:Path)->bool:
     except Exception:
         return False
 
-def candidates(db:Session,retention_days:int|None=None)->list[dict]:
+def candidates(db:Session,retention_days:int|None=None,workspace_id:str|None=None)->list[dict]:
     days=max(1,int(retention_days or os.getenv("CONTENT_OS_GENERATED_RETENTION_DAYS","14") or "14"))
     cutoff=datetime.utcnow()-timedelta(days=days)
     root=_root()
     if not root or not root.exists():
         return []
-    generated=db.scalars(select(Asset).where(
+    asset_stmt=select(Asset)
+    if workspace_id:
+        asset_stmt=asset_stmt.join(Profile,Profile.id==Asset.profile_id).where(Profile.workspace_id==workspace_id)
+    generated=db.scalars(asset_stmt.where(
         Asset.source=="comfyui",
         Asset.created_at<cutoff
     ).order_by(Asset.created_at)).all()
@@ -88,8 +91,8 @@ def candidates(db:Session,retention_days:int|None=None)->list[dict]:
         })
     return out
 
-def cleanup(db:Session,dry_run:bool=True,retention_days:int|None=None,limit:int=500)->dict:
-    rows=candidates(db,retention_days)[:max(1,min(limit,5000))]
+def cleanup(db:Session,dry_run:bool=True,retention_days:int|None=None,limit:int=500,workspace_id:str|None=None)->dict:
+    rows=candidates(db,retention_days,workspace_id=workspace_id)[:max(1,min(limit,5000))]
     bytes_total=sum(int(x["bytes"]) for x in rows)
     if dry_run:
         return {
