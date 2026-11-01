@@ -160,3 +160,133 @@ Do not block cloud-safe SaaS work on:
 - real local media throughput.
 
 Those remain local E2E gates for the AI creator production worker.
+
+
+## Commercial Creative Engine
+
+Campaign graphics are a first-class commercial capability, but Content OS must not default to one-shot prompt -> flattened AI image generation.
+
+Binding production flow:
+Brief -> Copy -> Creative Direction -> Layout Recipe -> Asset Resolution / Generation -> Typography + Brand Composition -> Render -> Creative QA -> Human Review -> Publish / Ads.
+
+### Core rule
+
+Generative image models are allowed to create or edit visual assets, backgrounds, product scenes, mockups or supporting artwork.
+
+Critical campaign copy must remain structured and deterministically rendered whenever practical:
+- headline;
+- price / promotion;
+- dates;
+- CTA;
+- disclaimer;
+- logo;
+- brand marks.
+
+The final creative is composed from editable layers/specification, not treated as an opaque image blob.
+
+### Domain model direction
+
+Creative Engine should evolve around:
+- BrandKit;
+- CreativeBrief;
+- CreativeDirection;
+- LayoutFamily;
+- LayoutRecipe;
+- CreativeSpec;
+- CreativeVariant;
+- CreativeRender;
+- CreativeQAResult.
+
+### Brand Kit / Creative DNA
+
+A BrandKit should include:
+- logo variants and safe-area rules;
+- fonts and hierarchy;
+- colors;
+- spacing/grid rules;
+- CTA treatment;
+- preferred image/crop rules;
+- visual do/don't rules;
+- brand-specific Creative DNA describing composition, photography and anti-patterns.
+
+Creative DNA is not only a formal brandbook. It also captures repeated visual decisions that make outputs feel like the same brand.
+
+### Layout families
+
+Do not reduce the system to a small library of rigid Canva-style templates.
+
+Use rule-based layout families such as:
+- editorial hero;
+- promotional offer;
+- product spotlight;
+- testimonial;
+- quote;
+- comparison;
+- feature grid;
+- before / after;
+- announcement / event;
+- statistics / data;
+- carousel cover.
+
+Each family may generate many variants while preserving hierarchy and brand constraints.
+
+### Renderer
+
+Evaluate Fabric.js as the preferred first composition engine because it supports layered editable scenes and JSON-like representation.
+
+Alternative renderers such as Konva are acceptable only when a concrete technical requirement justifies the change.
+
+The renderer must support:
+- deterministic typography;
+- exact brand fonts/colors;
+- masks/crops;
+- logos and safe zones;
+- editable layer/spec representation;
+- format variants including 1:1, 4:5 and 9:16;
+- headless/server rendering for automation.
+
+### Generative asset boundary
+
+Image generation/editing is a submodule behind an adapter boundary.
+
+Candidate backends may include:
+- local ComfyUI workflows;
+- Qwen-Image-class models;
+- FLUX-class models;
+- future cloud generation providers.
+
+Every model/provider must pass commercial-license review before becoming a production default.
+
+### Anti-slop / Creative QA
+
+Creative QA should score at least:
+- information hierarchy;
+- contrast;
+- margins and safe areas;
+- text overflow;
+- typography consistency;
+- logo treatment;
+- CTA visibility;
+- composition balance;
+- brand compliance;
+- generic AI-look signals and image artifacts.
+
+AI-look detection is a final QA layer, not the primary design method.
+
+### Commercial UX target
+
+A customer should be able to request a campaign such as:
+"Black Friday campaign for these three products"
+
+Content OS should combine:
+- BrandKit / Creative DNA;
+- existing media;
+- product information;
+- prior winning creatives;
+- Ads/organic performance;
+- campaign objective;
+- offer constraints.
+
+The system can then generate multiple coherent creative directions and size variants while preserving one recognizable brand system.
+
+Human Review remains available before any creative is published or used in paid acquisition.
