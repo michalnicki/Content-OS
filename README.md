@@ -203,6 +203,7 @@ Najważniejsze pliki:
 - `AGENTS.md` — wiążące zasady pracy dla Codexa,
 - `docs/CODEX_WORKFLOW.md` — setup i workflow cloud/mobile,
 - `docs/PROVIDER_CONNECTIONS.md` — tenant-safe kontrakt połączeń i OAuth state,
+- `docs/COMMERCIAL_ONBOARDING.md` — customer-facing workspace/profile/account setup,
 - `scripts/codex_setup.sh` — przygotowanie środowiska,
 - `scripts/codex_check.sh` — pełna walidacja kodu,
 - `scripts/codex_preview.sh` — bezpieczny preview na porcie 8000,

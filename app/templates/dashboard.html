@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Content OS</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261031-ads1" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261101-c3" />
   <link rel="stylesheet" href="/static/review.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
 </head>
@@ -282,7 +282,7 @@
             <button data-theme-choice="indigo-mist" title="Indigo Mist"><span class="theme-swatch indigo"></span><strong>Indigo Mist</strong></button>
           </div>
         </section>
-        <div class="section-head system-section connections"><div><h2>Integracje</h2><p>Połączenia z usługami używanymi przez Content OS.</p></div><button id="configureIntegrationsBtn" class="button secondary">Otwórz konfigurację</button></div>
+        <div class="section-head system-section connections"><div><h2>Integracje</h2><p>Połączenia z usługami używanymi przez Content OS.</p></div><button id="configureIntegrationsBtn" class="button secondary">Skonfiguruj konta</button></div>
         <div class="integration-note system-section connections">Klucze i tokeny nie są wyświetlane w przeglądarce.</div>
         <div class="section-head system-section connections"><div><h2>Konta providerów</h2><p>Status połączeń profilu i przyznanych możliwości.</p></div></div>
         <div id="providerConnectionsGrid" class="integrations-grid system-section connections"></div>
@@ -342,12 +342,19 @@
         </aside>
       </div>
       <div id="toast" class="toast"></div>
+      <section id="onboardingModal" class="onboarding-modal" hidden aria-label="Konfiguracja Content OS">
+        <div class="onboarding-dialog" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+          <button id="onboardingClose" class="onboarding-close" type="button" aria-label="Zamknij konfigurację">×</button>
+          <div id="onboardingRoot"></div>
+        </div>
+      </section>
     </main>
   </div>
-  <script src="/static/app.js?v=20261031-ads1"></script>
+  <script src="/static/app.js?v=20261101-c3"></script>
   <script src="/static/review.js?v=20261031-ads1"></script>
   <script src="/static/drive-library.js?v=20261031-ads1"></script>
   <script src="/static/quality-library.js?v=20261031-ads1"></script>
   <script src="/static/visuals.js?v=20261031-ads1"></script>
+  <script src="/static/onboarding.js?v=20261101-c3"></script>
 </body>
 </html>

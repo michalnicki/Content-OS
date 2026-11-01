@@ -11,10 +11,11 @@ from .base import (
 
 
 class FakeProvider(ProviderAdapter):
-    key = "fake"
+    def __init__(self, key: str = "fake"):
+        self.key = key
 
     def authorization_url(self, *, state: str) -> str:
-        return f"/api/provider-oauth/fake/authorize?state={quote(state, safe='')}"
+        return f"/api/provider-oauth/{quote(self.key, safe='')}/authorize?state={quote(state, safe='')}"
 
     def validate_callback(
         self, *, context: OAuthCallbackContext, code: str, provider_error: str = "",
@@ -32,10 +33,21 @@ class FakeProvider(ProviderAdapter):
             )
         if code != "fake-success":
             raise ProviderAdapterError("Fake provider rejected the callback code")
+        labels = {
+            "instagram": "Demo Instagram account",
+            "facebook": "Demo Facebook Page",
+            "ads": "Demo Ads account",
+        }
+        account_id = (
+            f"fake-account-{context.profile_id}" if context.provider == "fake"
+            else f"fake-{context.provider}-{context.profile_id}"
+        )
         return ProviderCallbackResult(
             status="connected",
-            external_account_id=f"fake-account-{context.profile_id}",
-            external_account_label=f"Demo account · {context.profile_id}",
+            external_account_id=account_id,
+            external_account_label=(
+                f"{labels.get(context.provider, 'Demo account')} · {context.profile_id}"
+            ),
             granted_capabilities=context.requested_capabilities,
             # This is an opaque secret-store reference, never a bearer token.
             token_reference=f"fake-vault://connection/{context.connection_id}",

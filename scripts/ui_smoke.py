@@ -28,6 +28,35 @@ def assert_rendered_image(page, selector):
     image.wait_for(state="visible")
     assert image.evaluate("el => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0"), selector
 
+def advance_onboarding(page):
+    page.locator("[data-onboarding-next]").click()
+
+def open_onboarding_to_connections(page):
+    page.locator("#configureIntegrationsBtn").click()
+    page.locator("#onboardingModal").wait_for(state="visible")
+    assert "App ID" not in page.locator("#onboardingRoot").inner_text()
+    assert "App Secret" not in page.locator("#onboardingRoot").inner_text()
+    advance_onboarding(page)  # workspace
+    page.locator("#onboardingTitle").get_by_text("Profil", exact=True).wait_for(state="visible")
+    advance_onboarding(page)  # existing preview profile
+    page.locator("#onboardingTitle").get_by_text("Zakres", exact=True).wait_for(state="visible")
+    page.locator(".onboarding-capability input[value='ads_read']").check()
+    page.locator(".onboarding-capability input[value='ads_write']").check()
+    advance_onboarding(page)  # business capabilities -> connections
+    page.locator("#onboardingTitle").get_by_text("Konta", exact=True).wait_for(state="visible")
+    page.locator(".onboarding-connection").filter(has_text="Instagram").first.wait_for(state="visible")
+
+def connect_or_verify(page, provider):
+    button=page.locator(f"[data-connect-provider='{provider}']")
+    if button.count() and button.is_enabled():
+        button.click()
+    label=provider.title() if provider != "ads" else "Ads"
+    card=page.locator(".onboarding-connection").filter(has_text=label).first
+    # The card remains a stable, business-labelled surface after a successful callback.
+    card.wait_for(state="visible")
+    card.get_by_text("Połączone", exact=True).wait_for(state="visible")
+    assert "Połączone" in card.inner_text()
+
 env=os.environ.copy()
 env.update({
     "PYTHONPATH":".",
@@ -41,6 +70,12 @@ env.update({
     "CONTENT_OS_FAKE_USER_ID":"preview_user",
     "CONTENT_OS_FAKE_WORKSPACE_ID":"preview_workspace",
 })
+# Keep the browser scenario deterministic even if a prior interrupted smoke
+# left a preview-only connection in CONNECTING state.
+subprocess.run(
+    [sys.executable,"scripts/reseed_preview.py"], env=env, check=True,
+    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+)
 proc=subprocess.Popen(
     [sys.executable,"-m","uvicorn","app.main:app","--host","127.0.0.1","--port",str(PORT)],
     env=env,
@@ -90,6 +125,25 @@ try:
         provider_grid.wait_for(state="visible")
         assert "Demo Instagram" in provider_grid.inner_text()
         assert "Połączone" in provider_grid.inner_text()
+        open_onboarding_to_connections(page)
+        for provider in ("instagram", "facebook", "ads"):
+            connect_or_verify(page, provider)
+        assert "Instagram" in page.locator("#onboardingRoot").inner_text()
+        assert "Facebook" in page.locator("#onboardingRoot").inner_text()
+        assert "Ads" in page.locator("#onboardingRoot").inner_text()
+        advance_onboarding(page)
+        page.locator("#onboardingRoot").get_by_text("GOTOWOŚĆ", exact=True).wait_for(state="visible")
+        assert "GOTOWOŚĆ" in page.locator("#onboardingRoot").inner_text()
+        assert page.locator("#onboardingRoot").locator("text=Połączone").count() >= 3
+        page.screenshot(path="artifacts/ui-desktop-onboarding.png",full_page=True)
+        advance_onboarding(page)
+        assert page.locator("#onboardingModal").is_hidden()
+        assert page.locator("#dashboardView").is_visible()
+        page.locator("[data-view='settings']").first.click()
+        page.locator("[data-system-target='connections']").click()
+        page.locator("#configureIntegrationsBtn").click()
+        page.locator("#onboardingModal").wait_for(state="visible")
+        page.locator("#onboardingClose").click()
         assert not console_errors, console_errors
         page.screenshot(path="artifacts/ui-desktop.png",full_page=True)
 
@@ -114,6 +168,15 @@ try:
         mobile_provider_grid.wait_for(state="visible")
         assert "Demo Instagram" in mobile_provider_grid.inner_text()
         assert "Połączone" in mobile_provider_grid.inner_text()
+        open_onboarding_to_connections(mobile)
+        for provider in ("instagram", "facebook", "ads"):
+            connect_or_verify(mobile, provider)
+        advance_onboarding(mobile)
+        mobile.locator("#onboardingRoot").get_by_text("GOTOWOŚĆ", exact=True).wait_for(state="visible")
+        assert "GOTOWOŚĆ" in mobile.locator("#onboardingRoot").inner_text()
+        mobile.screenshot(path="artifacts/ui-mobile-onboarding.png",full_page=True)
+        advance_onboarding(mobile)
+        assert mobile.locator("#onboardingModal").is_hidden()
         assert not mobile_errors, mobile_errors
         mobile.screenshot(path="artifacts/ui-mobile.png",full_page=True)
 

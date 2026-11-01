@@ -7,6 +7,7 @@ import hmac
 import os
 import hashlib
 import json
+import uuid
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -23,7 +24,8 @@ from .ingest import scan_profile_folder
 from .models import Asset, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy, ReferenceItem
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
-    OverviewOut, PostCreate, PostOut, PostUpdate, ProfileCreate, ProfileOut, ProfileUpdate,
+    OnboardingProfileCreate, OnboardingWorkspaceCreate, OverviewOut, PostCreate, PostOut,
+    PostUpdate, ProfileCreate, ProfileOut, ProfileUpdate, WorkspaceOut,
     ProviderConnectRequest, ProviderConnectionOut, ProviderConnectStartOut, ProviderReconnectRequest,
     ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate, AdPolicyUpdate, AdRecommendationDecision, AdCreativeCreate, AdPerformanceCreate
 )
@@ -34,6 +36,7 @@ from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
 from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections
+from .providers import is_fake_provider
 from .providers.base import ProviderAdapterError
 from .research import collect_research, provider_statuses
 
@@ -212,6 +215,39 @@ def list_profiles(
     context: TenantContext = Depends(current_tenant),
 ):
     return workspace_scope.list_profiles(db, context)
+
+
+@app.get("/api/onboarding/workspaces", response_model=list[WorkspaceOut])
+def onboarding_workspaces(
+    db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant),
+):
+    return workspace_scope.list_actor_workspaces(db, context)
+
+
+@app.post("/api/onboarding/workspaces", response_model=WorkspaceOut, status_code=201)
+def onboarding_create_workspace(
+    payload: OnboardingWorkspaceCreate,
+    db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant),
+):
+    try:
+        return workspace_scope.create_workspace(db, context, name=payload.name)
+    except (TenantAccessDenied, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/onboarding/profiles", response_model=ProfileOut, status_code=201)
+def onboarding_create_profile(
+    payload: OnboardingProfileCreate,
+    db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant),
+):
+    profile_id = f"profile_{uuid.uuid4().hex[:12]}"
+    try:
+        return workspace_scope.create_profile(
+            db, context, id=profile_id, name=payload.name.strip(),
+            profile_type=payload.profile_type, description=payload.description.strip(),
+        )
+    except (TenantAccessDenied, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 def serialize_post(post: Post) -> PostOut:
     assets = [link.asset for link in sorted(post.asset_links, key=lambda x: x.position)]
@@ -598,7 +634,7 @@ def provider_fake_authorize(
     db: Session = Depends(get_db),
     context: TenantContext = Depends(current_tenant),
 ):
-    if provider != "fake":
+    if not is_fake_provider(provider):
         raise HTTPException(404, "Provider authorization endpoint not available")
     try:
         provider_connections.validate_authorization_state(

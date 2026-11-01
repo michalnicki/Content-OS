@@ -279,13 +279,13 @@ Goal: remove developer credentials from customer UX.
 
 ### C3 — commercial onboarding UI
 Goal: normal SaaS connection flow.
-- [ ] first-run workspace/profile wizard;
-- [ ] Connect Instagram / Facebook / Ads buttons;
-- [ ] capability selection;
-- [ ] fake OAuth round-trip in preview;
-- [ ] provider connection health and reconnect UX;
-- [ ] no App ID/App Secret fields for normal customers;
-- [ ] browser smoke desktop/mobile for full onboarding path.
+- [x] first-run workspace/profile wizard;
+- [x] Connect Instagram / Facebook / Ads buttons;
+- [x] capability selection;
+- [x] fake OAuth round-trip in preview;
+- [x] provider connection health and reconnect UX;
+- [x] no App ID/App Secret fields for normal customers;
+- [x] browser smoke desktop/mobile for full onboarding path.
 
 ### C4 — Meta integration preparation
 Cloud-safe part only until credentials/App Review are available.
