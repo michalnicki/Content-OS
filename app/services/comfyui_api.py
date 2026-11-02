@@ -17,7 +17,7 @@ def status(test: bool = False) -> IntegrationStatus:
             r=httpx.get(f"{base_url()}/system_stats",timeout=4); r.raise_for_status(); connected=True; detail="ComfyUI online"
         except Exception as exc: detail=f"Offline: {exc}"
     return IntegrationStatus("comfyui", "ComfyUI", configured, connected, detail,
-                             ["generowanie modelki AI", "workflow queue", "historia outputów"])
+                             ["generowanie assetów", "workflow templates", "workflow queue", "historia outputów", "import do Library"])
 
 
 def queue_prompt(workflow: dict[str, Any], client_id: str | None = None) -> dict[str, Any]:
@@ -61,3 +61,17 @@ def free_memory(unload_models: bool = True, free_cache: bool = True) -> dict[str
         except Exception as exc:
             errors.append(f"{endpoint}: {exc}")
     return {"ok":False,"errors":errors,"payload":payload}
+
+
+def fetch_output(info: dict[str, Any]) -> bytes:
+    filename = str(info.get("filename") or "").strip()
+    if not filename:
+        raise ValueError("Brak filename outputu ComfyUI")
+    params = {
+        "filename": filename,
+        "subfolder": str(info.get("subfolder") or ""),
+        "type": str(info.get("type") or "output"),
+    }
+    r = httpx.get(f"{base_url()}/view", params=params, timeout=60)
+    r.raise_for_status()
+    return r.content

@@ -54,9 +54,25 @@ W trybie testowym nieaudytowana aplikacja TikTok ma ograniczenia widoczności. D
 - fundament pod approve/reject z telefonu
 
 ### ComfyUI
-- sprawdzenie lokalnego API
+- wspólny lokalny / zdalny silnik generacji dla Content OS
+- health check przez `COMFYUI_URL`
+- workflow templates w `workflows/comfyui/<template_id>.json`
 - wysyłanie workflow do kolejki `/prompt`
-- źródło generacji dla modelki AI
+- monitoring przez `/history/{prompt_id}`
+- pobieranie outputów przez `/view`
+- automatyczny import wyników do Library jako `source=comfyui`
+- istniejący stały workflow modelki pozostaje wspierany jako legacy path
+
+Pierwszy test:
+1. uruchom ComfyUI na `127.0.0.1:8188`;
+2. wyeksportuj workflow przez **Save (API Format)**;
+3. zapisz go jako np. `workflows/comfyui/social_image.json`;
+4. zamień pola wejściowe na tokeny `{{POSITIVE_PROMPT}}`, `{{NEGATIVE_PROMPT}}`, `{{SEED}}`, `{{WIDTH}}`, `{{HEIGHT}}` i `{{FILENAME_PREFIX}}`;
+5. w Content OS otwórz **System → Połączenia → ComfyUI Generation Engine**;
+6. przetestuj połączenie, wybierz workflow, wpisz prompt i kliknij **Generuj w ComfyUI**;
+7. po zakończeniu kliknij **Zbierz do Library**.
+
+Pełny kontrakt workflow: `workflows/comfyui/README.md`.
 
 ## Start Windows
 

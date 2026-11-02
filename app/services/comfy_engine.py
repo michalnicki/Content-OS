@@ -1,0 +1,297 @@
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..ingest import IMAGE_EXTS, VIDEO_EXTS, sha256_file
+from ..models import Asset
+from . import comfyui_api
+
+ROOT = Path(__file__).resolve().parents[2]
+_TOKEN_RE = re.compile(r"\{\{([A-Z0-9_]+)\}\}")
+_TEMPLATE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,80}$")
+
+
+def workflow_dir() -> Path:
+    return Path(os.getenv("COMFYUI_WORKFLOW_DIR", ROOT / "workflows" / "comfyui")).expanduser()
+
+
+def generated_dir() -> Path:
+    return Path(os.getenv("CONTENT_OS_GENERATED_DIR", ROOT / "generated")).expanduser()
+
+
+def _safe_template_id(template_id: str) -> str:
+    value = str(template_id or "").strip()
+    if not _TEMPLATE_ID_RE.fullmatch(value):
+        raise ValueError("Nieprawidłowy template_id ComfyUI")
+    return value
+
+
+def _template_path(template_id: str) -> Path:
+    template_id = _safe_template_id(template_id)
+    path = workflow_dir() / f"{template_id}.json"
+    if path.is_file():
+        return path
+    # Backward-compatible alias for the existing model workflow.
+    if template_id == "modelka":
+        legacy = Path(os.getenv("COMFYUI_MODEL_WORKFLOW_FILE", ROOT / "workflows" / "modelka_api.json"))
+        if legacy.is_file():
+            return legacy
+    raise FileNotFoundError(f"Nie znaleziono workflow ComfyUI: {template_id}")
+
+
+def _metadata(path: Path) -> dict[str, Any]:
+    sidecar = path.with_suffix(".meta.json")
+    if not sidecar.is_file():
+        return {}
+    try:
+        data = json.loads(sidecar.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _load(path: Path) -> dict[str, Any]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"Workflow {path.name} musi być obiektem JSON API")
+    return data
+
+
+def _tokens(data: dict[str, Any]) -> list[str]:
+    text = json.dumps(data, ensure_ascii=False)
+    return sorted(set(_TOKEN_RE.findall(text)))
+
+
+def list_templates() -> list[dict[str, Any]]:
+    root = workflow_dir()
+    rows: list[dict[str, Any]] = []
+    if root.is_dir():
+        for path in sorted(root.glob("*.json")):
+            if path.name.endswith(".meta.json"):
+                continue
+            try:
+                workflow = _load(path)
+            except Exception as exc:
+                rows.append({
+                    "id": path.stem,
+                    "name": path.stem,
+                    "valid": False,
+                    "error": str(exc),
+                    "slots": [],
+                })
+                continue
+            meta = _metadata(path)
+            rows.append({
+                "id": path.stem,
+                "name": str(meta.get("name") or path.stem.replace("_", " ").title()),
+                "description": str(meta.get("description") or ""),
+                "category": str(meta.get("category") or "image"),
+                "valid": True,
+                "slots": _tokens(workflow),
+            })
+
+    legacy = Path(os.getenv("COMFYUI_MODEL_WORKFLOW_FILE", ROOT / "workflows" / "modelka_api.json"))
+    if legacy.is_file() and not any(x["id"] == "modelka" for x in rows):
+        try:
+            rows.append({
+                "id": "modelka",
+                "name": "Modelka · legacy workflow",
+                "description": "Istniejący stały workflow AI creator.",
+                "category": "image",
+                "valid": True,
+                "slots": _tokens(_load(legacy)),
+            })
+        except Exception:
+            pass
+    return rows
+
+
+def _replace(value: Any, mapping: dict[str, Any]) -> Any:
+    if isinstance(value, dict):
+        return {k: _replace(v, mapping) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_replace(v, mapping) for v in value]
+    if not isinstance(value, str):
+        return value
+
+    if value in mapping:
+        return mapping[value]
+
+    out = value
+    for token, replacement in mapping.items():
+        if isinstance(replacement, (str, int, float, bool)):
+            out = out.replace(token, str(replacement))
+    return out
+
+
+def render_template(
+    template_id: str,
+    *,
+    positive_prompt: str = "",
+    negative_prompt: str = "",
+    seed: int | None = None,
+    filename_prefix: str = "content_os",
+    width: int | None = None,
+    height: int | None = None,
+    inputs: dict[str, str | int | float | bool] | None = None,
+) -> dict[str, Any]:
+    path = _template_path(template_id)
+    base = copy.deepcopy(_load(path))
+    mapping: dict[str, Any] = {
+        "{{POSITIVE_PROMPT}}": positive_prompt,
+        "{{NEGATIVE_PROMPT}}": negative_prompt,
+        "{{SEED}}": int(seed if seed is not None else -1),
+        "{{FILENAME_PREFIX}}": filename_prefix,
+    }
+    if width is not None:
+        mapping["{{WIDTH}}"] = int(width)
+    if height is not None:
+        mapping["{{HEIGHT}}"] = int(height)
+    for key, value in (inputs or {}).items():
+        token = str(key).strip().upper()
+        if not token:
+            continue
+        if not token.startswith("{{"):
+            token = "{{" + token.strip("{}") + "}}"
+        mapping[token] = value
+
+    rendered = _replace(base, mapping)
+    unresolved = _tokens(rendered)
+    if unresolved:
+        raise ValueError("Workflow wymaga jeszcze slotów: " + ", ".join(unresolved))
+    return rendered
+
+
+def submit(
+    template_id: str,
+    *,
+    positive_prompt: str = "",
+    negative_prompt: str = "",
+    seed: int | None = None,
+    filename_prefix: str = "content_os",
+    width: int | None = None,
+    height: int | None = None,
+    inputs: dict[str, str | int | float | bool] | None = None,
+    client_id: str | None = None,
+) -> dict[str, Any]:
+    workflow = render_template(
+        template_id,
+        positive_prompt=positive_prompt,
+        negative_prompt=negative_prompt,
+        seed=seed,
+        filename_prefix=filename_prefix,
+        width=width,
+        height=height,
+        inputs=inputs,
+    )
+    result = comfyui_api.queue_prompt(workflow, client_id=client_id)
+    prompt_id = str(result.get("prompt_id") or "")
+    if not prompt_id:
+        raise RuntimeError("ComfyUI nie zwróciło prompt_id")
+    return {
+        "template_id": template_id,
+        "prompt_id": prompt_id,
+        "number": result.get("number"),
+        "status": "queued",
+    }
+
+
+def inspect(prompt_id: str) -> dict[str, Any]:
+    payload = comfyui_api.history(prompt_id)
+    root = payload.get(prompt_id) if isinstance(payload, dict) else None
+    files = comfyui_api.extract_output_files(payload, prompt_id)
+    status = "completed" if files else "pending"
+    if isinstance(root, dict):
+        comfy_status = root.get("status")
+        if isinstance(comfy_status, dict):
+            if comfy_status.get("completed") is True:
+                status = "completed" if files else "completed_no_outputs"
+            elif comfy_status.get("status_str"):
+                status = str(comfy_status["status_str"])
+    return {"prompt_id": prompt_id, "status": status, "outputs": files}
+
+
+def _safe_output_name(info: dict[str, Any]) -> str:
+    name = Path(str(info.get("filename") or "")).name
+    if not name or name in {".", ".."}:
+        raise ValueError("ComfyUI zwróciło nieprawidłową nazwę pliku")
+    return name
+
+
+def collect_to_library(
+    db: Session,
+    *,
+    profile_id: str,
+    prompt_id: str,
+    template_id: str = "",
+) -> dict[str, Any]:
+    state = inspect(prompt_id)
+    outputs = state["outputs"]
+    if not outputs:
+        return {**state, "registered_assets": []}
+
+    target = (generated_dir() / profile_id / prompt_id).resolve()
+    target.mkdir(parents=True, exist_ok=True)
+    root = generated_dir().resolve()
+    target.relative_to(root)
+
+    registered: list[dict[str, Any]] = []
+    for info in outputs:
+        filename = _safe_output_name(info)
+        dest = (target / filename).resolve()
+        dest.relative_to(root)
+        payload = comfyui_api.fetch_output(info)
+        part = dest.with_suffix(dest.suffix + ".part")
+        part.write_bytes(payload)
+        part.replace(dest)
+
+        digest = sha256_file(dest)
+        asset = db.scalar(select(Asset).where(
+            Asset.profile_id == profile_id,
+            Asset.content_hash == digest,
+        ))
+        tags = ["generated", "comfyui", f"prompt:{prompt_id}"]
+        if template_id:
+            tags.append(f"template:{template_id}")
+
+        if not asset:
+            suffix = dest.suffix.lower()
+            media_type = "video" if suffix in VIDEO_EXTS else "image"
+            asset = Asset(
+                profile_id=profile_id,
+                source="comfyui",
+                path=str(dest),
+                filename=dest.name,
+                media_type=media_type,
+                content_hash=digest,
+                tags=json.dumps(tags, ensure_ascii=False),
+            )
+            db.add(asset)
+            db.flush()
+        else:
+            try:
+                existing = json.loads(asset.tags or "[]")
+            except Exception:
+                existing = []
+            merged = list(dict.fromkeys([*(existing if isinstance(existing, list) else []), *tags]))
+            asset.tags = json.dumps(merged, ensure_ascii=False)
+            db.add(asset)
+
+        registered.append({
+            "id": asset.id,
+            "filename": asset.filename,
+            "media_type": asset.media_type,
+            "source": asset.source,
+            "path": asset.path,
+        })
+
+    db.commit()
+    return {**state, "registered_assets": registered}

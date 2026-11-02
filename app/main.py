@@ -21,13 +21,13 @@ from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, SessionLocal, engine, get_db
 from .ingest import scan_profile_folder
-from .models import Asset, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy, ReferenceItem
+from .models import Asset, AuditEvent, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy, ReferenceItem
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
     OnboardingProfileCreate, OnboardingWorkspaceCreate, OverviewOut, PostCreate, PostOut,
     PostUpdate, ProfileCreate, ProfileOut, ProfileUpdate, WorkspaceOut,
     ProviderConnectRequest, ProviderConnectionOut, ProviderConnectStartOut, ProviderReconnectRequest,
-    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate, AdPolicyUpdate, AdRecommendationDecision, AdCreativeCreate, AdPerformanceCreate, CampaignCreate, CampaignOut, CampaignUpdate
+    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate, AdPolicyUpdate, AdRecommendationDecision, AdCreativeCreate, AdPerformanceCreate, CampaignCreate, CampaignOut, CampaignUpdate, ComfyGenerateRequest, ComfyCollectRequest
 )
 from .seed import seed
 from .services.tenancy import TenantAccessDenied, TenantContext, configured_fake_identity, resolve_context
@@ -35,7 +35,7 @@ from .services import workspace_scope
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center
 from .providers import is_fake_provider
 from .providers.base import ProviderAdapterError
 from .research import collect_research, provider_statuses
@@ -769,6 +769,117 @@ def integration_test(key: str):
         raise HTTPException(404, "Unknown integration")
     except Exception as exc:
         raise HTTPException(502, str(exc))
+
+def _require_comfy_prompt(db: Session, context: TenantContext, profile_id: str, prompt_id: str) -> None:
+    row = db.scalar(select(AuditEvent).where(
+        AuditEvent.workspace_id == context.workspace_id,
+        AuditEvent.entity_type == f"comfy_prompt:{profile_id}",
+        AuditEvent.entity_id == prompt_id,
+        AuditEvent.action == "comfy.generation_queued",
+    ).order_by(AuditEvent.id.desc()))
+    if not row:
+        raise HTTPException(404, "ComfyUI prompt not found in this profile")
+
+
+@app.get("/api/profiles/{profile_id}/comfy/status")
+def comfy_profile_status(
+    profile_id: str,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_profile(db, context, profile_id)
+    return comfyui_api.status(test=True).to_dict()
+
+
+@app.get("/api/profiles/{profile_id}/comfy/templates")
+def comfy_templates(
+    profile_id: str,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_profile(db, context, profile_id)
+    return {"templates": comfy_engine.list_templates()}
+
+
+@app.post("/api/profiles/{profile_id}/comfy/generate")
+def comfy_generate(
+    profile_id: str,
+    payload: ComfyGenerateRequest,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_profile(db, context, profile_id)
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    try:
+        result = comfy_engine.submit(
+            payload.template_id,
+            positive_prompt=payload.positive_prompt,
+            negative_prompt=payload.negative_prompt,
+            seed=payload.seed,
+            filename_prefix=payload.filename_prefix,
+            width=payload.width,
+            height=payload.height,
+            inputs=payload.inputs,
+            client_id=f"content-os-{context.workspace_id}-{profile_id}",
+        )
+        workspace_scope.record_audit(
+            db, context, action="comfy.generation_queued",
+            entity_type=f"comfy_prompt:{profile_id}", entity_id=result["prompt_id"],
+            detail={"profile_id": profile_id, "template_id": payload.template_id},
+        )
+        db.commit()
+        return result
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
+@app.get("/api/profiles/{profile_id}/comfy/prompts/{prompt_id}")
+def comfy_prompt_status(
+    profile_id: str,
+    prompt_id: str,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_profile(db, context, profile_id)
+    _require_comfy_prompt(db, context, profile_id, prompt_id)
+    try:
+        return comfy_engine.inspect(prompt_id)
+    except Exception as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
+@app.post("/api/profiles/{profile_id}/comfy/prompts/{prompt_id}/collect")
+def comfy_collect(
+    profile_id: str,
+    prompt_id: str,
+    payload: ComfyCollectRequest,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_profile(db, context, profile_id)
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    _require_comfy_prompt(db, context, profile_id, prompt_id)
+    try:
+        result = comfy_engine.collect_to_library(
+            db, profile_id=profile_id, prompt_id=prompt_id, template_id=payload.template_id,
+        )
+        if result.get("registered_assets"):
+            workspace_scope.record_audit(
+                db, context, action="comfy.outputs_collected",
+                entity_type="profile", entity_id=profile_id,
+                detail={
+                    "prompt_id": prompt_id,
+                    "template_id": payload.template_id,
+                    "asset_ids": [x["id"] for x in result["registered_assets"]],
+                },
+            )
+            db.commit()
+        return result
+    except Exception as exc:
+        raise HTTPException(422, str(exc)) from exc
+
 
 @app.post("/api/integrations/google_drive/authorize")
 async def integration_google_drive_authorize():
