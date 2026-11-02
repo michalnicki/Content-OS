@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -48,8 +48,12 @@ def test_wave1_migration_adds_nullable_campaign_links_without_rewriting_rows():
 def test_v5_to_v6_preserves_provider_and_oauth_rows_with_foreign_keys():
     """Exercise v6 against a fixed historical post-v5 schema, not current ORM metadata."""
     engine = create_engine("sqlite://")
+
+    @event.listens_for(engine, "connect")
+    def _enable_foreign_keys(dbapi_connection, _):
+        dbapi_connection.execute("PRAGMA foreign_keys=ON")
+
     with engine.begin() as conn:
-        conn.exec_driver_sql("PRAGMA foreign_keys=ON")
         conn.exec_driver_sql("""
             CREATE TABLE users (
                 id VARCHAR(64) PRIMARY KEY, email VARCHAR(320) NOT NULL UNIQUE,
