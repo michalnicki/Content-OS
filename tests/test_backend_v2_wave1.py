@@ -1,7 +1,9 @@
 from datetime import datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import Base
@@ -44,29 +46,184 @@ def test_wave1_migration_adds_nullable_campaign_links_without_rewriting_rows():
 
 
 def test_v5_to_v6_preserves_provider_and_oauth_rows_with_foreign_keys():
+    """Exercise v6 against a fixed historical post-v5 schema, not current ORM metadata."""
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
-    saved = list(db_migrations.MIGRATIONS)
-    try:
-        db_migrations.MIGRATIONS[:] = saved[:5]
-        db_migrations.apply(engine)
-    finally:
-        db_migrations.MIGRATIONS[:] = saved
     with engine.begin() as conn:
         conn.exec_driver_sql("PRAGMA foreign_keys=ON")
-        conn.exec_driver_sql("INSERT INTO users VALUES ('migration_user','m@x','M',1,CURRENT_TIMESTAMP)")
-        conn.exec_driver_sql("INSERT INTO workspaces VALUES ('migration_workspace','M','migration-w','customer',1,CURRENT_TIMESTAMP)")
-        conn.exec_driver_sql("INSERT INTO profiles(id,workspace_id,name,profile_type,description,tone_prompt,media_folder,active,created_at) VALUES ('migration_profile','migration_workspace','M','brand','','','',1,CURRENT_TIMESTAMP)")
-        conn.exec_driver_sql("INSERT INTO provider_connections(workspace_id,profile_id,provider,status,external_account_id,external_account_label,capabilities_json,token_reference,token_type,refresh_supported,last_error,health,created_at,updated_at,connection_type,granted_scopes_json,expires_at,last_verified_at,metadata_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,?)", ('migration_workspace','migration_profile','fake','connected','account','Label','[\"analytics\"]','opaque-ref','ref',1,'','healthy','instagram','[\"scope\"]','{\"nested\":{\"value\":1}}'))
-        conn.exec_driver_sql("INSERT INTO oauth_sessions(id,state_digest,actor_user_id,workspace_id,profile_id,connection_id,provider,requested_capabilities_json,status,expires_at,last_error,created_at) VALUES (?,?,?,?,?,?,?,?,'pending',CURRENT_TIMESTAMP,'',CURRENT_TIMESTAMP)", ('migration_session','digest','migration_user','migration_workspace','migration_profile',1,'fake','[\"analytics\"]'))
+        conn.exec_driver_sql("""
+            CREATE TABLE users (
+                id VARCHAR(64) PRIMARY KEY, email VARCHAR(320) NOT NULL UNIQUE,
+                display_name VARCHAR(120) DEFAULT '', active BOOLEAN DEFAULT 1, created_at DATETIME
+            )
+        """)
+        conn.exec_driver_sql("""
+            CREATE TABLE workspaces (
+                id VARCHAR(64) PRIMARY KEY, name VARCHAR(120) NOT NULL,
+                slug VARCHAR(120) NOT NULL UNIQUE, kind VARCHAR(32) DEFAULT 'customer',
+                active BOOLEAN DEFAULT 1, created_at DATETIME
+            )
+        """)
+        conn.exec_driver_sql("""
+            CREATE TABLE profiles (
+                id VARCHAR(64) PRIMARY KEY, workspace_id VARCHAR(64) NOT NULL,
+                name VARCHAR(120) NOT NULL, profile_type VARCHAR(64) DEFAULT 'brand',
+                description TEXT DEFAULT '', tone_prompt TEXT DEFAULT '', media_folder VARCHAR(500) DEFAULT '',
+                active BOOLEAN DEFAULT 1, created_at DATETIME,
+                FOREIGN KEY(workspace_id) REFERENCES workspaces(id) ON DELETE RESTRICT
+            )
+        """)
+        conn.exec_driver_sql("""
+            CREATE TABLE provider_connections (
+                id INTEGER PRIMARY KEY, workspace_id VARCHAR(64) NOT NULL,
+                profile_id VARCHAR(64) NOT NULL, provider VARCHAR(64) NOT NULL,
+                status VARCHAR(32) NOT NULL, external_account_id VARCHAR(250) DEFAULT '',
+                external_account_label VARCHAR(250) DEFAULT '', capabilities_json TEXT DEFAULT '[]',
+                token_reference VARCHAR(500) DEFAULT '', token_type VARCHAR(64) DEFAULT '',
+                token_issued_at DATETIME, token_expires_at DATETIME, refresh_supported BOOLEAN DEFAULT 0,
+                connected_at DATETIME, disconnected_at DATETIME, last_error TEXT DEFAULT '',
+                health VARCHAR(32) DEFAULT 'unknown', health_checked_at DATETIME,
+                created_at DATETIME, updated_at DATETIME,
+                connection_type VARCHAR(64) DEFAULT 'social', granted_scopes_json TEXT DEFAULT '[]',
+                expires_at DATETIME, last_verified_at DATETIME, metadata_json TEXT DEFAULT '{}',
+                FOREIGN KEY(workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+                FOREIGN KEY(profile_id) REFERENCES profiles(id) ON DELETE CASCADE,
+                UNIQUE(profile_id, provider)
+            )
+        """)
+        for sql in (
+            "CREATE INDEX ix_provider_connections_workspace_id ON provider_connections(workspace_id)",
+            "CREATE INDEX ix_provider_connections_profile_id ON provider_connections(profile_id)",
+            "CREATE INDEX ix_provider_connections_provider ON provider_connections(provider)",
+            "CREATE INDEX ix_provider_connections_status ON provider_connections(status)",
+            "CREATE INDEX ix_provider_connections_workspace_profile ON provider_connections(workspace_id, profile_id)",
+        ):
+            conn.exec_driver_sql(sql)
+        conn.exec_driver_sql("""
+            CREATE TABLE oauth_sessions (
+                id VARCHAR(64) PRIMARY KEY, state_digest VARCHAR(64) NOT NULL,
+                actor_user_id VARCHAR(64) NOT NULL, workspace_id VARCHAR(64) NOT NULL,
+                profile_id VARCHAR(64) NOT NULL, connection_id INTEGER NOT NULL,
+                provider VARCHAR(64) NOT NULL, requested_capabilities_json TEXT DEFAULT '[]',
+                status VARCHAR(32) NOT NULL, expires_at DATETIME NOT NULL, used_at DATETIME,
+                last_error TEXT DEFAULT '', created_at DATETIME,
+                FOREIGN KEY(actor_user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY(workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+                FOREIGN KEY(profile_id) REFERENCES profiles(id) ON DELETE CASCADE,
+                FOREIGN KEY(connection_id) REFERENCES provider_connections(id) ON DELETE CASCADE
+            )
+        """)
+        for sql in (
+            "CREATE UNIQUE INDEX ix_oauth_sessions_state_digest ON oauth_sessions(state_digest)",
+            "CREATE INDEX ix_oauth_sessions_actor_user_id ON oauth_sessions(actor_user_id)",
+            "CREATE INDEX ix_oauth_sessions_workspace_id ON oauth_sessions(workspace_id)",
+            "CREATE INDEX ix_oauth_sessions_profile_id ON oauth_sessions(profile_id)",
+            "CREATE INDEX ix_oauth_sessions_connection_id ON oauth_sessions(connection_id)",
+            "CREATE INDEX ix_oauth_sessions_status ON oauth_sessions(status)",
+            "CREATE INDEX ix_oauth_sessions_expires_at ON oauth_sessions(expires_at)",
+            "CREATE INDEX ix_oauth_sessions_tenant_state ON oauth_sessions(workspace_id, actor_user_id, state_digest)",
+        ):
+            conn.exec_driver_sql(sql)
+        conn.exec_driver_sql("""
+            CREATE TABLE schema_migrations (
+                version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL
+            )
+        """)
+        for version in range(1, 6):
+            conn.exec_driver_sql(
+                "INSERT INTO schema_migrations(version,name,applied_at) VALUES (?,?,?)",
+                (version, f"v{version}", "2026-11-01T00:00:00+00:00"),
+            )
+        conn.exec_driver_sql(
+            "INSERT INTO users VALUES (?,?,?,?,?)",
+            ("migration_user", "m@x", "M", 1, "2026-11-01 00:00:00"),
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO workspaces VALUES (?,?,?,?,?,?)",
+            ("migration_workspace", "M", "migration-w", "customer", 1, "2026-11-01 00:00:00"),
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO profiles VALUES (?,?,?,?,?,?,?,?,?)",
+            ("migration_profile", "migration_workspace", "M", "brand", "", "", "", 1, "2026-11-01 00:00:00"),
+        )
+        conn.exec_driver_sql("""
+            INSERT INTO provider_connections(
+                id,workspace_id,profile_id,provider,status,external_account_id,external_account_label,
+                capabilities_json,token_reference,token_type,token_issued_at,token_expires_at,
+                refresh_supported,connected_at,disconnected_at,last_error,health,health_checked_at,
+                created_at,updated_at,connection_type,granted_scopes_json,expires_at,last_verified_at,metadata_json
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        """, (
+            41, "migration_workspace", "migration_profile", "fake", "connected", "account", "Label",
+            '["analytics"]', "opaque-ref", "fake_reference", "2026-11-01 01:00:00",
+            "2026-12-01 01:00:00", 1, "2026-11-01 01:01:00", None, "", "healthy",
+            "2026-11-01 01:02:00", "2026-11-01 01:00:00", "2026-11-01 01:02:00",
+            "instagram", '["scope"]', "2026-12-01 01:00:00", "2026-11-01 01:02:00",
+            '{"nested":{"value":1}}',
+        ))
+        conn.exec_driver_sql("""
+            INSERT INTO oauth_sessions(
+                id,state_digest,actor_user_id,workspace_id,profile_id,connection_id,provider,
+                requested_capabilities_json,status,expires_at,used_at,last_error,created_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+        """, (
+            "migration_session", "digest", "migration_user", "migration_workspace",
+            "migration_profile", 41, "fake", '["analytics"]', "pending",
+            "2026-11-01 01:10:00", None, "", "2026-11-01 01:00:30",
+        ))
+        provider_before = tuple(conn.exec_driver_sql(
+            "SELECT id,workspace_id,profile_id,provider,connection_type,status,external_account_id,"
+            "granted_scopes_json,metadata_json FROM provider_connections"
+        ).one())
+        oauth_before = tuple(conn.exec_driver_sql(
+            "SELECT id,state_digest,actor_user_id,workspace_id,profile_id,connection_id,provider,"
+            "requested_capabilities_json,status,expires_at,used_at,last_error,created_at FROM oauth_sessions"
+        ).one())
+
     assert db_migrations.apply(engine)["applied"] == [6]
+
     with engine.connect() as conn:
-        assert tuple(conn.exec_driver_sql("SELECT connection_type,granted_scopes_json,metadata_json FROM provider_connections").one()) == ('instagram','["scope"]','{"nested":{"value":1}}')
+        provider_after = tuple(conn.exec_driver_sql(
+            "SELECT id,workspace_id,profile_id,provider,connection_type,status,external_account_id,"
+            "granted_scopes_json,metadata_json FROM provider_connections"
+        ).one())
+        oauth_after = tuple(conn.exec_driver_sql(
+            "SELECT id,state_digest,actor_user_id,workspace_id,profile_id,connection_id,provider,"
+            "requested_capabilities_json,status,expires_at,used_at,last_error,created_at FROM oauth_sessions"
+        ).one())
+        assert provider_after == provider_before
+        assert oauth_after == oauth_before
+        assert conn.exec_driver_sql("SELECT COUNT(*) FROM oauth_sessions").scalar_one() == 1
         assert not conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
         assert len(conn.exec_driver_sql("PRAGMA foreign_key_list(provider_connections)").fetchall()) == 2
         assert len(conn.exec_driver_sql("PRAGMA foreign_key_list(oauth_sessions)").fetchall()) == 4
-    assert db_migrations.apply(engine)["applied"] == []
 
+        oauth_indexes = {row[1] for row in conn.exec_driver_sql("PRAGMA index_list(oauth_sessions)")}
+        assert {
+            "ix_oauth_sessions_state_digest", "ix_oauth_sessions_actor_user_id",
+            "ix_oauth_sessions_workspace_id", "ix_oauth_sessions_profile_id",
+            "ix_oauth_sessions_connection_id", "ix_oauth_sessions_status",
+            "ix_oauth_sessions_expires_at", "ix_oauth_sessions_tenant_state",
+        } <= oauth_indexes
+        provider_indexes = {row[1] for row in conn.exec_driver_sql("PRAGMA index_list(provider_connections)")}
+        assert {
+            "ix_provider_connections_workspace_profile", "ix_provider_connections_workspace_id",
+            "ix_provider_connections_profile_id", "ix_provider_connections_provider",
+            "ix_provider_connections_status", "uq_provider_connection_workspace_identity",
+        } <= provider_indexes
+
+        conn.exec_driver_sql("""
+            INSERT INTO provider_connections(
+                id,workspace_id,profile_id,provider,connection_type,status,external_account_id
+            ) VALUES (42,'migration_workspace',NULL,'fake','workspace','disconnected','')
+        """)
+        with pytest.raises(IntegrityError):
+            conn.exec_driver_sql("""
+                INSERT INTO provider_connections(
+                    id,workspace_id,profile_id,provider,connection_type,status,external_account_id
+                ) VALUES (43,'migration_workspace',NULL,'fake','workspace','disconnected','')
+            """)
+
+    assert db_migrations.apply(engine)["applied"] == []
 
 def test_campaign_crud_summary_and_workspace_isolation():
     db = _db()
