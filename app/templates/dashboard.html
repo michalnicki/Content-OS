@@ -7,17 +7,22 @@
   <link rel="stylesheet" href="/static/styles.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/review.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
+  <link rel="stylesheet" href="/static/showcase.css?v=20261102-v2demo" />
 </head>
 <body>
   <div class="shell">
     <aside class="sidebar">
       <div class="brand">CONTENT <span>OS</span></div>
       <nav>
-        <button class="nav active" data-view="dashboard"><span class="nav-icon">◈</span><span>Review</span></button>
+        <button class="nav active" data-view="command"><span class="nav-icon">⌂</span><span>Command Center</span></button>
+        <button class="nav" data-view="campaigns"><span class="nav-icon">◆</span><span>Campaigns</span></button>
+        <button class="nav" data-view="dashboard"><span class="nav-icon">◈</span><span>Review</span></button>
         <button class="nav" data-view="calendar"><span class="nav-icon">▦</span><span>Kalendarz</span></button>
         <button class="nav" data-view="library"><span class="nav-icon">▧</span><span>Biblioteka</span></button>
+        <button class="nav" data-view="creative"><span class="nav-icon">✦</span><span>Creative Studio</span></button>
+        <button class="nav" data-view="video"><span class="nav-icon">▶</span><span>Video Studio</span></button>
         <button class="nav" data-view="analytics"><span class="nav-icon">⌁</span><span>Analityka</span></button>
-        <button class="nav" data-view="ads"><span class="nav-icon">◎</span><span>Ads</span></button>
+        <button class="nav" data-view="ads"><span class="nav-icon">◎</span><span>Ads / Funnel</span></button>
         <button class="nav" data-view="settings"><span class="nav-icon">⚙</span><span>System</span></button>
       </nav>
       <div class="sidebar-footer">
@@ -42,7 +47,7 @@
     <main>
       <header class="topbar">
         <div>
-          <h1 id="viewTitle">Review</h1>
+          <h1 id="viewTitle">Command Center</h1>
           <p id="profileDescription">Ładowanie profilu…</p>
         </div>
         <div class="actions">
@@ -60,7 +65,41 @@
         </div>
       </header>
 
-      <section id="dashboardView" class="view active">
+      <section id="commandView" class="view active">
+        <div class="showcase-hero">
+          <div><span class="showcase-badge">LIVE CORE + PRODUCT SHOWCASE</span><h2>Marketing OS Command Center</h2><p>Jedno miejsce do prowadzenia kampanii od briefu, przez research i produkcję, po publikację, Ads, wynik biznesowy i kolejną iterację strategii.</p></div>
+        </div>
+        <div class="demo-note"><strong>Co jest realne:</strong> Workspace, Campaign Core, ProviderConnection i agregacja Command Center czytają backend Wave 1. Pozostałe karty pokazują zakontraktowane moduły produktu i są oznaczone jako demo.</div>
+        <div class="showcase-grid">
+          <article class="showcase-card"><span class="showcase-sub">Profile</span><div class="showcase-kpi" data-live-kpi="profiles">4</div><p>Marki, twórcy i klienci agencji w jednym workspace.</p></article>
+          <article class="showcase-card"><span class="showcase-sub">Active campaigns</span><div class="showcase-kpi" data-live-kpi="campaigns">2</div><p>Campaign jest nadrzędnym kontekstem biznesowym wszystkich outputów.</p></article>
+          <article class="showcase-card"><span class="showcase-sub">Human review</span><div class="showcase-kpi" data-live-kpi="review">6</div><p>Jedna bramka decyzyjna dla postów, grafik, wideo i Ads.</p></article>
+          <article class="showcase-card wide"><div class="showcase-card-head"><div><span class="showcase-sub">Autonomous campaign flow</span><h3>Brief → wynik biznesowy</h3></div><span class="showcase-state ok">core architecture</span></div><div class="showcase-flow"><span>Brief</span><i>›</i><span>Research</span><i>›</i><span>Strategy</span><i>›</i><span>Funnel</span><i>›</i><span>Concepts</span><i>›</i><span>Production</span><i>›</i><span>Review</span><i>›</i><span>Publish / Ads</span><i>›</i><span>Learn</span></div></article>
+          <article class="showcase-card"><div class="showcase-card-head"><div><span class="showcase-sub">Next 30 days</span><h3>Editorial coverage</h3></div><span class="showcase-state ok"><b data-live-kpi="scheduled">0</b> scheduled</span></div><div class="showcase-list"><div class="showcase-row"><div><strong>Instagram / Reels</strong><small>organic + experiments</small></div><span class="showcase-state ok">covered</span></div><div class="showcase-row"><div><strong>Paid creative</strong><small>3 variants in Review</small></div><span class="showcase-state warn">review</span></div></div></article>
+          <article class="showcase-card full"><div class="showcase-card-head"><div><span class="showcase-sub">System capabilities</span><h3>Jeden system, wiele wyspecjalizowanych agentów</h3></div><span class="showcase-state demo">showcase</span></div><div class="feature-matrix"><article><strong>Research Agent</strong><span>Trendy, konkurencja, święta, źródła i freshness.</span></article><article><strong>Brand Brain</strong><span>BrandKit, Creative DNA, tone of voice, constraints.</span></article><article><strong>Media Intelligence</strong><span>Culling, deduplikacja, semantic search, quality scoring.</span></article><article><strong>Creative Studio</strong><span>Edytowalne layouty, warianty 1:1 / 4:5 / 9:16.</span></article><article><strong>Video Studio</strong><span>AI rough cut na tej samej edytowalnej timeline.</span></article><article><strong>Funnel Engine</strong><span>Objective-aware organic + paid + landing page routing.</span></article><article><strong>Performance Memory</strong><span>Uczy się hooków, formatów, kreacji i wyników kampanii.</span></article><article><strong>Web Studio</strong><span>Przyszłe landing pages z Campaign + Brand Brain.</span></article></div></article>
+        </div>
+      </section>
+
+      <section id="campaignsView" class="view">
+        <div class="showcase-hero"><div><span class="showcase-badge">CAMPAIGN CORE</span><h2>Kampania jako centrum pracy</h2><p>Nie „stwórz post”, tylko cel biznesowy, strategia, produkcja, dystrybucja i wynik spięte jednym kontekstem.</p></div></div>
+        <div class="campaign-demo">
+          <article class="campaign-brief"><span class="showcase-sub">Demo campaign</span><h3>Black Friday · Home & Living</h3><p>Cel: sprzedaż kolekcji Q4 z kontrolowanym CPA i wykorzystaniem własnej biblioteki produktu.</p><div class="campaign-tags"><span>Conversion</span><span>Instagram</span><span>Facebook</span><span>Meta Ads</span><span>4:5 + 9:16</span></div><div class="campaign-progress"><div><span>Research</span><i><span style="width:100%"></span></i><b>100%</b></div><div><span>Strategy</span><i><span style="width:100%"></span></i><b>100%</b></div><div><span>Creative</span><i><span style="width:72%"></span></i><b>72%</b></div><div><span>Review</span><i><span style="width:38%"></span></i><b>38%</b></div><div><span>Distribution</span><i><span style="width:15%"></span></i><b>15%</b></div></div></article>
+          <article class="showcase-card full"><span class="showcase-sub">Campaigns from backend / fallback demo</span><h3>Portfolio</h3><div id="liveCampaignList" class="showcase-list"></div></article>
+        </div>
+        <div class="pipeline-map"><article><span>01</span><strong>Research brief</strong></article><article><span>02</span><strong>Audience + offer</strong></article><article><span>03</span><strong>Content system</strong></article><article><span>04</span><strong>Paid test plan</strong></article><article><span>05</span><strong>Learning loop</strong></article></div>
+      </section>
+
+      <section id="creativeView" class="view">
+        <div class="showcase-hero"><div><span class="showcase-badge">SHOWCASE · PLANNED MODULE</span><h2>Commercial Creative Studio</h2><p>AI pomaga w kierunku kreatywnym i assetach, ale tekst, logo, cena, CTA i brand system pozostają deterministycznymi, edytowalnymi warstwami.</p></div></div>
+        <div class="showcase-grid"><article class="showcase-card wide"><div class="showcase-card-head"><div><span class="showcase-sub">Creative direction</span><h3>3 kierunki z jednego briefu</h3></div><span class="showcase-state demo">editable specs</span></div><div class="creative-board"><div class="creative-thumb"><small>EDITORIAL HERO · 4:5</small><b>Jesień zaczyna się w domu.</b><span class="fake-cta">Zobacz kolekcję</span></div><div class="creative-thumb"><small>PROMO OFFER · 4:5</small><b>-25% na wybrane wnętrza</b><span class="fake-cta">Kup teraz</span></div><div class="creative-thumb"><small>PRODUCT STORY · 9:16</small><b>3 detale. Jeden klimat.</b><span class="fake-cta">Poznaj serię</span></div></div></article><article class="showcase-card"><span class="showcase-sub">Brand QA</span><h3>Anti-slop gate</h3><div class="showcase-list"><div class="showcase-row"><div><strong>Typography</strong><small>brand hierarchy</small></div><span class="showcase-state ok">98%</span></div><div class="showcase-row"><div><strong>Safe areas</strong><small>all formats</small></div><span class="showcase-state ok">pass</span></div><div class="showcase-row"><div><strong>Generic AI look</strong><small>artifact detector</small></div><span class="showcase-state ok">low</span></div></div></article></div>
+      </section>
+
+      <section id="videoView" class="view">
+        <div class="showcase-hero"><div><span class="showcase-badge">SHOWCASE · PLANNED MODULE</span><h2>Video Studio</h2><p>AI nie zwraca zamkniętego MP4. Buduje i edytuje ten sam VideoProject, który operator może dalej ciąć, przesuwać i poprawiać.</p></div></div>
+        <div class="showcase-grid"><article class="showcase-card full"><div class="showcase-card-head"><div><span class="showcase-sub">Editable timeline</span><h3>Reel · “3 rzeczy, które zmieniają salon”</h3></div><span class="showcase-state demo">AI rough cut</span></div><div class="timeline"><div class="timeline-ruler"><span>0s</span><span>3s</span><span>6s</span><span>9s</span><span>12s</span><span>15s</span></div><div class="timeline-track"><span>Video</span><div class="timeline-clips"><div class="clip accent" style="flex:1">HOOK</div><div class="clip" style="flex:1.5">SCENE 1</div><div class="clip" style="flex:1.2">SCENE 2</div><div class="clip" style="flex:1.4">SCENE 3</div><div class="clip accent" style="flex:.8">CTA</div></div></div><div class="timeline-track"><span>Captions</span><div class="timeline-clips"><div class="clip caption" style="flex:2">dynamic captions</div><div class="clip caption" style="flex:2">editable text</div><div class="clip caption" style="flex:1">CTA</div></div></div><div class="timeline-track"><span>Audio</span><div class="timeline-clips"><div class="clip audio" style="flex:5">music + ducking + VO</div></div></div></div></article><article class="showcase-card"><span class="showcase-sub">Scene QA</span><h3>Napraw tylko słaby fragment</h3><p>System wymienia pojedynczą scenę zamiast regenerować zaakceptowany montaż.</p></article><article class="showcase-card"><span class="showcase-sub">Source mix</span><h3>Library + stock + generation</h3><p>Każdy clip zachowuje provenance, licencję i pochodzenie.</p></article><article class="showcase-card"><span class="showcase-sub">Variants</span><h3>1 master → wiele formatów</h3><p>9:16, 1:1, 4:5 i platformowe wersje copy/captions.</p></article></div>
+      </section>
+
+      <section id="dashboardView" class="view">
         <div class="review-hero-head">
           <div>
             <span class="eyebrow">HUMAN CHECKPOINT</span>
@@ -282,7 +321,7 @@
             <button data-theme-choice="indigo-mist" title="Indigo Mist"><span class="theme-swatch indigo"></span><strong>Indigo Mist</strong></button>
           </div>
         </section>
-        <div class="section-head system-section connections"><div><h2>Integracje</h2><p>Połączenia z usługami używanymi przez Content OS.</p></div><button id="configureIntegrationsBtn" class="button secondary">Otwórz konfigurację</button></div>
+        <div class="section-head system-section connections"><div><h2>Integracje</h2><p>Połączenia z usługami używanymi przez Content OS.</p></div><button id="configureIntegrationsBtn" class="button secondary">Skonfiguruj konta</button></div>
         <div class="integration-note system-section connections">Klucze i tokeny nie są wyświetlane w przeglądarce.</div>
         <div class="section-head system-section connections"><div><h2>Konta providerów</h2><p>Status połączeń profilu i przyznanych możliwości.</p></div></div>
         <div id="providerConnectionsGrid" class="integrations-grid system-section connections"></div>
@@ -342,12 +381,20 @@
         </aside>
       </div>
       <div id="toast" class="toast"></div>
+      <section id="onboardingModal" class="onboarding-modal" hidden aria-label="Konfiguracja Content OS">
+        <div class="onboarding-dialog" role="dialog" aria-modal="true">
+          <button id="onboardingClose" class="onboarding-close" type="button" aria-label="Zamknij">×</button>
+          <div id="onboardingRoot"></div>
+        </div>
+      </section>
     </main>
   </div>
-  <script src="/static/app.js?v=20261031-ads1"></script>
+  <script src="/static/app.js?v=20261102-v2demo"></script>
+  <script src="/static/showcase.js?v=20261102-v2demo"></script>
   <script src="/static/review.js?v=20261031-ads1"></script>
   <script src="/static/drive-library.js?v=20261031-ads1"></script>
   <script src="/static/quality-library.js?v=20261031-ads1"></script>
   <script src="/static/visuals.js?v=20261031-ads1"></script>
+  <script src="/static/onboarding.js?v=20261102-c3"></script>
 </body>
 </html>
