@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import re
+import uuid
 from collections.abc import Iterable
 
 from sqlalchemy import select
@@ -10,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..models import (
     AdRecommendation, Asset, AuditEvent, ContentSession, EditorialSlot, PipelineJob,
     Campaign, Post, Profile, ProviderConnection, PublicationAttempt, ReviewOption, User,
-    WorkspaceMember, WorkspaceRole,
+    Workspace, WorkspaceMember, WorkspaceRole,
 )
 from .tenancy import TenantAccessDenied, TenantContext, VALID_ROLES
 
@@ -82,6 +84,40 @@ def create_profile(db: Session, context: TenantContext, **values) -> Profile:
     db.commit()
     db.refresh(profile)
     return profile
+
+
+
+def list_actor_workspaces(db: Session, context: TenantContext) -> list[Workspace]:
+    return list(db.scalars(select(Workspace).join(WorkspaceMember).where(
+        WorkspaceMember.user_id == context.user_id,
+        WorkspaceMember.active.is_(True),
+        Workspace.active.is_(True),
+    ).order_by(Workspace.created_at)).all())
+
+
+def create_workspace(db: Session, context: TenantContext, *, name: str) -> Workspace:
+    cleaned = name.strip()
+    if not cleaned:
+        raise ValueError("Workspace name is required")
+    workspace_id = f"workspace_{uuid.uuid4().hex[:12]}"
+    slug_base = re.sub(r"[^a-z0-9]+", "-", cleaned.lower()).strip("-") or "workspace"
+    slug = f"{slug_base[:90]}-{uuid.uuid4().hex[:8]}"
+    workspace = Workspace(id=workspace_id, name=cleaned[:120], slug=slug, kind="customer")
+    db.add(workspace)
+    db.flush()
+    db.add(WorkspaceMember(
+        workspace_id=workspace.id, user_id=context.user_id, role=WorkspaceRole.OWNER.value,
+    ))
+    new_context = TenantContext(
+        user_id=context.user_id, workspace_id=workspace.id, role=WorkspaceRole.OWNER.value,
+    )
+    record_audit(
+        db, new_context, action="workspace.created", entity_type="workspace",
+        entity_id=workspace.id, detail={"source": "commercial_onboarding"},
+    )
+    db.commit()
+    db.refresh(workspace)
+    return workspace
 
 
 def update_profile(db: Session, context: TenantContext, profile_id: str, **changes) -> Profile:
