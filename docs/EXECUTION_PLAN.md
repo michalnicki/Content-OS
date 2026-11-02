@@ -1,13 +1,13 @@
 # Content OS — execution plan
 
-Updated: 2026-10-31
+Updated: 2026-11-02
 Purpose: implementation order and acceptance criteria. PRODUCT_CONTRACT.md remains the product source of truth.
 
 ## North star
 The user should only need to review/approve content. Everything before Review and, once explicitly enabled, everything after Review should be autonomous.
 
 Canonical loop:
-Research -> Performance ingest -> Strategy -> Editorial plan -> Creative Plan -> Media index / fixed ComfyUI generation -> AI Quality -> Copy -> Review -> Schedule -> Publish -> Analytics -> feedback -> replenishment.
+Research -> Performance ingest -> Strategy -> Editorial plan -> Creative Plan -> Media index / fixed ComfyUI generation -> AI Quality -> Copy -> Compliance -> Review -> Schedule -> Pre-publish compliance recheck -> Publish -> Analytics -> feedback -> replenishment.
 
 ## Stage A — Sunday-ready vertical slice
 Status: active.
@@ -199,3 +199,75 @@ When the workstation is available:
 13. verify remote Meta post and captured external ID
 14. enable publishing only for the tested profile
 15. enable rolling autonomy profile by profile
+
+
+## Stage L — compliance and policy enforcement
+Priority: mandatory before unattended multi-client autopublishing.
+
+### L1. Policy model
+Implement three non-equivalent classes:
+- LAW_SAFETY_HARD_BLOCK: no customer/admin override;
+- PLATFORM_POLICY_BLOCK: blocked by default, explicit per-item/per-destination customer override may be allowed;
+- ADVISORY: brand/best-practice warning, ordinary Review can override.
+
+Do not collapse these into one boolean "safe" field.
+
+### L2. Destination-aware Compliance Agent
+Input must include the exact final:
+- media/assets;
+- copy;
+- metadata/hashtags/links/CTA;
+- target platform + account + content surface (organic, ad, marketplace/listing, etc.).
+
+Output must include:
+- class/severity;
+- detected rule;
+- evidence/provenance/freshness;
+- confidence;
+- required remediation;
+- whether override is technically permitted;
+- user-facing warning text.
+
+The compliance component must be separate from the creative generator and must never infer permission from competitor behavior.
+
+### L3. Platform-policy override UX
+When override is permitted:
+1. Block normal autopublish.
+2. Show rule conflict and likely account/content consequence.
+3. Show a compliant alternative.
+4. Require explicit action such as "Publish despite platform-policy risk".
+5. Require separate acknowledgement from ordinary creative approval.
+6. Record actor, timestamp, exact content hash/version, destination, warning version and policy evidence.
+7. Any edit to relevant content invalidates the acknowledgement.
+8. Continue only for that exact material and destination.
+
+The UI copy may explain that the customer is instructing publication despite a disclosed platform-policy risk, but must not claim this automatically removes Content OS legal liability. Terms and liability language require legal review before commercial launch.
+
+### L4. Non-bypassable illegal/safety gate
+- No UI or API parameter may bypass LAW_SAFETY_HARD_BLOCK.
+- No "owner", "admin", "developer mode" or autonomous agent exception.
+- Generation, transformation-for-publication, scheduling and publishing all respect the hard block.
+- High-risk ambiguous cases fail closed or go to dedicated legal/safety review.
+- Keep contextual distinction: violence/crime in journalism, documentary or fiction is not automatically unlawful; assess the requested content/action rather than keyword-blocking blindly.
+
+### L5. Pre-publish recheck
+Compliance must run again on the final persisted version immediately before publisher handoff. This prevents:
+- approved copy being edited after compliance;
+- destination changing after approval;
+- generated asset variant changing;
+- stale override being reused.
+
+### L6. Compliance ledger
+Persist:
+content version/hash, profile, destination/account, classification, severity, policy/source, checked_at, policy date/version, freshness, confidence, remediation, decision, actor, acknowledgement version, timestamps, publish attempt/result and provider response.
+
+### L7. Required regression tests
+- Otodom: competitor examples use image-overlay promo text, official rules prohibit overlays -> system must not mark compliant.
+- Otodom: same asset clean, finishing-package message moved to allowed text field -> passes relevant image-overlay check.
+- Platform conflict only -> explicit customer override can unlock that exact destination/version when configured.
+- Content edit after override -> override invalidated.
+- Destination change after override -> override invalidated.
+- LAW_SAFETY_HARD_BLOCK -> API/UI/admin override attempts fail.
+- CSAM / sexual content involving minors -> hard block at generation and publication layers.
+- Ambiguous documentary/news violence -> must not be rejected solely because violence is depicted; context-aware review path.
+- Policy source stale/unknown on a high-impact commerce surface -> NEEDS_COMPLIANCE_REVIEW, no unattended publication.
