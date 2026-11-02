@@ -4,6 +4,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import Base, SessionLocal, engine
@@ -84,6 +85,46 @@ def test_disconnect_and_reconnect_use_same_connection():
         )
         assert completed.status == "connected"
         assert provider_connections.serialize(completed)["capabilities"] == ["ads_read", "analytics"]
+
+
+def test_reconnect_preserves_connection_type_and_workspace_unique_identity():
+    _, db, context, _ = _tenant_session()
+    with db:
+        connection, _, state, _ = provider_connections.start_connect(
+            db, context, profile_id=None, provider="fake",
+            connection_type="ads", capabilities=["ads_read"],
+        )
+        connected = provider_connections.complete_callback(
+            db, context, provider="fake", raw_state=state, code="fake-success",
+        )
+        assert connected.connection_type == "ads"
+        connection_id = connected.id
+
+        provider_connections.disconnect(db, context, connection_id)
+        reconnecting, _, reconnect_state, _ = provider_connections.reconnect(
+            db, context, connection_id, capabilities=["ads_read"],
+        )
+        assert reconnecting.id == connection_id
+        assert reconnecting.connection_type == "ads"
+        provider_connections.complete_callback(
+            db, context, provider="fake", raw_state=reconnect_state, code="fake-success",
+        )
+        assert db.query(ProviderConnection).filter(
+            ProviderConnection.workspace_id == context.workspace_id,
+            ProviderConnection.profile_id.is_(None),
+            ProviderConnection.provider == "fake",
+            ProviderConnection.connection_type == "ads",
+        ).count() == 1
+
+        duplicate = ProviderConnection(
+            workspace_id=context.workspace_id, profile_id=None, provider="fake",
+            connection_type="ads", external_account_id=connected.external_account_id,
+            status="disconnected",
+        )
+        db.add(duplicate)
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
 
 
 def test_invalid_expired_and_replayed_state_are_rejected():
