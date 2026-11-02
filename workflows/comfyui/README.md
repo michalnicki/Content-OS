@@ -1,0 +1,54 @@
+# ComfyUI workflow templates
+
+Content OS treats ComfyUI as an external generation engine. Each template is an API-format
+ComfyUI workflow JSON stored as:
+
+- `<template_id>.json`
+- optional `<template_id>.meta.json`
+
+Example:
+- `social_image.json`
+- `social_image.meta.json`
+
+## Export from ComfyUI
+
+Use ComfyUI's **Save (API Format)** / API workflow export, not the regular UI workflow JSON.
+The exported object should map node IDs to node definitions and be accepted by ComfyUI's
+`POST /prompt` endpoint.
+
+## Supported placeholders
+
+Content OS substitutes these tokens anywhere in the workflow JSON:
+
+- `{{POSITIVE_PROMPT}}`
+- `{{NEGATIVE_PROMPT}}`
+- `{{SEED}}`
+- `{{FILENAME_PREFIX}}`
+- `{{WIDTH}}`
+- `{{HEIGHT}}`
+
+You can also use custom placeholders, for example `{{LORA_NAME}}` or
+`{{CFG}}`. Send them through the `inputs` object in the generation API.
+
+A workflow is rejected if any `{{PLACEHOLDER}}` remains unresolved.
+
+## Metadata sidecar
+
+Optional example `social_image.meta.json`:
+
+```json
+{
+  "name": "Social Image",
+  "description": "General brand image generation workflow",
+  "category": "image"
+}
+```
+
+## Output handling
+
+The workflow should end in a Save Image / Save Video compatible output node.
+After generation Content OS reads ComfyUI history, downloads output through `/view`,
+copies it to `CONTENT_OS_GENERATED_DIR/<profile_id>/<prompt_id>/`, hashes it,
+and registers it in Library as an `Asset` with `source="comfyui"`.
+
+This path does not require Content OS to share ComfyUI's local output directory.
