@@ -5,6 +5,24 @@ Status: agreed product direction; implementation is incomplete.
 ## Non-negotiable vision
 Content OS is an autonomous multi-profile content production, scheduling, publishing and analytics system, NOT a manual photo organizer or manual post builder. A user issues a high-level brief (e.g. "plan 30 days of Instagram content about cars"), the system searches existing media, chooses the best matching shots, drafts copy, suggests timing, submits complete posts for human approval, then schedules/publishes and analyzes performance. Manual selection is an override, never the default.
 
+## Binding commercial North Star — 2026-11-02
+
+The long-term commercial product is an autonomous Marketing OS / SMM operating system built around a Campaign Core.
+
+A high-level brief should be able to flow through:
+Research -> Strategy -> Funnel -> Concepts -> Hooks/Scripts -> Production Plan -> Media acquisition (Library / record / stock / generation / hybrid) -> Quality -> Human Review -> editable Creative/Video assembly -> Organic/Paid distribution -> Performance/Revenue -> Learning.
+
+Campaign becomes the parent business context. Posts, Reels, ads, graphics, brochures and future landing pages are outputs of a campaign.
+
+Commercial product modules are intentionally separated:
+- Commercial Creative Studio: graphics, ads, carousels, brochures and brand collateral;
+- Video Studio: editable timeline/NLE where AI and humans manipulate the same structured VideoProject;
+- Private Creator Studio: operator-only AI creator/modelka production line, isolated from ordinary commercial onboarding and defaults.
+
+The private AI creator remains an important internal vertical and may reuse shared infrastructure, but it is NOT the primary commercial product surface. Creator-specific content tiers, monetization and ComfyUI identity rules must not leak into normal customer workflows.
+
+See `docs/MARKETING_OS_NORTH_STAR.md` for the binding detailed architecture.
+
 ## Previously agreed architecture
 Shared backend and database, profile-specific sources, voice, platform accounts and workflows.
 1. Research / references / trend discovery with provenance and freshness.
@@ -79,9 +97,9 @@ Generate more candidates than needed; AI QA rejects technical/anatomical/identit
 Never propose a workflow router or dynamically generated ComfyUI graph for this profile. This decision supersedes prior generic 'workflow selection' examples in discussions or docs.
 
 
-## AI creator business priority — binding update (2026-10-31)
+## Private AI creator vertical — binding update (superseded commercial priority on 2026-11-02)
 
-The AI creator profile ("modelka") is the primary business use case for Content OS. General social-media functionality remains reusable, but product decisions should not reduce the AI creator pipeline to a generic scheduler.
+The AI creator profile ("modelka") remains an important private/operator production vertical. It is no longer the primary commercial product definition. General social-media and marketing functionality is the commercial product; creator-specific logic must remain isolated behind profile policy/feature boundaries while reusing shared Campaign, Review, Library, Analytics and worker infrastructure.
 
 Current binding policy for the AI creator:
 - content language: English;
