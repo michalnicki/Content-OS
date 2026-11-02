@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.database import Base
 from app.main import app
-from app.models import Campaign, ContentSession, EditorialSlot, PipelineJob, Post, Profile, ProviderConnection, User, Workspace, WorkspaceMember, WorkspaceRole
-from app.services import campaigns, command_center, db_migrations
+from app.models import AdPerformanceSnapshot, BusinessEvent, Campaign, ContentSession, EditorialSlot, PerformanceSnapshot, PipelineJob, Post, Profile, ProfilePolicy, ProviderConnection, User, Workspace, WorkspaceMember, WorkspaceRole
+from app.services import campaigns, command_center, db_migrations, provider_connections
 from app.services.tenancy import DEFAULT_WORKSPACE_ID, ensure_default_tenant, resolve_context
 
 
@@ -66,6 +66,9 @@ def test_campaign_crud_summary_and_workspace_isolation():
         else:
             raise AssertionError("cross-workspace mutation succeeded")
         assert campaigns.update_campaign(db, ctx_a, campaign.id, status="ACTIVE").status == "ACTIVE"
+        db.add(Profile(id="wave_profile_other", workspace_id=DEFAULT_WORKSPACE_ID, name="Other")); db.commit()
+        unchanged = campaigns.update_campaign(db, ctx_a, campaign.id, profile_id="wave_profile_other")
+        assert unchanged.profile_id == "wave_profile_a"
     finally:
         db.close()
 
@@ -78,16 +81,25 @@ def test_command_center_uses_real_state_and_explicit_blockers():
         assert empty["readiness"]["ready"] is False
         assert empty["analytics"]["available"] is False
         db.add(Profile(id="wave_cc", workspace_id=DEFAULT_WORKSPACE_ID, name="Command Center")); db.commit()
+        db.add(ProfilePolicy(profile_id="wave_cc", autonomy_enabled=True, publishing_enabled=True, analytics_enabled=True))
         campaign = campaigns.create_campaign(db, ctx, profile_id="wave_cc", name="Active", status="ACTIVE")
         db.add_all([
             Post(profile_id="wave_cc", campaign_id=campaign.id, status="SCHEDULED"),
             ProviderConnection(workspace_id=DEFAULT_WORKSPACE_ID, profile_id="wave_cc", provider="mock", status="connected", health="healthy"),
+            PerformanceSnapshot(profile_id="wave_cc", platform="instagram", external_content_id="organic-1"),
+            BusinessEvent(profile_id="wave_cc", event_type="REVENUE", amount=10),
+            AdPerformanceSnapshot(profile_id="wave_cc", platform="meta", impressions=100),
         ])
         db.commit()
         result = command_center.build(db, ctx)
         assert result["campaigns"]["active_count"] == 1
         assert result["calendar"]["scheduled_posts"] == 1
         assert result["provider_connections"][0]["provider"] == "mock"
+        assert result["profile_states"] == [{"profile_id": "wave_cc", "autonomy_enabled": True, "publishing_enabled": True, "analytics_enabled": True}]
+        assert result["analytics"]["available"] is True
+        assert result["analytics"]["organic_performance"]["records"] == 1
+        assert result["analytics"]["business_revenue"]["records"] == 1
+        assert result["analytics"]["paid_performance"]["records"] == 1
     finally:
         db.close()
 
@@ -104,3 +116,64 @@ def test_campaign_api_smoke_and_legacy_profiles_remain_available():
         assert client.get(f"/api/campaigns/{campaign_id}/summary").status_code == 200
         assert client.post(f"/api/campaigns/{campaign_id}/archive").json()["status"] == "ARCHIVED"
         assert client.get(f"/api/workspaces/{workspace_id}/command-center").status_code == 200
+
+
+def test_campaign_api_cannot_move_campaign_to_another_profile():
+    with TestClient(app) as client:
+        profiles = client.get("/api/profiles").json()
+        workspace_id = profiles[0]["workspace_id"]
+        first, second = profiles[0]["id"], profiles[1]["id"]
+        created = client.post(f"/api/workspaces/{workspace_id}/campaigns", json={"profile_id": first, "name": "Immutable profile"})
+        assert created.status_code == 201
+        changed = client.patch(f"/api/campaigns/{created.json()['id']}", json={"profile_id": second, "name": "Renamed"})
+        assert changed.status_code == 422
+        assert client.get(f"/api/campaigns/{created.json()['id']}").json()["profile_id"] == first
+
+
+def test_workspace_and_profile_provider_connections_enforce_correct_ownership_and_metadata():
+    db = _db()
+    try:
+        ctx_a = ensure_default_tenant(db)
+        ctx_b = _second_workspace(db)
+        db.add_all([
+            Profile(id="wave_provider_a", workspace_id=DEFAULT_WORKSPACE_ID, name="A"),
+            Profile(id="wave_provider_b", workspace_id="wave_workspace_b", name="B"),
+        ])
+        db.commit()
+        workspace_connection = ProviderConnection(
+            workspace_id=DEFAULT_WORKSPACE_ID, profile_id=None, provider="fake", status="connected",
+            capabilities_json='["analytics"]', granted_scopes_json='["analytics"]',
+            expires_at=datetime.utcnow() + timedelta(days=7), last_verified_at=datetime.utcnow(),
+            metadata_json='{"label":"workspace connection","token_hint":"must not leak"}',
+        )
+        profile_connection = ProviderConnection(workspace_id=DEFAULT_WORKSPACE_ID, profile_id="wave_provider_a", provider="fake", status="connected")
+        db.add_all([workspace_connection, profile_connection]); db.commit()
+        assert provider_connections.require_connection(db, ctx_a, workspace_connection.id).profile_id is None
+        assert provider_connections.require_connection(db, ctx_a, profile_connection.id).profile_id == "wave_provider_a"
+        assert provider_connections.get_connection(db, ctx_b, workspace_connection.id) is None
+        visible = provider_connections.serialize(workspace_connection)
+        assert visible["granted_scopes"] == ["analytics"]
+        assert visible["expires_at"] is not None and visible["last_verified_at"] is not None
+        assert visible["metadata"] == {"label": "workspace connection"}
+        provider_connections.disconnect(db, ctx_a, workspace_connection.id)
+        assert workspace_connection.status == "disconnected"
+    finally:
+        db.close()
+
+
+def test_fake_provider_callback_persists_browser_safe_metadata_lifecycle():
+    db = _db()
+    try:
+        ctx = ensure_default_tenant(db)
+        db.add(Profile(id="wave_provider_metadata", workspace_id=DEFAULT_WORKSPACE_ID, name="Metadata")); db.commit()
+        _, _, state, _ = provider_connections.start_connect(
+            db, ctx, profile_id="wave_provider_metadata", provider="fake", capabilities=["analytics", "publish"],
+        )
+        connection = provider_connections.complete_callback(db, ctx, provider="fake", raw_state=state, code="fake-success")
+        body = provider_connections.serialize(connection)
+        assert body["granted_scopes"] == ["analytics", "publish"]
+        assert body["expires_at"] is not None and body["last_verified_at"] is not None
+        assert body["metadata"]["provider"] == "fake"
+        assert "token_reference" not in body and "token" not in str(body["metadata"])
+    finally:
+        db.close()

@@ -85,9 +85,6 @@ def create_campaign(db: Session, context: TenantContext, **values) -> Campaign:
 def update_campaign(db: Session, context: TenantContext, campaign_id: int, **changes) -> Campaign:
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     row = require_campaign(db, context, campaign_id)
-    if "profile_id" in changes and changes["profile_id"] is not None and changes["profile_id"] != row.profile_id:
-        workspace_scope.require_profile(db, context, changes["profile_id"])
-        row.profile_id = changes["profile_id"]
     for key in ("name", "description", "brief", "objective", "start_at", "end_at", "operator_timezone", "audience_timezone", "campaign_type"):
         if key in changes and changes[key] is not None:
             setattr(row, key, changes[key])

@@ -44,6 +44,20 @@ def _json_list(value: str) -> list[str]:
     return [str(item) for item in parsed if str(item) in CAPABILITIES]
 
 
+def _safe_metadata(value: str) -> dict:
+    """Return only JSON metadata which cannot expose token/secret material."""
+    try:
+        parsed = json.loads(value or "{}")
+    except (TypeError, json.JSONDecodeError):
+        return {}
+    if not isinstance(parsed, dict):
+        return {}
+    return {
+        str(key): item for key, item in parsed.items()
+        if not any(part in str(key).lower() for part in ("token", "secret", "credential", "password"))
+    }
+
+
 def _normalize_capabilities(values) -> list[str]:
     result = sorted({str(value) for value in values})
     invalid = set(result) - CAPABILITIES
@@ -69,13 +83,17 @@ def serialize(connection: ProviderConnection) -> dict:
         "external_account_id": connection.external_account_id,
         "external_account_label": connection.external_account_label,
         "capabilities": _json_list(connection.capabilities_json),
+        "granted_scopes": _json_list(connection.granted_scopes_json),
         "token_expires_at": connection.token_expires_at,
+        "expires_at": connection.expires_at or connection.token_expires_at,
         "refresh_supported": bool(connection.refresh_supported),
         "connected_at": connection.connected_at,
         "disconnected_at": connection.disconnected_at,
         "last_error": connection.last_error,
         "health": connection.health,
         "health_checked_at": connection.health_checked_at,
+        "last_verified_at": connection.last_verified_at,
+        "metadata": _safe_metadata(connection.metadata_json),
     }
 
 
@@ -106,7 +124,8 @@ def require_connection(
     connection = get_connection(db, context, connection_id)
     if not connection:
         raise TenantAccessDenied("Provider connection is outside the active workspace or does not exist")
-    workspace_scope.require_profile(db, context, connection.profile_id)
+    if connection.profile_id:
+        workspace_scope.require_profile(db, context, connection.profile_id)
     return connection
 
 
@@ -291,14 +310,21 @@ def complete_callback(
     connection.external_account_id = result.external_account_id
     connection.external_account_label = result.external_account_label
     connection.capabilities_json = json.dumps(list(result.granted_capabilities))
+    connection.granted_scopes_json = json.dumps(list(result.granted_capabilities))
     connection.token_reference = result.token_reference
     connection.token_type = result.token_type
     connection.token_issued_at = result.token_issued_at
     connection.token_expires_at = result.token_expires_at
+    connection.expires_at = result.token_expires_at
     connection.refresh_supported = result.refresh_supported
     connection.health = result.health
     connection.last_error = result.last_error
     connection.health_checked_at = now
+    connection.last_verified_at = now
+    connection.metadata_json = json.dumps({
+        "provider": provider, "connection_type": connection.connection_type,
+        "external_account_label": result.external_account_label,
+    })
     if result.status == ProviderConnectionStatus.CONNECTED.value:
         connection.connected_at = now
         connection.disconnected_at = None
@@ -324,14 +350,17 @@ def disconnect(
     now = now or datetime.utcnow()
     connection.status = ProviderConnectionStatus.DISCONNECTED.value
     connection.capabilities_json = "[]"
+    connection.granted_scopes_json = "[]"
     connection.token_reference = ""
     connection.token_type = ""
     connection.token_issued_at = None
     connection.token_expires_at = None
+    connection.expires_at = None
     connection.refresh_supported = False
     connection.disconnected_at = now
     connection.health = "disconnected"
     connection.health_checked_at = now
+    connection.last_verified_at = now
     connection.last_error = ""
     workspace_scope.record_audit(
         db, context, action="provider.disconnected",

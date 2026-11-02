@@ -43,7 +43,7 @@ class CampaignCreate(BaseModel):
 
 
 class CampaignUpdate(BaseModel):
-    profile_id: str | None = None
+    model_config = ConfigDict(extra="forbid")
     name: str | None = None
     description: str | None = None
     brief: str | None = None
@@ -96,13 +96,17 @@ class ProviderConnectionOut(BaseModel):
     external_account_id: str = ""
     external_account_label: str = ""
     capabilities: list[ProviderCapabilityValue] = Field(default_factory=list)
+    granted_scopes: list[str] = Field(default_factory=list)
     token_expires_at: datetime | None = None
+    expires_at: datetime | None = None
     refresh_supported: bool = False
     connected_at: datetime | None = None
     disconnected_at: datetime | None = None
     last_error: str = ""
     health: str = "unknown"
     health_checked_at: datetime | None = None
+    last_verified_at: datetime | None = None
+    metadata: dict = Field(default_factory=dict)
 
 class ProviderConnectStartOut(BaseModel):
     connection: ProviderConnectionOut

@@ -199,7 +199,10 @@ def require_provider_connection(
         ProviderConnection.id == connection_id,
         ProviderConnection.workspace_id == context.workspace_id,
     ))
-    require_owned_profile_id(db, context, row.profile_id if row else None)
+    if not row:
+        raise TenantAccessDenied("Provider connection is outside the active workspace or does not exist")
+    if row.profile_id:
+        require_profile(db, context, row.profile_id)
     return row
 
 
