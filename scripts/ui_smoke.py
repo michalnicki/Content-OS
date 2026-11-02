@@ -126,7 +126,7 @@ try:
             ("campaign","#campaignView","Plan 30 dni / Marka główna"),
             ("review","#reviewView","Jeśli Twoje treści wyglądają dobrze"),
             ("library","#libraryView","AI Culling"),
-            ("analytics","#analyticsView","327 400 zł"),
+            ("analytics","#analyticsView","428 600"),
             ("video","#videoView","AI Edit"),
         ):
             demo.locator(f"[data-view='{view}']").click()
