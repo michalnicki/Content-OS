@@ -142,6 +142,7 @@ def start_connect(
     profile_id: str | None,
     provider: str,
     capabilities,
+    connection_type: str = "social",
     connection: ProviderConnection | None = None,
     now: datetime | None = None,
 ) -> tuple[ProviderConnection, OAuthSession, str, str]:
@@ -153,7 +154,7 @@ def start_connect(
     now = now or datetime.utcnow()
 
     if connection is None:
-        stmt=select(ProviderConnection).where(ProviderConnection.workspace_id == context.workspace_id, ProviderConnection.provider == provider)
+        stmt=select(ProviderConnection).where(ProviderConnection.workspace_id == context.workspace_id, ProviderConnection.provider == provider, ProviderConnection.connection_type == connection_type)
         connection=db.scalar(stmt.where(ProviderConnection.profile_id == profile_id) if profile_id else stmt.where(ProviderConnection.profile_id.is_(None)))
     elif (
         connection.workspace_id != context.workspace_id
@@ -166,6 +167,7 @@ def start_connect(
             workspace_id=context.workspace_id,
             profile_id=profile_id,
             provider=provider,
+            connection_type=connection_type,
         )
         db.add(connection)
         db.flush()

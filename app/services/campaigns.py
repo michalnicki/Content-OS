@@ -88,6 +88,8 @@ def create_campaign(db: Session, context: TenantContext, **values) -> Campaign:
 def update_campaign(db: Session, context: TenantContext, campaign_id: int, **changes) -> Campaign:
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     row = require_campaign(db, context, campaign_id)
+    if changes.get("profile_id") is not None:
+        raise ValueError("Campaign profile_id is immutable")
     start=changes.get("start_at", row.start_at); end=changes.get("end_at", row.end_at)
     if start and end and end < start: raise ValueError("Campaign end_at cannot precede start_at")
     for key in ("name", "description", "brief", "objective", "start_at", "end_at", "operator_timezone", "audience_timezone", "campaign_type"):
@@ -111,12 +113,12 @@ def summary(db: Session, context: TenantContext, campaign_id: int) -> dict:
     row = require_campaign(db, context, campaign_id)
     def count(model, *conditions):
         return db.scalar(select(func.count(model.id)).where(*conditions)) or 0
-    posts = count(Post, Post.campaign_id == row.id)
-    slots = count(EditorialSlot, EditorialSlot.campaign_id == row.id)
-    sessions = count(ContentSession, ContentSession.campaign_id == row.id)
-    review_waiting = count(EditorialSlot, EditorialSlot.campaign_id == row.id, EditorialSlot.status == "WAITING_FOR_HUMAN")
-    scheduled = count(Post, Post.campaign_id == row.id, Post.status == "SCHEDULED")
-    recommendations = count(AdRecommendation, AdRecommendation.campaign_id == row.id)
+    posts = count(Post, Post.campaign_id == row.id, Post.profile_id == row.profile_id)
+    slots = count(EditorialSlot, EditorialSlot.campaign_id == row.id, EditorialSlot.profile_id == row.profile_id)
+    sessions = count(ContentSession, ContentSession.campaign_id == row.id, ContentSession.profile_id == row.profile_id)
+    review_waiting = count(EditorialSlot, EditorialSlot.campaign_id == row.id, EditorialSlot.profile_id == row.profile_id, EditorialSlot.status == "WAITING_FOR_HUMAN")
+    scheduled = count(Post, Post.campaign_id == row.id, Post.profile_id == row.profile_id, Post.status == "SCHEDULED")
+    recommendations = count(AdRecommendation, AdRecommendation.campaign_id == row.id, AdRecommendation.profile_id == row.profile_id)
     return {"campaign": serialize(row), "counts": {
         "posts": posts, "editorial_slots": slots, "content_sessions": sessions,
         "waiting_for_review": review_waiting, "scheduled_posts": scheduled,

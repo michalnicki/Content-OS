@@ -9,7 +9,7 @@ from ..models import (
     EditorialSlot, PerformanceSnapshot, PipelineJob, Post, Profile, ProfilePolicy,
     ProviderConnection,
 )
-from . import campaigns, provider_connections, system_health
+from . import campaigns, provider_connections, system_health, profile_policy
 from .tenancy import TenantContext
 
 
@@ -44,11 +44,10 @@ def build(db: Session, context: TenantContext) -> dict:
     }
     profile_states = []
     for profile in profiles:
-        policy = policy_rows.get(profile.id)
+        policy = profile_policy.as_dict(policy_rows.get(profile.id))
         profile_states.append({
-            "profile_id": profile.id, "autonomy_enabled": bool(policy and policy.autonomy_enabled),
-            "publishing_enabled": bool(policy and policy.publishing_enabled),
-            "analytics_enabled": bool(policy and policy.analytics_enabled),
+            "profile_id": profile.id, "autonomy_enabled": policy["autonomy_enabled"],
+            "publishing_enabled": policy["publishing_enabled"], "analytics_enabled": policy["analytics_enabled"],
         })
     organic_count = db.scalar(select(func.count(PerformanceSnapshot.id)).where(PerformanceSnapshot.profile_id.in_(scope))) or 0
     business_count = db.scalar(select(func.count(BusinessEvent.id)).where(BusinessEvent.profile_id.in_(scope))) or 0

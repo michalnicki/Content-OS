@@ -67,8 +67,12 @@ def test_campaign_crud_summary_and_workspace_isolation():
             raise AssertionError("cross-workspace mutation succeeded")
         assert campaigns.update_campaign(db, ctx_a, campaign.id, status="ACTIVE").status == "ACTIVE"
         db.add(Profile(id="wave_profile_other", workspace_id=DEFAULT_WORKSPACE_ID, name="Other")); db.commit()
-        unchanged = campaigns.update_campaign(db, ctx_a, campaign.id, profile_id="wave_profile_other")
-        assert unchanged.profile_id == "wave_profile_a"
+        try:
+            campaigns.update_campaign(db, ctx_a, campaign.id, profile_id="wave_profile_other")
+        except ValueError as exc:
+            assert "immutable" in str(exc)
+        else:
+            raise AssertionError("service allowed campaign profile mutation")
     finally:
         db.close()
 

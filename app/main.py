@@ -603,7 +603,7 @@ def provider_connection_start(
     try:
         connection, oauth_session, _, authorization_url = provider_connections.start_connect(
             db, context, profile_id=payload.profile_id,
-            provider=payload.provider, capabilities=payload.capabilities,
+            provider=payload.provider, connection_type=payload.connection_type, capabilities=payload.capabilities,
         )
     except (TenantAccessDenied, ValueError) as exc:
         raise _oauth_http_error(exc) from exc
