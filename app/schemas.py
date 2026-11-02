@@ -80,7 +80,7 @@ class CampaignOut(BaseModel):
 ProviderCapabilityValue = Literal["analytics", "publish", "ads_read", "ads_write"]
 
 class ProviderConnectRequest(BaseModel):
-    profile_id: str = Field(min_length=1, max_length=64)
+    profile_id: str | None = Field(default=None, min_length=1, max_length=64)
     provider: str = Field(default="fake", min_length=1, max_length=64)
     capabilities: list[ProviderCapabilityValue] = Field(min_length=1, max_length=4)
 

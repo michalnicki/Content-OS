@@ -43,6 +43,11 @@ def _json_list(value: str) -> list[str]:
         return []
     return [str(item) for item in parsed if str(item) in CAPABILITIES]
 
+def _raw_json_list(value: str) -> list[str]:
+    try: parsed=json.loads(value or "[]")
+    except (TypeError,json.JSONDecodeError): return []
+    return [str(item) for item in parsed] if isinstance(parsed,list) else []
+
 
 def _safe_metadata(value: str) -> dict:
     """Return only JSON metadata which cannot expose token/secret material."""
@@ -50,12 +55,13 @@ def _safe_metadata(value: str) -> dict:
         parsed = json.loads(value or "{}")
     except (TypeError, json.JSONDecodeError):
         return {}
-    if not isinstance(parsed, dict):
-        return {}
-    return {
-        str(key): item for key, item in parsed.items()
-        if not any(part in str(key).lower() for part in ("token", "secret", "credential", "password"))
-    }
+    blocked=("token", "secret", "credential", "password", "api_key", "authorization")
+    def clean(item):
+        if isinstance(item, dict):
+            return {str(k): clean(v) for k,v in item.items() if not any(x in str(k).lower() for x in blocked)}
+        if isinstance(item, list): return [clean(v) for v in item]
+        return item
+    return clean(parsed) if isinstance(parsed, dict) else {}
 
 
 def _normalize_capabilities(values) -> list[str]:
@@ -83,7 +89,7 @@ def serialize(connection: ProviderConnection) -> dict:
         "external_account_id": connection.external_account_id,
         "external_account_label": connection.external_account_label,
         "capabilities": _json_list(connection.capabilities_json),
-        "granted_scopes": _json_list(connection.granted_scopes_json),
+        "granted_scopes": _raw_json_list(connection.granted_scopes_json),
         "token_expires_at": connection.token_expires_at,
         "expires_at": connection.expires_at or connection.token_expires_at,
         "refresh_supported": bool(connection.refresh_supported),
@@ -133,24 +139,22 @@ def start_connect(
     db: Session,
     context: TenantContext,
     *,
-    profile_id: str,
+    profile_id: str | None,
     provider: str,
     capabilities,
     connection: ProviderConnection | None = None,
     now: datetime | None = None,
 ) -> tuple[ProviderConnection, OAuthSession, str, str]:
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
-    workspace_scope.require_profile(db, context, profile_id)
+    if profile_id:
+        workspace_scope.require_profile(db, context, profile_id)
     adapter = get_provider(provider)
     grants = _normalize_capabilities(capabilities)
     now = now or datetime.utcnow()
 
     if connection is None:
-        connection = db.scalar(select(ProviderConnection).where(
-            ProviderConnection.workspace_id == context.workspace_id,
-            ProviderConnection.profile_id == profile_id,
-            ProviderConnection.provider == provider,
-        ))
+        stmt=select(ProviderConnection).where(ProviderConnection.workspace_id == context.workspace_id, ProviderConnection.provider == provider)
+        connection=db.scalar(stmt.where(ProviderConnection.profile_id == profile_id) if profile_id else stmt.where(ProviderConnection.profile_id.is_(None)))
     elif (
         connection.workspace_id != context.workspace_id
         or connection.profile_id != profile_id
@@ -225,7 +229,8 @@ def _pending_session(
         raise OAuthStateInvalid("OAuth callback workspace does not match the saved session")
     if claimed_profile_id and claimed_profile_id != session.profile_id:
         raise OAuthStateInvalid("OAuth callback profile does not match the saved session")
-    workspace_scope.require_profile(db, context, session.profile_id)
+    if session.profile_id:
+        workspace_scope.require_profile(db, context, session.profile_id)
     if session.status != OAuthSessionStatus.PENDING.value:
         raise OAuthStateReplayed("OAuth state has already been used")
     if session.expires_at <= now:
@@ -270,12 +275,12 @@ def complete_callback(
         db.rollback()
         raise OAuthStateReplayed("OAuth state has already been used")
 
-    connection = db.scalar(select(ProviderConnection).where(
+    stmt=select(ProviderConnection).where(
         ProviderConnection.id == session.connection_id,
         ProviderConnection.workspace_id == session.workspace_id,
-        ProviderConnection.profile_id == session.profile_id,
         ProviderConnection.provider == session.provider,
-    ))
+    )
+    connection=db.scalar(stmt.where(ProviderConnection.profile_id == session.profile_id) if session.profile_id else stmt.where(ProviderConnection.profile_id.is_(None)))
     if not connection:
         db.rollback()
         raise TenantAccessDenied("OAuth session connection is outside the saved tenant context")
@@ -310,7 +315,7 @@ def complete_callback(
     connection.external_account_id = result.external_account_id
     connection.external_account_label = result.external_account_label
     connection.capabilities_json = json.dumps(list(result.granted_capabilities))
-    connection.granted_scopes_json = json.dumps(list(result.granted_capabilities))
+    connection.granted_scopes_json = json.dumps(list(result.granted_scopes))
     connection.token_reference = result.token_reference
     connection.token_type = result.token_type
     connection.token_issued_at = result.token_issued_at

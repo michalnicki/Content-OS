@@ -64,9 +64,12 @@ def create_campaign(db: Session, context: TenantContext, **values) -> Campaign:
     status = values.get("status", "DRAFT")
     if status not in STATUSES:
         raise ValueError("Invalid campaign status")
+    name=values["name"].strip()
+    if not name: raise ValueError("Campaign name cannot be blank")
+    if values.get("start_at") and values.get("end_at") and values["end_at"] < values["start_at"]: raise ValueError("Campaign end_at cannot precede start_at")
     row = Campaign(
         workspace_id=context.workspace_id, profile_id=profile_id,
-        name=values["name"].strip(), description=values.get("description", ""),
+        name=name, description=values.get("description", ""),
         brief=values.get("brief", ""), objective=values.get("objective", "awareness"),
         status=status, start_at=values.get("start_at"), end_at=values.get("end_at"),
         operator_timezone=values.get("operator_timezone", "Europe/Warsaw"),
@@ -85,8 +88,11 @@ def create_campaign(db: Session, context: TenantContext, **values) -> Campaign:
 def update_campaign(db: Session, context: TenantContext, campaign_id: int, **changes) -> Campaign:
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     row = require_campaign(db, context, campaign_id)
+    start=changes.get("start_at", row.start_at); end=changes.get("end_at", row.end_at)
+    if start and end and end < start: raise ValueError("Campaign end_at cannot precede start_at")
     for key in ("name", "description", "brief", "objective", "start_at", "end_at", "operator_timezone", "audience_timezone", "campaign_type"):
         if key in changes and changes[key] is not None:
+            if key == "name" and not changes[key].strip(): raise ValueError("Campaign name cannot be blank")
             setattr(row, key, changes[key])
     if changes.get("status") is not None:
         if changes["status"] not in STATUSES:

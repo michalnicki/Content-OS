@@ -101,7 +101,7 @@ class Profile(Base):
 
 class ProviderConnection(Base):
     __tablename__ = "provider_connections"
-    __table_args__ = (UniqueConstraint("profile_id", "provider", name="uq_profile_provider_connection"),)
+    __table_args__ = (UniqueConstraint("workspace_id", "profile_id", "provider", "connection_type", "external_account_id", name="uq_provider_connection_scope_identity"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True)
     profile_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), nullable=True, index=True)
@@ -159,7 +159,7 @@ class OAuthSession(Base):
     state_digest: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     actor_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True)
-    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False, index=True)
+    profile_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), nullable=True, index=True)
     connection_id: Mapped[int] = mapped_column(ForeignKey("provider_connections.id", ondelete="CASCADE"), nullable=False, index=True)
     provider: Mapped[str] = mapped_column(String(64), nullable=False)
     requested_capabilities_json: Mapped[str] = mapped_column(Text, default="[]")

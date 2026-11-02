@@ -164,12 +164,33 @@ def _backend_v2_campaign_foundation(conn):
         "CREATE INDEX IF NOT EXISTS ix_campaigns_workspace_profile ON campaigns(workspace_id, profile_id)"
     ))
 
+def _provider_workspace_scope_hardening(conn):
+    # SQLite cannot alter NULL/UNIQUE constraints. Rebuild only these two
+    # additive integration tables, copying every existing row verbatim.
+    conn.execute(text("PRAGMA foreign_keys=OFF"))
+    conn.execute(text("ALTER TABLE provider_connections RENAME TO provider_connections_v5"))
+    conn.execute(text("""CREATE TABLE provider_connections (
+      id INTEGER PRIMARY KEY, workspace_id VARCHAR(64) NOT NULL, profile_id VARCHAR(64), provider VARCHAR(64) NOT NULL,
+      connection_type VARCHAR(64) DEFAULT 'social', status VARCHAR(32) NOT NULL, external_account_id VARCHAR(250) DEFAULT '', external_account_label VARCHAR(250) DEFAULT '', capabilities_json TEXT DEFAULT '[]', granted_scopes_json TEXT DEFAULT '[]', token_reference VARCHAR(500) DEFAULT '', token_type VARCHAR(64) DEFAULT '', token_issued_at DATETIME, token_expires_at DATETIME, expires_at DATETIME, refresh_supported BOOLEAN DEFAULT 0, connected_at DATETIME, disconnected_at DATETIME, last_error TEXT DEFAULT '', health VARCHAR(32) DEFAULT 'unknown', health_checked_at DATETIME, last_verified_at DATETIME, metadata_json TEXT DEFAULT '{}', created_at DATETIME, updated_at DATETIME,
+      UNIQUE(workspace_id, profile_id, provider, connection_type, external_account_id))"""))
+    conn.execute(text("INSERT INTO provider_connections SELECT * FROM provider_connections_v5"))
+    conn.execute(text("DROP TABLE provider_connections_v5"))
+    conn.execute(text("ALTER TABLE oauth_sessions RENAME TO oauth_sessions_v5"))
+    conn.execute(text("""CREATE TABLE oauth_sessions (
+      id VARCHAR(64) PRIMARY KEY, state_digest VARCHAR(64) UNIQUE NOT NULL, actor_user_id VARCHAR(64) NOT NULL, workspace_id VARCHAR(64) NOT NULL, profile_id VARCHAR(64), connection_id INTEGER NOT NULL, provider VARCHAR(64) NOT NULL, requested_capabilities_json TEXT DEFAULT '[]', status VARCHAR(32) NOT NULL, expires_at DATETIME NOT NULL, used_at DATETIME, last_error TEXT DEFAULT '', created_at DATETIME)"""))
+    conn.execute(text("INSERT INTO oauth_sessions SELECT * FROM oauth_sessions_v5"))
+    conn.execute(text("DROP TABLE oauth_sessions_v5"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_provider_connections_workspace_profile ON provider_connections(workspace_id, profile_id)"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_oauth_sessions_tenant_state ON oauth_sessions(workspace_id, actor_user_id, state_digest)"))
+    conn.execute(text("PRAGMA foreign_keys=ON"))
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
     (3, "workspace_tenant_foundation", _workspace_tenant_foundation),
     (4, "provider_connection_foundation", _provider_connection_foundation),
     (5, "backend_v2_campaign_foundation", _backend_v2_campaign_foundation),
+    (6, "provider_workspace_scope_hardening", _provider_workspace_scope_hardening),
 ]
 
 def apply(engine:Engine)->dict:

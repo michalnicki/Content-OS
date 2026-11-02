@@ -36,7 +36,7 @@ def test_wave1_migration_adds_nullable_campaign_links_without_rewriting_rows():
         for version in range(1, 5):
             conn.execute(text("INSERT INTO schema_migrations VALUES (:v, 'old', 'now')"), {"v": version})
     result = db_migrations.apply(engine)
-    assert result["applied"] == [5]
+    assert result["applied"] == [5, 6]
     with engine.connect() as conn:
         assert "campaign_id" in {row[1] for row in conn.execute(text("PRAGMA table_info(posts)"))}
         assert "campaign_id" in {row[1] for row in conn.execute(text("PRAGMA table_info(content_sessions)"))}
@@ -171,7 +171,7 @@ def test_fake_provider_callback_persists_browser_safe_metadata_lifecycle():
         )
         connection = provider_connections.complete_callback(db, ctx, provider="fake", raw_state=state, code="fake-success")
         body = provider_connections.serialize(connection)
-        assert body["granted_scopes"] == ["analytics", "publish"]
+        assert body["granted_scopes"] == ["fake:analytics", "fake:publish"]
         assert body["expires_at"] is not None and body["last_verified_at"] is not None
         assert body["metadata"]["provider"] == "fake"
         assert "token_reference" not in body and "token" not in str(body["metadata"])
