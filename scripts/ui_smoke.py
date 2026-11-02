@@ -69,6 +69,20 @@ try:
         assert page.locator("#profileSelect").input_value() == "preview_demo"
         assert_rendered_image(page, "#activeReviewCard img")
         page.screenshot(path="artifacts/ui-desktop-review.png",full_page=True)
+        page.locator("[data-view='command']").first.click()
+        page.locator("#commandView").wait_for(state="visible")
+        assert "Marketing OS Command Center" in page.locator("#commandView").inner_text()
+        page.screenshot(path="artifacts/ui-desktop-showcase.png",full_page=True)
+        for view, selector, text_value in (
+            ("campaigns", "#campaignsView", "Kampania jako centrum pracy"),
+            ("creative", "#creativeView", "Commercial Creative Studio"),
+            ("video", "#videoView", "Video Studio"),
+        ):
+            page.locator(f"[data-view='{view}']").first.click()
+            page.locator(selector).wait_for(state="visible")
+            assert text_value in page.locator(selector).inner_text()
+        page.locator("[data-view='dashboard']").first.click()
+        page.locator("#dashboardView").wait_for(state="visible")
         page.locator("[data-view='library']").first.click()
         page.locator("#libraryView").wait_for(state="visible")
         lib_box=page.locator("#libraryView").bounding_box()
@@ -90,6 +104,12 @@ try:
         provider_grid.wait_for(state="visible")
         assert "Demo Instagram" in provider_grid.inner_text()
         assert "Połączone" in provider_grid.inner_text()
+        page.locator("#configureIntegrationsBtn").click()
+        page.locator("#onboardingModal").wait_for(state="visible")
+        onboarding_text=page.locator("#onboardingRoot").inner_text()
+        assert "App ID" not in onboarding_text
+        assert "App Secret" not in onboarding_text
+        page.locator("#onboardingClose").click()
         assert not console_errors, console_errors
         page.screenshot(path="artifacts/ui-desktop.png",full_page=True)
 
