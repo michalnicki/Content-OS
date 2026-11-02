@@ -153,3 +153,14 @@ Test case from 2026-11-02:
 - Compliant remediation: clean investment-specific visualization/photo + move "finishing package / turnkey" messaging to permitted title/description fields.
 - If the conflict is only a platform rule and the product configuration allows overrides for that destination, the customer may explicitly accept the platform-account risk and request publication anyway; this approval is separately logged.
 - The system must never convert observed competitor behavior into "platform compliant".
+
+
+## Precision image editing and spatial composition — binding decision (2026-11-02)
+
+Content OS must route image tasks into GENERATIVE_CREATE, LOCAL_EDIT, or PRECISION_COMPOSITE before execution. Exact-preservation and spatial/architectural tasks must not use unrestricted full-frame generation as the primary method.
+
+"Do not change", "keep unchanged", "only change", "exact", "according to plan" and equivalent constraints create immutable/protected regions or hard geometry constraints. For LOCAL_EDIT, the source is an immutable base and changes are mask-bound with preservation QA outside the mask. For PRECISION_COMPOSITE, plans/CAD/maps define geometry; camera matching + deterministic composition/3D precede any generative refinement.
+
+Generative models may refine realism only after spatial constraints are satisfied. Attractive output that changes protected content, floor count, layout, parking, roads, skyline or other hard constraints is a failed output.
+
+Detailed architecture and regression cases live in `docs/PRECISION_IMAGE_EDITING.md`.
