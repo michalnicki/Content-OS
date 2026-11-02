@@ -335,3 +335,211 @@ Local/advanced follow-up:
 - product scene generation;
 - reference-controlled imagery;
 - performance feedback from organic/Ads into Creative Direction selection.
+
+
+## Long-term Marketing OS expansion — 2026-11-02
+
+This section records the product direction agreed after the commercial SaaS foundation work. It does not replace the near-term C3 -> C4 -> C5 sequence.
+
+Detailed source of truth: docs/MARKETING_OS_NORTH_STAR.md.
+
+### M0 — Campaign Core foundation
+
+Goal: make Campaign the durable parent context for commercial marketing work.
+
+Future scope:
+- Campaign model and lifecycle;
+- objective / offer / audience / market;
+- research evidence;
+- strategy / funnel graph;
+- concepts / hooks / scripts / CTA;
+- production requirements;
+- links to posts, ads, creative/video/web outputs;
+- experiments;
+- performance / conversion / revenue outcomes;
+- durable learnings.
+
+Do not create a monolithic marketing-agent blob. Campaign should coordinate specialized services.
+
+### M1 — Production Planner
+
+Goal: convert approved campaign concepts/scripts into structured, source-agnostic production plans.
+
+Required concepts:
+- scenes/shots;
+- purpose / VO / dialogue;
+- duration;
+- framing/motion;
+- required visual;
+- acceptable source modes;
+- QA state;
+- replacement options.
+
+Supported source modes:
+- existing Library;
+- record/upload by customer;
+- licensed stock;
+- generative media;
+- hybrid.
+
+### M2 — Stock provider abstraction
+
+Goal: let Content OS search/acquire legal stock without coupling to a single vendor.
+
+Requirements:
+- StockProvider interface;
+- search/preview/select/license/acquire boundary where provider allows it;
+- provenance;
+- external source ID/URL;
+- license/commercial-use metadata;
+- attribution requirements;
+- acquisition timestamp.
+
+Never scrape or silently reuse unknown-license media.
+
+### M3 — Scene-level generative media
+
+Goal: generate missing shots/scenes without regenerating accepted material.
+
+Requirements:
+- GenerativeMedia adapter;
+- prompts derived from Campaign + BrandKit + scene;
+- provenance/model/license/cost metadata;
+- QA before acceptance;
+- scene-level regenerate / replace;
+- optional customer-recorded replacement.
+
+### M4 — Video Studio foundation
+
+Goal: browser/desktop-friendly editable NLE timeline where AI and the user manipulate the same VideoProject.
+
+VideoProject is source of truth, not final MP4.
+
+Initial features:
+- video/audio/caption/text/music/B-roll tracks;
+- drag/drop;
+- trim;
+- split;
+- ripple delete;
+- reorder;
+- snapping;
+- undo/redo;
+- captions as editable objects;
+- basic transitions;
+- gain/ducking;
+- simple crop/scale/punch-in;
+- export worker boundary.
+
+AI operations use the same timeline primitives as human editing.
+
+Do not burn captions or critical graphics permanently during AI rough-cut generation.
+
+### M5 — AI rough cut
+
+Goal: one-click automatic first edit that remains fully editable.
+
+Possible operations:
+- transcription/alignment;
+- silence removal;
+- bad-take/duplicate detection;
+- scene ordering;
+- pacing;
+- B-roll insertion;
+- captions;
+- line-break optimization;
+- music and ducking;
+- beat-aware cuts where useful;
+- punch-ins;
+- basic transitions;
+- BrandKit lower thirds / CTA / end card.
+
+Quality and Review remain explicit gates.
+
+### M6 — Funnel Graph / campaign objective engine
+
+Goal: model real customer journeys instead of treating every campaign as generic engagement.
+
+Possible funnel events:
+- impression;
+- video view;
+- engagement;
+- profile visit;
+- site/landing-page view;
+- product view;
+- lead;
+- booked call;
+- cart;
+- purchase;
+- repeat purchase;
+- upsell/reactivation.
+
+Metrics must be objective-aware:
+- awareness;
+- consideration;
+- conversion;
+- retention/expansion.
+
+### M7 — Ads orchestration expansion
+
+Goal: use Campaign + Funnel + Creative + performance memory to propose/run paid media under existing policy controls.
+
+Future capabilities:
+- campaign/ad-set structure;
+- controlled creative/copy variants;
+- audience recommendations;
+- test budgets;
+- experiment management;
+- stop/downweight weak variants;
+- scale winners within policy;
+- hypothesis generation.
+
+Existing OBSERVE / RECOMMEND / APPROVE / AUTOPILOT modes remain binding.
+
+No unbounded spend authority.
+
+### M8 — Marketing performance memory
+
+Goal: make cross-campaign learning a core product advantage.
+
+Persist and connect:
+- objective;
+- audience;
+- funnel stage;
+- research evidence;
+- angle;
+- hook;
+- script;
+- CTA;
+- production source mix;
+- creative/video features;
+- organic metrics;
+- paid metrics;
+- conversions;
+- revenue;
+- human Review feedback.
+
+Future recommendations must be confidence/sample-size aware.
+
+### M9 — Web / Landing Page Studio
+
+Goal: make web creation another Campaign output using the same Brand Brain.
+
+Future output may include:
+- hero;
+- problem;
+- solution;
+- benefits;
+- social proof;
+- FAQ;
+- CTA.
+
+The page remains structured/editable and feeds conversion data back to Campaign learning.
+
+### Separation requirement
+
+Commercial Creative Studio, Video Studio and Private Creator Studio share Content OS Core but remain separate product modules.
+
+Private Creator Studio:
+- may reuse Campaign, Review, Library, Analytics, workers and Video Studio;
+- retains creator-specific content tiers, generation and monetization policies;
+- is not exposed as the default commercial SMM workflow.
