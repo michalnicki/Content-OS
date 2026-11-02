@@ -1,7 +1,7 @@
 from __future__ import annotations
 from datetime import datetime
 from enum import Enum
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
 
@@ -101,7 +101,22 @@ class Profile(Base):
 
 class ProviderConnection(Base):
     __tablename__ = "provider_connections"
-    __table_args__ = (UniqueConstraint("workspace_id", "profile_id", "provider", "connection_type", "external_account_id", name="uq_provider_connection_scope_identity"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id", "profile_id", "provider", "connection_type", "external_account_id",
+            name="uq_provider_connection_scope_identity",
+        ),
+        # SQLite/PostgreSQL UNIQUE constraints treat NULL values as distinct.
+        # Workspace-scoped connections have profile_id=NULL, so enforce their
+        # identity with a dedicated partial unique index as well.
+        Index(
+            "uq_provider_connection_workspace_identity",
+            "workspace_id", "provider", "connection_type", "external_account_id",
+            unique=True,
+            sqlite_where=text("profile_id IS NULL"),
+            postgresql_where=text("profile_id IS NULL"),
+        ),
+    )
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True)
     profile_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), nullable=True, index=True)
