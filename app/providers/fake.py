@@ -34,9 +34,10 @@ class FakeProvider(ProviderAdapter):
             raise ProviderAdapterError("Fake provider rejected the callback code")
         return ProviderCallbackResult(
             status="connected",
-            external_account_id=f"fake-account-{context.profile_id}",
-            external_account_label=f"Demo account · {context.profile_id}",
+            external_account_id=f"fake-account-{context.profile_id or context.workspace_id}",
+            external_account_label=f"Demo account · {context.profile_id or context.workspace_id}",
             granted_capabilities=context.requested_capabilities,
+            granted_scopes=tuple(f"fake:{item}" for item in context.requested_capabilities),
             # This is an opaque secret-store reference, never a bearer token.
             token_reference=f"fake-vault://connection/{context.connection_id}",
             token_type="fake_reference",

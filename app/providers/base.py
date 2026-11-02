@@ -11,7 +11,7 @@ class OAuthCallbackContext:
     connection_id: int
     actor_user_id: str
     workspace_id: str
-    profile_id: str
+    profile_id: str | None
     provider: str
     requested_capabilities: tuple[str, ...]
 
@@ -22,6 +22,7 @@ class ProviderCallbackResult:
     external_account_id: str = ""
     external_account_label: str = ""
     granted_capabilities: tuple[str, ...] = ()
+    granted_scopes: tuple[str, ...] = ()
     token_reference: str = ""
     token_type: str = ""
     token_issued_at: datetime | None = None

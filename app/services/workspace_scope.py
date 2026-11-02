@@ -9,12 +9,15 @@ from sqlalchemy.orm import Session
 
 from ..models import (
     AdRecommendation, Asset, AuditEvent, ContentSession, EditorialSlot, PipelineJob,
-    Post, Profile, ProviderConnection, PublicationAttempt, ReviewOption, User,
+    Campaign, Post, Profile, ProviderConnection, PublicationAttempt, ReviewOption, User,
     WorkspaceMember, WorkspaceRole,
 )
 from .tenancy import TenantAccessDenied, TenantContext, VALID_ROLES
 
-MUTATING_ROLES = {WorkspaceRole.OWNER.value, WorkspaceRole.ADMIN.value, WorkspaceRole.MEMBER.value}
+MUTATING_ROLES = {
+    WorkspaceRole.OWNER.value, WorkspaceRole.ADMIN.value,
+    WorkspaceRole.MEMBER.value, WorkspaceRole.EDITOR.value,
+}
 ADMIN_ROLES = {WorkspaceRole.OWNER.value, WorkspaceRole.ADMIN.value}
 
 
@@ -196,7 +199,20 @@ def require_provider_connection(
         ProviderConnection.id == connection_id,
         ProviderConnection.workspace_id == context.workspace_id,
     ))
-    require_owned_profile_id(db, context, row.profile_id if row else None)
+    if not row:
+        raise TenantAccessDenied("Provider connection is outside the active workspace or does not exist")
+    if row.profile_id:
+        require_profile(db, context, row.profile_id)
+    return row
+
+
+def require_campaign(db: Session, context: TenantContext, campaign_id: int) -> Campaign:
+    row = db.scalar(select(Campaign).where(
+        Campaign.id == campaign_id, Campaign.workspace_id == context.workspace_id,
+    ))
+    if not row:
+        raise TenantAccessDenied("Campaign is outside the active workspace or does not exist")
+    require_profile(db, context, row.profile_id)
     return row
 
 
@@ -230,6 +246,8 @@ def validate_request_ownership(
         require_publication_attempt(db, context, int(path_params["attempt_id"]))
     if "connection_id" in path_params:
         require_provider_connection(db, context, int(path_params["connection_id"]))
+    if "campaign_id" in path_params:
+        require_campaign(db, context, int(path_params["campaign_id"]))
 
 
 def profile_ids(db: Session, context: TenantContext, *, active_only: bool = False) -> list[str]:
