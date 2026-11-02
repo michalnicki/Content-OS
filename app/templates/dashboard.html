@@ -355,6 +355,27 @@
         <div id="systemHealthSummary" class="system-health-summary system-section advanced"></div>
         <div id="systemHealthWarnings" class="health-warnings system-section advanced"></div>
         <div id="publicationExceptions" class="publication-exceptions system-section overview"></div>
+        <div class="section-head system-section connections"><div><h2>ComfyUI Generation Engine</h2><p>Lokalne GPU jako silnik generacji dla Library i Creative Studio.</p></div><button id="comfyTestBtn" class="button secondary">Testuj ComfyUI</button></div>
+        <article id="comfyEngineCard" class="policy-card system-section connections">
+          <div class="integration-head">
+            <div><span class="eyebrow">LOCAL GENERATION WORKER</span><h3>Generuj asset przez ComfyUI</h3></div>
+            <span id="comfyEngineStatus" class="integration-state">Nie sprawdzono</span>
+          </div>
+          <div class="policy-grid">
+            <label><span>Workflow</span><select id="comfyTemplateSelect"><option value="">Brak workflowów</option></select></label>
+            <label><span>Seed</span><input id="comfySeed" type="number" placeholder="-1 / losowy"></label>
+            <label><span>Szerokość</span><input id="comfyWidth" type="number" min="64" max="8192" value="1080"></label>
+            <label><span>Wysokość</span><input id="comfyHeight" type="number" min="64" max="8192" value="1350"></label>
+          </div>
+          <label class="comfy-prompt-field"><span>Prompt</span><textarea id="comfyPositivePrompt" rows="4" placeholder="Opisz asset, który ma wygenerować ComfyUI"></textarea></label>
+          <label class="comfy-prompt-field"><span>Negative prompt</span><textarea id="comfyNegativePrompt" rows="2" placeholder="Opcjonalnie"></textarea></label>
+          <div class="integration-actions">
+            <button id="comfyGenerateBtn" class="button primary">Generuj w ComfyUI</button>
+            <button id="comfyCheckBtn" class="button secondary" disabled>Sprawdź wynik</button>
+            <button id="comfyCollectBtn" class="button secondary" disabled>Zbierz do Library</button>
+          </div>
+          <div id="comfyJobStatus" class="integration-detail">Wybierz workflow i wpisz prompt.</div>
+        </article>
         <div class="section-head system-section connections"><div><h2>Połączenia</h2></div></div>
         <div id="integrationsGrid" class="integrations-grid system-section connections"></div>
       </section>
