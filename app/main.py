@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, SessionLocal, engine, get_db
 from .ingest import scan_profile_folder
-from .models import Asset, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy, ReferenceItem
+from .models import Asset, AuditEvent, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy, ReferenceItem
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
     OnboardingProfileCreate, OnboardingWorkspaceCreate, OverviewOut, PostCreate, PostOut,
@@ -770,6 +770,17 @@ def integration_test(key: str):
     except Exception as exc:
         raise HTTPException(502, str(exc))
 
+def _require_comfy_prompt(db: Session, context: TenantContext, profile_id: str, prompt_id: str) -> None:
+    row = db.scalar(select(AuditEvent).where(
+        AuditEvent.workspace_id == context.workspace_id,
+        AuditEvent.entity_type == f"comfy_prompt:{profile_id}",
+        AuditEvent.entity_id == prompt_id,
+        AuditEvent.action == "comfy.generation_queued",
+    ).order_by(AuditEvent.id.desc()))
+    if not row:
+        raise HTTPException(404, "ComfyUI prompt not found in this profile")
+
+
 @app.get("/api/profiles/{profile_id}/comfy/status")
 def comfy_profile_status(
     profile_id: str,
@@ -812,8 +823,8 @@ def comfy_generate(
         )
         workspace_scope.record_audit(
             db, context, action="comfy.generation_queued",
-            entity_type="profile", entity_id=profile_id,
-            detail={"template_id": payload.template_id, "prompt_id": result["prompt_id"]},
+            entity_type=f"comfy_prompt:{profile_id}", entity_id=result["prompt_id"],
+            detail={"profile_id": profile_id, "template_id": payload.template_id},
         )
         db.commit()
         return result
@@ -831,6 +842,7 @@ def comfy_prompt_status(
     context: TenantContext = Depends(current_tenant),
 ):
     workspace_scope.require_profile(db, context, profile_id)
+    _require_comfy_prompt(db, context, profile_id, prompt_id)
     try:
         return comfy_engine.inspect(prompt_id)
     except Exception as exc:
@@ -846,6 +858,7 @@ def comfy_collect(
     context: TenantContext = Depends(current_tenant),
 ):
     workspace_scope.require_profile(db, context, profile_id)
+    _require_comfy_prompt(db, context, profile_id, prompt_id)
     try:
         result = comfy_engine.collect_to_library(
             db, profile_id=profile_id, prompt_id=prompt_id, template_id=payload.template_id,
