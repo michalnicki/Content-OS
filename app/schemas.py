@@ -77,6 +77,23 @@ class CampaignOut(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+
+class WorkspaceOut(BaseModel):
+    id: str
+    name: str
+    kind: str
+
+
+class OnboardingWorkspaceCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class OnboardingProfileCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    profile_type: Literal["creator", "brand", "personal", "agency-client"]
+    description: str = Field(default="", max_length=2000)
+
+
 ProviderCapabilityValue = Literal["analytics", "publish", "ads_read", "ads_write"]
 
 class ProviderConnectRequest(BaseModel):

@@ -5,11 +5,15 @@ import os
 from .base import ProviderAdapter
 from .fake import FakeProvider
 
-_PROVIDERS: dict[str, ProviderAdapter] = {"fake": FakeProvider()}
+# Credential-free preview aliases. Real adapters replace these independently.
+FAKE_PROVIDER_KEYS = {"fake", "instagram", "facebook", "ads"}
+_PROVIDERS: dict[str, ProviderAdapter] = {
+    key: FakeProvider(key) for key in sorted(FAKE_PROVIDER_KEYS)
+}
 
 
 def _enabled(key: str) -> bool:
-    if key != "fake":
+    if key not in FAKE_PROVIDER_KEYS:
         return True
     values = (
         os.getenv("CONTENT_OS_FAKE_PROVIDER_ENABLED", ""),
@@ -30,3 +34,7 @@ def get_provider(key: str) -> ProviderAdapter:
 
 def supported_providers() -> list[str]:
     return sorted(key for key in _PROVIDERS if _enabled(key))
+
+
+def is_fake_provider(key: str) -> bool:
+    return key in FAKE_PROVIDER_KEYS

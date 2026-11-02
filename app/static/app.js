@@ -1,12 +1,13 @@
 const initialNow=new Date();
 const initialMonth=`${initialNow.getFullYear()}-${String(initialNow.getMonth()+1).padStart(2,'0')}-01`;
-const state = { profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], providerConnections: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null };
+const state = { workspaces: [], workspaceId: '', profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], providerConnections: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const fmtDate = (v) => v ? new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)) : 'bez terminu';
 
 async function api(url, options={}) {
-  const res = await fetch(url, {headers:{'Content-Type':'application/json',...(options.headers||{})},...options});
+  const workspaceHeaders=state.workspaceId?{'X-Workspace-ID':state.workspaceId}:{};
+  const res = await fetch(url, {headers:{'Content-Type':'application/json',...workspaceHeaders,...(options.headers||{})},...options});
   if(!res.ok) {
     let message = await res.text();
     try { const j=JSON.parse(message); message=j.detail||message; } catch(_) {}
@@ -27,19 +28,22 @@ async function init(){
   let savedTheme='soft-ember';
   try{savedTheme=localStorage.getItem('contentOsTheme')||savedTheme;}catch(_){}
   applyTheme(savedTheme);
-  [state.profiles, state.aiStatus] = await Promise.all([api('/api/profiles'), api('/api/ai/status')]);
+  [state.workspaces, state.profiles, state.aiStatus] = await Promise.all([
+    api('/api/onboarding/workspaces'), api('/api/profiles'), api('/api/ai/status')
+  ]);
+  state.workspaceId=state.profiles[0]?.workspace_id||state.workspaces[0]?.id||'';
   const previewProfile=state.profiles.find(profile=>profile.id==='preview_demo');
   if(previewProfile) state.profileId=previewProfile.id;
   const select=$('#profileSelect');
   select.innerHTML=state.profiles.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
   select.value=state.profileId;
-  select.addEventListener('change', async e=>{state.profileId=e.target.value; await refresh(); await loadChat(); await loadProfilePolicy();});
+  select.addEventListener('change', async e=>{state.profileId=e.target.value; await refresh(); await loadChat(); await loadIntegrations(); await loadProfilePolicy();});
   $('#scanBtn').addEventListener('click', scanFolder);
   $('#folderBtn').addEventListener('click', setFolder);
   $('#buildCalendarBtn')?.addEventListener('click', buildCalendarNow);
   $('#chatSendBtn').addEventListener('click', sendChat);
   $('#chatClearBtn').addEventListener('click', clearChat);
-  $('#configureIntegrationsBtn')?.addEventListener('click',()=>toast('Uruchom configure_integrations.bat w folderze aplikacji.'));
+  $('#configureIntegrationsBtn')?.addEventListener('click',()=>window.openOnboarding?.());
   $('#policySaveBtn')?.addEventListener('click',saveProfilePolicy);
   $('#chatInput').addEventListener('keydown', e=>{
     if(e.key==='Enter' && !e.shiftKey){e.preventDefault(); sendChat();}
@@ -57,11 +61,14 @@ async function init(){
   $('#adsGenerateBtn')?.addEventListener('click',generateAdsRecommendations);
   $('#adsPolicySaveBtn')?.addEventListener('click',saveAdsPolicy);
   renderAIStatus();
-  await refresh();
-  await loadChat();
-  await loadIntegrations();
-  await loadProfilePolicy();
+  if(state.profileId){
+    await refresh();
+    await loadChat();
+    await loadIntegrations();
+    await loadProfilePolicy();
+  }
   setSystemTab('overview');
+  if(!state.profiles.length||location.hash==='#onboarding') window.openOnboarding?.();
 }
 
 function setSystemTab(name){
@@ -77,7 +84,7 @@ function switchView(name){
   $$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name));
   $$('.view').forEach(v=>v.classList.remove('active'));
   $(`#${name}View`)?.classList.add('active');
-  const titles={dashboard:'Review',calendar:'Kalendarz',library:'Biblioteka',analytics:'Analityka',ads:'Ads',settings:'System',content:'Content',chat:'AI Chat'};
+  const titles={command:'Command Center',campaigns:'Campaigns',dashboard:'Review',calendar:'Kalendarz',library:'Biblioteka',creative:'Creative Studio',video:'Video Studio',analytics:'Analityka',ads:'Ads / Funnel',settings:'System',content:'Content',chat:'AI Chat'};
   $('#viewTitle').textContent=titles[name]||name;
   $$('.view-actions').forEach(x=>x.classList.toggle('active',x.dataset.forView===name));
   if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');
@@ -663,3 +670,6 @@ async function saveProfilePolicy(){
     await loadProfilePolicy();await loadIntegrations();
   }catch(e){toast(e.message||'Nie udało się zapisać polityki');}
 }
+
+
+window.contentOS={state,api,toast,switchView,refresh,loadChat,loadIntegrations,loadProfilePolicy};
