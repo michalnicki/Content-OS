@@ -113,6 +113,27 @@ try:
         assert not console_errors, console_errors
         page.screenshot(path="artifacts/ui-desktop.png",full_page=True)
 
+        # Account-free presentation demo must render independently of fixture/API state.
+        demo=browser.new_page(viewport={"width":1536,"height":960})
+        demo_errors=[]
+        demo.on("console",lambda msg: demo_errors.append(msg.text) if msg.type=="error" else None)
+        demo.goto(BASE+"/demo",wait_until="networkidle")
+        demo.locator("#commandView").wait_for(state="visible")
+        assert "Command Center" in demo.locator("body").inner_text()
+        assert "Leasing dla przedsiębiorców" in demo.locator("#commandView").inner_text()
+        demo.screenshot(path="artifacts/ui-demo-command.png",full_page=True)
+        for view, selector, expected in (
+            ("campaign","#campaignView","Credit Pass / Leasing Q4"),
+            ("review","#reviewView","Nie kupuj auta firmowego"),
+            ("library","#libraryView","AI Culling"),
+            ("analytics","#analyticsView","327 400 zł"),
+            ("video","#videoView","AI Edit"),
+        ):
+            demo.locator(f"[data-view='{view}']").click()
+            demo.locator(selector).wait_for(state="visible")
+            assert expected in demo.locator(selector).inner_text()
+        assert not demo_errors, demo_errors
+
         # Mobile regression checks include the same actual image, not just layout dimensions.
         mobile=browser.new_page(viewport={"width":390,"height":844})
         mobile_errors=[]
