@@ -2,14 +2,15 @@
 
 ## Mission
 
-Content OS is the control plane for an autonomous content-production business.
-The primary business vertical is the AI creator profile ("modelka"). General social-media features should remain reusable, but product decisions must not reduce the AI creator workflow to a generic scheduler.
+Content OS is the control plane for an autonomous marketing operating system.
+The commercial North Star is Campaign-driven SMM automation for a solo operator or small team. The private AI creator/modelka workflow is a separate operator-only vertical, not the default commercial product.
 
-Canonical flow:
-Research -> Strategy -> Plan -> Creative Plan -> Media / Generation -> Quality -> Review -> Schedule -> Publish -> Analytics / Revenue -> Strategy feedback.
+Canonical commercial flow:
+Brief -> Research -> Strategy -> Funnel -> Concepts -> Scripts -> Production -> Quality -> Review -> Creative/Video assembly -> Publish / Ads -> Analytics / Revenue -> Strategy feedback.
 
 Read before substantial work:
 - docs/PRODUCT_CONTRACT.md
+- docs/MARKETING_OS_NORTH_STAR.md for Campaign Core, product module boundaries, Video Studio and long-term autonomous SMM direction
 - docs/EXECUTION_PLAN.md
 - docs/COMMERCIAL_ARCHITECTURE.md when touching onboarding, auth, providers, tenancy or commercialization
 - docs/UI_PRODUCT_PLAN.md when touching UI
@@ -26,13 +27,16 @@ Read before substantial work:
 
 ## Product priorities
 
-1. AI creator / modelka end-to-end STILL pipeline.
+Near-term execution follows docs/EXECUTION_PLAN.md. Long-term commercial priorities are:
+1. Campaign Core and autonomous SMM orchestration.
 2. Review quality and operator UX.
-3. Visual Calendar and Library.
-4. Analytics: organic + trends + business/revenue + paid.
-5. Ads control plane.
-6. Visual references.
-7. Video/I2V only after STILL is proven.
+3. Brand Brain + Commercial Creative Studio.
+4. Editable Video Studio / NLE with AI rough-cut operations.
+5. Publishing, Analytics, Funnel learning and Ads control plane.
+6. Media sourcing: Library + stock + generation + hybrid production.
+7. Future Web/Landing Page Studio.
+
+The private AI creator/modelka STILL pipeline remains a separate local/internal validation track and must not dictate ordinary customer UX.
 
 For the AI creator:
 - language: English
@@ -213,3 +217,23 @@ Codex must preserve these rules:
 - Fabric.js is the preferred first renderer candidate unless testing reveals a concrete blocker.
 
 Do not dynamically invent arbitrary image-generation graphs for commercial graphics.
+
+
+## Marketing OS architecture rules
+
+Read docs/MARKETING_OS_NORTH_STAR.md before changing campaign orchestration, research/strategy, production, video, paid media, BrandKit or future web generation.
+
+Binding rules:
+- Campaign is the long-term parent business context; Post/Reel/Ad/Graphic are outputs.
+- Do not build one monolithic unbounded marketing agent. Use specialized auditable modules.
+- Human Review remains the primary approval gate for material decisions.
+- Commercial Creative Studio, Video Studio and Private Creator Studio are separate modules sharing core infrastructure.
+- Creator-specific/private content and monetization logic must not leak into standard customer onboarding or commercial defaults.
+- Video Studio must preserve an editable structured VideoProject/timeline. AI edits the same timeline as the user; do not default to opaque generated MP4 output.
+- Captions are editable timeline objects, not permanently burned in during AI rough cut.
+- Production must support Library, record/upload, licensed stock, generation and hybrid sourcing.
+- Scene-level QA/replacement is preferred over rebuilding accepted portions of a video.
+- Stock/generated media must preserve provenance and licensing metadata.
+- Funnel/Ads logic must be objective-aware and use existing budget/policy guardrails.
+- Performance learning must retain campaign context, creative variables, funnel stage, conversions/revenue and Review feedback.
+- Future website/landing-page creation must reuse Campaign + Brand Brain rather than becoming a disconnected builder.
