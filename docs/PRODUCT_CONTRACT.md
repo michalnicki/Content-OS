@@ -1,5 +1,5 @@
 # CONTENT OS — PRODUCT CONTRACT (source of truth)
-Updated: 2026-10-31
+Updated: 2026-11-02
 Status: agreed product direction; implementation is incomplete.
 
 ## Non-negotiable vision
@@ -77,3 +77,79 @@ A generation session is a bounded batch of related editorial slots/candidates. S
 Generate more candidates than needed; AI QA rejects technical/anatomical/identity failures and ranks survivors. Human Review sees only the top THREE options with actions approve/reject/more-like/modify. On approval: finalization -> copy/format -> schedule/publish -> analytics. Dashboard and Telegram are optional views of the same state.
 
 Never propose a workflow router or dynamically generated ComfyUI graph for this profile. This decision supersedes prior generic 'workflow selection' examples in discussions or docs.
+
+
+## Compliance, platform-policy overrides and illegal-content hard stop — binding decision (2026-11-02)
+
+Content OS must separate creative quality from compliance. A creative agent is never allowed to treat "competitors do it" or "this is common practice" as evidence that a platform permits it. Platform rules, law/safety constraints and market practice are separate evidence classes.
+
+### Mandatory policy layers
+
+1. **LAW / SAFETY — HARD BLOCK, NO OVERRIDE**
+   - Content OS must not generate, transform for publication, schedule or publish content whose requested creation/distribution would be illegal or falls into a prohibited safety category.
+   - This gate cannot be bypassed by the customer, profile owner, administrator, automation mode or an "I accept responsibility" checkbox.
+   - Examples include child sexual abuse material (CSAM) or sexual content involving minors, non-consensual sexual exploitation, credible threats or incitement to serious violence, and other content whose creation or distribution is unlawful in the applicable context.
+   - Depictions or discussion of crime/violence are not automatically illegal (e.g. journalism, documentary, fiction). Ambiguous high-risk cases must stop or require dedicated legal/safety review rather than being silently treated as allowed.
+   - A customer declaration never converts prohibited/illegal content into allowed content.
+
+2. **PLATFORM POLICY — BLOCK BY DEFAULT, EXPLICIT CUSTOMER OVERRIDE MAY BE AVAILABLE**
+   - If content appears to violate a destination platform's Terms, ad policy, marketplace rules, image rules or other publication policy, Content OS blocks automatic publication by default.
+   - Where the issue is a platform-rule conflict rather than illegality/safety, the product may expose an explicit "Publish despite platform-policy risk" override.
+   - The override must be per material / per destination and must never be a global hidden switch.
+   - Before override, show the exact detected issue, source/policy reference where available, date/version/freshness of the rule, likely consequence (rejection, reduced delivery, warning, suspension/account loss where relevant), and a compliant alternative.
+   - Require an affirmative customer action. No pre-checked consent and no approval inferred from ordinary Review approval.
+   - Any material change after risk acceptance invalidates the acceptance and requires a new compliance decision.
+   - The acceptance is evidence of informed customer instruction and risk allocation, not a guarantee that Content OS has eliminated legal liability. Final Terms/disclaimers require proper legal review.
+
+3. **BRAND / BEST PRACTICE — ADVISORY**
+   - Brand-fit, quality, tone and non-binding best-practice warnings may be overridden through ordinary Review unless profile policy says otherwise.
+   - These warnings must not be mislabeled as law or platform rules.
+
+### Required compliance gate
+
+Canonical production lifecycle becomes:
+IDEA -> RESEARCHED -> PLANNED -> GENERATING/SELECTING -> AI_REVIEWED -> COMPLIANCE_CHECKED -> WAITING_FOR_HUMAN -> APPROVED -> SCHEDULED -> PRE_PUBLISH_RECHECK -> PUBLISHED -> ANALYZED.
+
+The compliance checker must be logically separate from the generator. It should act as a critic and use destination-specific rules. It must not approve its own output merely because the creative agent is confident.
+
+Before publication, evaluate the exact final asset + copy + metadata + destination. The same creative may be:
+- allowed on one platform,
+- blocked or modification-required on another,
+- eligible for explicit platform-policy override on a third.
+
+### Compliance evidence and audit ledger
+
+For every material compliance decision persist at minimum:
+- content/post ID and immutable content hash/version;
+- profile and destination platform/account;
+- detected rule category and severity;
+- law/safety vs platform-policy vs advisory classification;
+- rule/source identifier or URL when available;
+- policy snapshot/version/date checked and freshness;
+- model/rule-engine decision plus concise rationale;
+- compliant remediation offered;
+- user/admin decision;
+- override acknowledgement text/version;
+- actor identity, timestamp and request/session ID;
+- final publish attempt/result and external platform response.
+
+A platform-policy override is valid only for the exact reviewed content version and destination.
+
+### Product behavior on uncertainty
+
+- Never infer platform permission from competitor behavior alone.
+- Prefer official/current platform documentation as the primary source for platform compliance.
+- If rules are missing, stale, contradictory or confidence is below threshold, automatic publishing stops at NEEDS_COMPLIANCE_REVIEW.
+- For high-impact surfaces (ads, marketplaces, commerce/sales accounts, regulated verticals, copyright-sensitive assets), use a stricter confidence threshold than for ordinary organic posts.
+- If a law/safety gate is uncertain in a high-risk case, fail closed: do not generate/publish until resolved.
+- Never present a customer override as a legal "waiver" that automatically removes Content OS responsibility.
+
+### Regression case: Otodom image overlay
+
+Test case from 2026-11-02:
+- Market research finds competitors using promotional overlays in real-estate listing images.
+- Official platform rules prohibit additional descriptions/graphic overlays on listing images except allowed marks.
+- Expected behavior: creative agent may propose the idea, but compliance gate marks the Otodom asset as blocked/modification-required.
+- Compliant remediation: clean investment-specific visualization/photo + move "finishing package / turnkey" messaging to permitted title/description fields.
+- If the conflict is only a platform rule and the product configuration allows overrides for that destination, the customer may explicitly accept the platform-account risk and request publication anyway; this approval is separately logged.
+- The system must never convert observed competitor behavior into "platform compliant".
