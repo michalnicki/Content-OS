@@ -64,6 +64,7 @@ def serialize(connection: ProviderConnection) -> dict:
         "id": connection.id,
         "profile_id": connection.profile_id,
         "provider": connection.provider,
+        "connection_type": connection.connection_type,
         "status": connection.status,
         "external_account_id": connection.external_account_id,
         "external_account_label": connection.external_account_label,

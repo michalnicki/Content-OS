@@ -25,7 +25,7 @@ from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
     OverviewOut, PostCreate, PostOut, PostUpdate, ProfileCreate, ProfileOut, ProfileUpdate,
     ProviderConnectRequest, ProviderConnectionOut, ProviderConnectStartOut, ProviderReconnectRequest,
-    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate, AdPolicyUpdate, AdRecommendationDecision, AdCreativeCreate, AdPerformanceCreate
+    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate, AdPolicyUpdate, AdRecommendationDecision, AdCreativeCreate, AdPerformanceCreate, CampaignCreate, CampaignOut, CampaignUpdate
 )
 from .seed import seed
 from .services.tenancy import TenantAccessDenied, TenantContext, configured_fake_identity, resolve_context
@@ -33,7 +33,7 @@ from .services import workspace_scope
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center
 from .providers.base import ProviderAdapterError
 from .research import collect_research, provider_statuses
 
@@ -213,6 +213,75 @@ def list_profiles(
 ):
     return workspace_scope.list_profiles(db, context)
 
+
+@app.get("/api/workspaces/{workspace_id}/command-center")
+def workspace_command_center(
+    workspace_id: str, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant),
+):
+    if workspace_id != context.workspace_id:
+        raise HTTPException(404, "Workspace not found")
+    return command_center.build(db, context)
+
+
+@app.post("/api/workspaces/{workspace_id}/campaigns", response_model=CampaignOut, status_code=201)
+def create_campaign(
+    workspace_id: str, payload: CampaignCreate, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant),
+):
+    if workspace_id != context.workspace_id:
+        raise HTTPException(404, "Workspace not found")
+    try:
+        return campaigns.serialize(campaigns.create_campaign(db, context, **payload.model_dump()))
+    except workspace_scope.TenantAccessDenied as exc:
+        raise HTTPException(404, "Profile not found") from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/workspaces/{workspace_id}/campaigns", response_model=list[CampaignOut])
+def list_campaigns(
+    workspace_id: str, profile_id: str | None = None, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant),
+):
+    if workspace_id != context.workspace_id:
+        raise HTTPException(404, "Workspace not found")
+    try:
+        return [campaigns.serialize(row) for row in campaigns.list_campaigns(db, context, profile_id=profile_id)]
+    except workspace_scope.TenantAccessDenied as exc:
+        raise HTTPException(404, "Profile not found") from exc
+
+
+@app.get("/api/campaigns/{campaign_id}", response_model=CampaignOut)
+def campaign_detail(campaign_id: int, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    row = campaigns.get_campaign(db, context, campaign_id)
+    if not row:
+        raise HTTPException(404, "Campaign not found")
+    return campaigns.serialize(row)
+
+
+@app.patch("/api/campaigns/{campaign_id}", response_model=CampaignOut)
+def update_campaign(campaign_id: int, payload: CampaignUpdate, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    try:
+        return campaigns.serialize(campaigns.update_campaign(db, context, campaign_id, **payload.model_dump(exclude_unset=True)))
+    except workspace_scope.TenantAccessDenied as exc:
+        raise HTTPException(404, "Campaign not found") from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/campaigns/{campaign_id}/archive", response_model=CampaignOut)
+def archive_campaign(campaign_id: int, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    try:
+        return campaigns.serialize(campaigns.update_campaign(db, context, campaign_id, status="ARCHIVED"))
+    except workspace_scope.TenantAccessDenied as exc:
+        raise HTTPException(404, "Campaign not found") from exc
+
+
+@app.get("/api/campaigns/{campaign_id}/summary")
+def campaign_summary(campaign_id: int, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    try:
+        return campaigns.summary(db, context, campaign_id)
+    except workspace_scope.TenantAccessDenied as exc:
+        raise HTTPException(404, "Campaign not found") from exc
+
 def serialize_post(post: Post) -> PostOut:
     assets = [link.asset for link in sorted(post.asset_links, key=lambda x: x.position)]
     try:
@@ -220,7 +289,7 @@ def serialize_post(post: Post) -> PostOut:
     except json.JSONDecodeError:
         platforms = []
     return PostOut(
-        id=post.id, profile_id=post.profile_id, title=post.title, format=post.format,
+        id=post.id, profile_id=post.profile_id, campaign_id=post.campaign_id, title=post.title, format=post.format,
         category=post.category, content_tier=post.content_tier, caption=post.caption, platforms=platforms,
         status=post.status, publish_at=post.publish_at, published_at=post.published_at,
         created_at=post.created_at, assets=[AssetOut.model_validate(a) for a in assets]
@@ -271,8 +340,12 @@ def list_posts(profile_id: str | None = None, status: str | None = None, limit: 
 def create_post(payload: PostCreate, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
     if not workspace_scope.get_profile(db, context, payload.profile_id):
         raise HTTPException(404, "Profile not found")
+    if payload.campaign_id is not None:
+        campaign = campaigns.get_campaign(db, context, payload.campaign_id)
+        if not campaign or campaign.profile_id != payload.profile_id:
+            raise HTTPException(404, "Campaign not found")
     post = Post(
-        profile_id=payload.profile_id, title=payload.title, format=payload.format,
+        profile_id=payload.profile_id, campaign_id=payload.campaign_id, title=payload.title, format=payload.format,
         category=payload.category, content_tier=payload.content_tier, caption=payload.caption,
         platforms=json.dumps(payload.platforms, ensure_ascii=False),
         status=PipelineStatus.WAITING_FOR_HUMAN.value, publish_at=payload.publish_at

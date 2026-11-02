@@ -23,6 +23,8 @@ class WorkspaceRole(str, Enum):
     ADMIN = "admin"
     MEMBER = "member"
     REVIEWER = "reviewer"
+    EDITOR = "editor"
+    VIEWER = "viewer"
 
 class ProviderCapability(str, Enum):
     ANALYTICS = "analytics"
@@ -36,6 +38,8 @@ class ProviderConnectionStatus(str, Enum):
     CONNECTED = "connected"
     ERROR = "error"
     REAUTH_REQUIRED = "reauth_required"
+    DEGRADED = "degraded"
+    EXPIRED = "expired"
 
 class OAuthSessionStatus(str, Enum):
     PENDING = "pending"
@@ -62,6 +66,7 @@ class Workspace(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     memberships: Mapped[list[WorkspaceMember]] = relationship(back_populates="workspace", cascade="all, delete-orphan")
     profiles: Mapped[list[Profile]] = relationship(back_populates="workspace")
+    campaigns: Mapped[list[Campaign]] = relationship(back_populates="workspace", cascade="all, delete-orphan")
 
 class WorkspaceMember(Base):
     __tablename__ = "workspace_members"
@@ -99,26 +104,54 @@ class ProviderConnection(Base):
     __table_args__ = (UniqueConstraint("profile_id", "provider", name="uq_profile_provider_connection"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True)
-    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False, index=True)
+    profile_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), nullable=True, index=True)
     provider: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    connection_type: Mapped[str] = mapped_column(String(64), default="social")
     status: Mapped[str] = mapped_column(String(32), default=ProviderConnectionStatus.DISCONNECTED.value, nullable=False, index=True)
     external_account_id: Mapped[str] = mapped_column(String(250), default="")
     external_account_label: Mapped[str] = mapped_column(String(250), default="")
     capabilities_json: Mapped[str] = mapped_column(Text, default="[]")
+    granted_scopes_json: Mapped[str] = mapped_column(Text, default="[]")
     token_reference: Mapped[str] = mapped_column(String(500), default="")
     token_type: Mapped[str] = mapped_column(String(64), default="")
     token_issued_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     token_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     refresh_supported: Mapped[bool] = mapped_column(Boolean, default=False)
     connected_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     disconnected_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_error: Mapped[str] = mapped_column(Text, default="")
     health: Mapped[str] = mapped_column(String(32), default="unknown")
     health_checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    metadata_json: Mapped[str] = mapped_column(Text, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     profile: Mapped[Profile] = relationship(back_populates="provider_connections")
     oauth_sessions: Mapped[list[OAuthSession]] = relationship(back_populates="connection", cascade="all, delete-orphan")
+
+
+class Campaign(Base):
+    """Business/workflow container which links existing pipeline work incrementally."""
+    __tablename__ = "campaigns"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="RESTRICT"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(250), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    brief: Mapped[str] = mapped_column(Text, default="")
+    objective: Mapped[str] = mapped_column(String(100), default="awareness")
+    status: Mapped[str] = mapped_column(String(32), default="DRAFT", index=True)
+    start_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    end_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    operator_timezone: Mapped[str] = mapped_column(String(64), default="Europe/Warsaw")
+    audience_timezone: Mapped[str] = mapped_column(String(64), default="Europe/Warsaw")
+    target_platforms_json: Mapped[str] = mapped_column(Text, default="[]")
+    campaign_type: Mapped[str] = mapped_column(String(64), default="content")
+    kpi_targets_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    workspace: Mapped[Workspace] = relationship(back_populates="campaigns")
 
 class OAuthSession(Base):
     __tablename__ = "oauth_sessions"
@@ -158,6 +191,7 @@ class Post(Base):
     __tablename__ = "posts"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    campaign_id: Mapped[int | None] = mapped_column(ForeignKey("campaigns.id", ondelete="SET NULL"), nullable=True, index=True)
     title: Mapped[str] = mapped_column(String(250), default="")
     format: Mapped[str] = mapped_column(String(32), default="photo")
     category: Mapped[str] = mapped_column(String(64), default="")
@@ -198,6 +232,7 @@ class ContentSession(Base):
     __tablename__ = "content_sessions"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    campaign_id: Mapped[int | None] = mapped_column(ForeignKey("campaigns.id", ondelete="SET NULL"), nullable=True, index=True)
     kind: Mapped[str] = mapped_column(String(64), default="editorial_cycle", index=True)
     status: Mapped[str] = mapped_column(String(32), default="NEW", index=True)
     goal: Mapped[str] = mapped_column(Text, default="")
@@ -279,6 +314,7 @@ class EditorialSlot(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     session_id: Mapped[int] = mapped_column(ForeignKey("content_sessions.id", ondelete="CASCADE"), index=True)
     profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    campaign_id: Mapped[int | None] = mapped_column(ForeignKey("campaigns.id", ondelete="SET NULL"), nullable=True, index=True)
     slot_key: Mapped[str] = mapped_column(String(120), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="PLANNED", index=True)
     scheduled_for: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
@@ -476,6 +512,7 @@ class AdCampaign(Base):
     __tablename__ = "ad_campaigns"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    content_campaign_id: Mapped[int | None] = mapped_column(ForeignKey("campaigns.id", ondelete="SET NULL"), nullable=True, index=True)
     ad_account_id: Mapped[int | None] = mapped_column(ForeignKey("ad_accounts.id", ondelete="SET NULL"), nullable=True, index=True)
     platform: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     external_campaign_id: Mapped[str] = mapped_column(String(250), default="", index=True)
@@ -508,6 +545,7 @@ class AdCreative(Base):
     __tablename__ = "ad_creatives"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    content_campaign_id: Mapped[int | None] = mapped_column(ForeignKey("campaigns.id", ondelete="SET NULL"), nullable=True, index=True)
     campaign_id: Mapped[int | None] = mapped_column(ForeignKey("ad_campaigns.id", ondelete="SET NULL"), nullable=True, index=True)
     group_id: Mapped[int | None] = mapped_column(ForeignKey("ad_groups.id", ondelete="SET NULL"), nullable=True, index=True)
     post_id: Mapped[int | None] = mapped_column(ForeignKey("posts.id", ondelete="SET NULL"), nullable=True, index=True)
@@ -546,6 +584,7 @@ class AdRecommendation(Base):
     __tablename__ = "ad_recommendations"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    campaign_id: Mapped[int | None] = mapped_column(ForeignKey("campaigns.id", ondelete="SET NULL"), nullable=True, index=True)
     platform: Mapped[str] = mapped_column(String(32), default="meta", index=True)
     post_id: Mapped[int | None] = mapped_column(ForeignKey("posts.id", ondelete="SET NULL"), nullable=True, index=True)
     creative_id: Mapped[int | None] = mapped_column(ForeignKey("ad_creatives.id", ondelete="SET NULL"), nullable=True, index=True)

@@ -129,11 +129,47 @@ def _provider_connection_foundation(conn):
         "ON oauth_sessions(workspace_id, actor_user_id, state_digest)"
     ))
 
+
+def _backend_v2_campaign_foundation(conn):
+    """Add V2 links without rewriting or assigning historical content."""
+    additions = {
+        "posts": {"campaign_id": "INTEGER"},
+        "content_sessions": {"campaign_id": "INTEGER"},
+        "editorial_slots": {"campaign_id": "INTEGER"},
+        # ad_campaigns already has an external-ad campaign identity, so use an
+        # unambiguous link to the new Content OS Campaign container.
+        "ad_campaigns": {"content_campaign_id": "INTEGER"},
+        "ad_creatives": {"content_campaign_id": "INTEGER"},
+        "ad_recommendations": {"campaign_id": "INTEGER"},
+        "provider_connections": {
+            "connection_type": "VARCHAR(64) DEFAULT 'social'",
+            "granted_scopes_json": "TEXT DEFAULT '[]'",
+            "expires_at": "DATETIME",
+            "last_verified_at": "DATETIME",
+            "metadata_json": "TEXT DEFAULT '{}'",
+        },
+    }
+    for table, columns in additions.items():
+        existing = _column_names(conn, table)
+        for name, definition in columns.items():
+            if name not in existing:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {definition}"))
+    for table, column in [
+        ("posts", "campaign_id"), ("content_sessions", "campaign_id"),
+        ("editorial_slots", "campaign_id"), ("ad_campaigns", "content_campaign_id"),
+        ("ad_creatives", "content_campaign_id"), ("ad_recommendations", "campaign_id"),
+    ]:
+        conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_{column} ON {table}({column})"))
+    conn.execute(text(
+        "CREATE INDEX IF NOT EXISTS ix_campaigns_workspace_profile ON campaigns(workspace_id, profile_id)"
+    ))
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
     (3, "workspace_tenant_foundation", _workspace_tenant_foundation),
     (4, "provider_connection_foundation", _provider_connection_foundation),
+    (5, "backend_v2_campaign_foundation", _backend_v2_campaign_foundation),
 ]
 
 def apply(engine:Engine)->dict:

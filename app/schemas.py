@@ -25,6 +25,58 @@ class ProfileUpdate(BaseModel):
     media_folder: str | None = None
     tone_prompt: str | None = None
 
+
+class CampaignCreate(BaseModel):
+    profile_id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=250)
+    description: str = ""
+    brief: str = ""
+    objective: str = "awareness"
+    status: Literal["DRAFT", "PLANNED", "ACTIVE", "PAUSED", "COMPLETED", "ARCHIVED"] = "DRAFT"
+    start_at: datetime | None = None
+    end_at: datetime | None = None
+    operator_timezone: str = "Europe/Warsaw"
+    audience_timezone: str = "Europe/Warsaw"
+    target_platforms: list[str] = Field(default_factory=list)
+    campaign_type: str = "content"
+    kpi_targets: dict[str, float | int | str] = Field(default_factory=dict)
+
+
+class CampaignUpdate(BaseModel):
+    profile_id: str | None = None
+    name: str | None = None
+    description: str | None = None
+    brief: str | None = None
+    objective: str | None = None
+    status: Literal["DRAFT", "PLANNED", "ACTIVE", "PAUSED", "COMPLETED", "ARCHIVED"] | None = None
+    start_at: datetime | None = None
+    end_at: datetime | None = None
+    operator_timezone: str | None = None
+    audience_timezone: str | None = None
+    target_platforms: list[str] | None = None
+    campaign_type: str | None = None
+    kpi_targets: dict[str, float | int | str] | None = None
+
+
+class CampaignOut(BaseModel):
+    id: int
+    workspace_id: str
+    profile_id: str
+    name: str
+    description: str
+    brief: str
+    objective: str
+    status: str
+    start_at: datetime | None
+    end_at: datetime | None
+    operator_timezone: str
+    audience_timezone: str
+    target_platforms: list[str]
+    campaign_type: str
+    kpi_targets: dict
+    created_at: datetime
+    updated_at: datetime
+
 ProviderCapabilityValue = Literal["analytics", "publish", "ads_read", "ads_write"]
 
 class ProviderConnectRequest(BaseModel):
@@ -37,9 +89,10 @@ class ProviderReconnectRequest(BaseModel):
 
 class ProviderConnectionOut(BaseModel):
     id: int
-    profile_id: str
+    profile_id: str | None = None
     provider: str
-    status: Literal["disconnected", "connecting", "connected", "error", "reauth_required"]
+    connection_type: str = "social"
+    status: Literal["disconnected", "connecting", "connected", "error", "reauth_required", "degraded", "expired"]
     external_account_id: str = ""
     external_account_label: str = ""
     capabilities: list[ProviderCapabilityValue] = Field(default_factory=list)
@@ -69,6 +122,7 @@ class AssetOut(BaseModel):
 
 class PostCreate(BaseModel):
     profile_id: str
+    campaign_id: int | None = None
     title: str = ""
     format: Literal["photo", "carousel", "reel", "text"] = "photo"
     category: str = ""
@@ -89,6 +143,7 @@ class PostUpdate(BaseModel):
 class PostOut(BaseModel):
     id: int
     profile_id: str
+    campaign_id: int | None = None
     title: str
     format: str
     category: str
