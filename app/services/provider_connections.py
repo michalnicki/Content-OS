@@ -390,6 +390,7 @@ def reconnect(
     requested = capabilities or _json_list(connection.capabilities_json) or ["analytics"]
     return start_connect(
         db, context, profile_id=connection.profile_id, provider=connection.provider,
+        connection_type=connection.connection_type,
         capabilities=requested, connection=connection,
     )
 
