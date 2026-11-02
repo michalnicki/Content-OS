@@ -291,3 +291,143 @@ Priority: required before Content OS can claim reliable autonomous image editing
 12. Add regression tests R1–R6 from `docs/PRECISION_IMAGE_EDITING.md`.
 
 Acceptance rule: a generated image that looks better but violates a protected region or hard spatial constraint is a failure, not a candidate.
+
+
+## Stage N — Content Hub, distribution graph and workload-aware reuse
+
+Priority: required before multi-profile planning can be considered production-ready for agencies, creators or multi-brand teams.
+
+### N1. Separate production from publication in the data model
+
+Introduce explicit entities/relations:
+- Production / ContentItem;
+- ProductionAsset / media lineage;
+- PublicationVariant;
+- DestinationAccount;
+- ProfileRelationship;
+- ProductionSession / shoot or generation batch where useful.
+
+A PublicationVariant references one Production and one destination. Multiple PublicationVariants may reference the same Production.
+
+Required counters:
+- unique_productions;
+- total_publications;
+- reused_publications;
+- reuse_rate;
+- estimated_workload.
+
+### N2. Profile/account relationship graph
+
+Add user-configurable relationship strength:
+- NONE;
+- WEAK;
+- PARTIAL;
+- STRONG.
+
+Store:
+- audience-overlap notes/signal;
+- business/campaign relationship;
+- allowed shared topics;
+- blocked topics;
+- allowed reuse modes;
+- native-collab permission;
+- user overrides.
+
+Do not infer "same customer owns both" = "these profiles should share content".
+
+### N3. Reuse planner before new-production planner
+
+For every editorial slot:
+1. inspect existing planned/approved productions;
+2. score audience fit, objective fit, brand fit, format fit and timing fit;
+3. select one of:
+   - NATIVE_COLLAB,
+   - SAME_ASSET_SAME_MESSAGE,
+   - SAME_ASSET_VARIANT_COPY,
+   - DERIVATIVE_EDIT,
+   - SEPARATE_PRODUCTION;
+4. estimate incremental work;
+5. create a new production only when reuse is inferior or invalid.
+
+Planner rationale must explain why reuse was or was not selected.
+
+### N4. Workload / capacity budget
+
+Add configurable production capacity per operator/team and planning horizon.
+
+Initial workload model can be rule-based and editable, for example:
+- static post/carousel;
+- reel from existing footage;
+- reel requiring shoot;
+- complex edit;
+- generated-media job;
+- derivative cut;
+- copy-only destination variant.
+
+The planner must optimize against **unique production workload**, not publication count alone.
+
+When the plan exceeds capacity:
+- show overload explicitly;
+- rank consolidation opportunities;
+- recommend reuse/batching;
+- reduce low-priority slots if the user allows replanning;
+- never silently remove already approved content.
+
+### N5. Calendar and Review UX
+
+Calendar:
+- allow grouped view by Production;
+- show "1 production → N publications";
+- display linked destination icons/accounts;
+- distinguish shared/collab publication from separate variant.
+
+Review:
+- review master media once where possible;
+- show destination-specific copy/CTA/metadata variants;
+- allow rejecting one destination without rejecting the master production;
+- material master-media changes invalidate dependent destination approvals as appropriate.
+
+### N6. Platform capability layer
+
+Maintain destination capability flags for:
+- native collaboration/co-author support;
+- cross-post support;
+- media/caption differences;
+- aspect ratio/duration constraints;
+- destination-specific policy/compliance requirements.
+
+Do not represent "collab" as a generic operation if the target platform/account does not support it.
+
+### N7. Analytics
+
+Persist performance per PublicationVariant while retaining Production parent linkage.
+
+Analytics should answer:
+- whether a production performed differently by destination;
+- whether collab/native co-author posts outperform separate distribution;
+- which content is reusable across profiles;
+- production-efficiency metrics such as publications per unique production;
+- estimated workload saved through reuse.
+
+### N8. Required regression tests
+
+- unrelated accounts -> reuse score below threshold, no cross-post;
+- strong-overlap accounts -> reuse candidate shown before new production;
+- same project, different B2B/B2C audiences -> source footage reusable but incompatible copy not merged;
+- native collab to two accounts -> 1 Production, 2 PublicationVariants;
+- same media + different CTA/copy -> 1 Production, 2 destination variants;
+- profile relationship disabled -> no future reuse recommendation via that edge;
+- approved overloaded month -> system may surface consolidation opportunities but must not rewrite the calendar without user instruction;
+- workload summary exposes publications and productions separately.
+
+### N9. Product case from 2026-11-02
+
+The Metrohouse / Panorama Mickiewicza / Aurivon planning session is a reference product case:
+- three brands can cooperate selectively, but not every topic belongs on every profile;
+- Panorama functions as a sales funnel, not as a generic developer-news page;
+- Metrohouse + Panorama have strong B2C overlap;
+- Aurivon + Panorama overlap only for buyer-relevant finishing topics;
+- Aurivon retains B2B-only topics where consumer collaboration would be irrelevant;
+- operator capacity is a hard practical constraint: adding a profile must not automatically mean adding a full independent production calendar.
+
+This case is a regression fixture for future planner/reuse logic, not a hard-coded business rule.
