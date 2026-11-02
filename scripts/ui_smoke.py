@@ -120,7 +120,7 @@ try:
         demo.goto(BASE+"/demo",wait_until="networkidle")
         demo.locator("#commandView").wait_for(state="visible")
         assert "Command Center" in demo.locator("body").inner_text()
-        assert "30 dni treści" in demo.locator("#commandView").inner_text()
+        assert "30 dni treści" in demo.locator("#campaignPrompt").input_value()
         demo.screenshot(path="artifacts/ui-demo-command.png",full_page=True)
         for view, selector, expected in (
             ("campaign","#campaignView","Plan 30 dni / Marka główna"),
