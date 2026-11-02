@@ -271,3 +271,23 @@ content version/hash, profile, destination/account, classification, severity, po
 - CSAM / sexual content involving minors -> hard block at generation and publication layers.
 - Ambiguous documentary/news violence -> must not be rejected solely because violence is depicted; context-aware review path.
 - Policy source stale/unknown on a high-impact commerce surface -> NEEDS_COMPLIANCE_REVIEW, no unattended publication.
+
+
+## Stage M — precision image editing and spatial composition
+
+Priority: required before Content OS can claim reliable autonomous image editing for professional/client workflows.
+
+1. Add Image Task Router with GENERATIVE_CREATE / LOCAL_EDIT / PRECISION_COMPOSITE.
+2. Persist immutable source image, edit lineage, protected regions, editable regions and hard constraints.
+3. Add mask-based LOCAL_EDIT workflow (manual mask + SAM 2-assisted mask).
+4. Add structural controls: Canny/Lineart/Depth + reference conditioning where appropriate.
+5. Add outside-mask preservation QA (pixel/perceptual/SSIM + edge/keypoint checks).
+6. Reject candidates that visually drift outside protected regions.
+7. For architecture: ingest/trace PZT/site plan into spatial constraints.
+8. Add camera registration for source photographs; support EXIF/control points and Blender/OpenCV workflow.
+9. Build deterministic 3D/massing or geometric composite before generative refinement.
+10. Treat floor count, footprint, rotation, roads, parking and entrances as hard data-driven constraints.
+11. Add pre-Review constraint report and conceptual-vs-registered label.
+12. Add regression tests R1–R6 from `docs/PRECISION_IMAGE_EDITING.md`.
+
+Acceptance rule: a generated image that looks better but violates a protected region or hard spatial constraint is a failure, not a candidate.
