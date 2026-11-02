@@ -43,6 +43,31 @@ def test_wave1_migration_adds_nullable_campaign_links_without_rewriting_rows():
         assert "metadata_json" in {row[1] for row in conn.execute(text("PRAGMA table_info(provider_connections)"))}
 
 
+def test_v5_to_v6_preserves_provider_and_oauth_rows_with_foreign_keys():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    saved = list(db_migrations.MIGRATIONS)
+    try:
+        db_migrations.MIGRATIONS[:] = saved[:5]
+        db_migrations.apply(engine)
+    finally:
+        db_migrations.MIGRATIONS[:] = saved
+    with engine.begin() as conn:
+        conn.exec_driver_sql("PRAGMA foreign_keys=ON")
+        conn.exec_driver_sql("INSERT INTO users VALUES ('migration_user','m@x','M',1,CURRENT_TIMESTAMP)")
+        conn.exec_driver_sql("INSERT INTO workspaces VALUES ('migration_workspace','M','migration-w','customer',1,CURRENT_TIMESTAMP)")
+        conn.exec_driver_sql("INSERT INTO profiles(id,workspace_id,name,profile_type,description,tone_prompt,media_folder,active,created_at) VALUES ('migration_profile','migration_workspace','M','brand','','','',1,CURRENT_TIMESTAMP)")
+        conn.exec_driver_sql("INSERT INTO provider_connections(workspace_id,profile_id,provider,status,external_account_id,external_account_label,capabilities_json,token_reference,token_type,refresh_supported,last_error,health,created_at,updated_at,connection_type,granted_scopes_json,expires_at,last_verified_at,metadata_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,?)", ('migration_workspace','migration_profile','fake','connected','account','Label','[\"analytics\"]','opaque-ref','ref',1,'','healthy','instagram','[\"scope\"]','{\"nested\":{\"value\":1}}'))
+        conn.exec_driver_sql("INSERT INTO oauth_sessions(id,state_digest,actor_user_id,workspace_id,profile_id,connection_id,provider,requested_capabilities_json,status,expires_at,last_error,created_at) VALUES (?,?,?,?,?,?,?,?,'pending',CURRENT_TIMESTAMP,'',CURRENT_TIMESTAMP)", ('migration_session','digest','migration_user','migration_workspace','migration_profile',1,'fake','[\"analytics\"]'))
+    assert db_migrations.apply(engine)["applied"] == [6]
+    with engine.connect() as conn:
+        assert tuple(conn.exec_driver_sql("SELECT connection_type,granted_scopes_json,metadata_json FROM provider_connections").one()) == ('instagram','["scope"]','{"nested":{"value":1}}')
+        assert not conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+        assert len(conn.exec_driver_sql("PRAGMA foreign_key_list(provider_connections)").fetchall()) == 2
+        assert len(conn.exec_driver_sql("PRAGMA foreign_key_list(oauth_sessions)").fetchall()) == 4
+    assert db_migrations.apply(engine)["applied"] == []
+
+
 def test_campaign_crud_summary_and_workspace_isolation():
     db = _db()
     try:

@@ -167,6 +167,9 @@ def _backend_v2_campaign_foundation(conn):
 def _provider_workspace_scope_hardening(conn):
     # SQLite cannot alter NULL/UNIQUE constraints. Rebuild only these two
     # additive integration tables, copying every existing row verbatim.
+    # Rebuild the dependent table first. With SQLite foreign_keys=ON, dropping
+    # the old parent before preserving its children may cascade OAuth sessions.
+    conn.execute(text("ALTER TABLE oauth_sessions RENAME TO oauth_sessions_v5"))
     conn.execute(text("ALTER TABLE provider_connections RENAME TO provider_connections_v5"))
     conn.execute(text("""CREATE TABLE provider_connections (
       id INTEGER PRIMARY KEY, workspace_id VARCHAR(64) NOT NULL, profile_id VARCHAR(64), provider VARCHAR(64) NOT NULL,
@@ -175,14 +178,14 @@ def _provider_workspace_scope_hardening(conn):
       UNIQUE(workspace_id, profile_id, provider, connection_type, external_account_id))"""))
     cols="id,workspace_id,profile_id,provider,connection_type,status,external_account_id,external_account_label,capabilities_json,granted_scopes_json,token_reference,token_type,token_issued_at,token_expires_at,expires_at,refresh_supported,connected_at,disconnected_at,last_error,health,health_checked_at,last_verified_at,metadata_json,created_at,updated_at"
     conn.execute(text(f"INSERT INTO provider_connections({cols}) SELECT {cols} FROM provider_connections_v5"))
-    conn.execute(text("DROP TABLE provider_connections_v5"))
-    conn.execute(text("ALTER TABLE oauth_sessions RENAME TO oauth_sessions_v5"))
     conn.execute(text("""CREATE TABLE oauth_sessions (
       id VARCHAR(64) PRIMARY KEY, state_digest VARCHAR(64) UNIQUE NOT NULL, actor_user_id VARCHAR(64) NOT NULL, workspace_id VARCHAR(64) NOT NULL, profile_id VARCHAR(64), connection_id INTEGER NOT NULL, provider VARCHAR(64) NOT NULL, requested_capabilities_json TEXT DEFAULT '[]', status VARCHAR(32) NOT NULL, expires_at DATETIME NOT NULL, used_at DATETIME, last_error TEXT DEFAULT '', created_at DATETIME,
       FOREIGN KEY(actor_user_id) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY(workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE, FOREIGN KEY(profile_id) REFERENCES profiles(id) ON DELETE CASCADE, FOREIGN KEY(connection_id) REFERENCES provider_connections(id) ON DELETE CASCADE)"""))
     cols="id,state_digest,actor_user_id,workspace_id,profile_id,connection_id,provider,requested_capabilities_json,status,expires_at,used_at,last_error,created_at"
     conn.execute(text(f"INSERT INTO oauth_sessions({cols}) SELECT {cols} FROM oauth_sessions_v5"))
+    # Child first, then parent: no cascade can delete preserved sessions.
     conn.execute(text("DROP TABLE oauth_sessions_v5"))
+    conn.execute(text("DROP TABLE provider_connections_v5"))
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_provider_connections_workspace_profile ON provider_connections(workspace_id, profile_id)"))
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_provider_connections_workspace_id ON provider_connections(workspace_id)"))
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_provider_connections_profile_id ON provider_connections(profile_id)"))
