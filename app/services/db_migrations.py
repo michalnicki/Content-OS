@@ -191,7 +191,23 @@ def _provider_workspace_scope_hardening(conn):
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_provider_connections_profile_id ON provider_connections(profile_id)"))
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_provider_connections_provider ON provider_connections(provider)"))
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_provider_connections_status ON provider_connections(status)"))
+    # The table-level UNIQUE above does not collapse NULL profile_id values in
+    # SQLite/PostgreSQL. Keep workspace-scoped connection identity unique too.
+    conn.execute(text(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_provider_connection_workspace_identity "
+        "ON provider_connections(workspace_id, provider, connection_type, external_account_id) "
+        "WHERE profile_id IS NULL"
+    ))
+    # Rebuilds drop ORM-created indexes with the legacy table. Restore the full
+    # lookup surface expected by OAuth callbacks and lifecycle queries.
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_oauth_sessions_tenant_state ON oauth_sessions(workspace_id, actor_user_id, state_digest)"))
+    conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_oauth_sessions_state_digest ON oauth_sessions(state_digest)"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_oauth_sessions_actor_user_id ON oauth_sessions(actor_user_id)"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_oauth_sessions_workspace_id ON oauth_sessions(workspace_id)"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_oauth_sessions_profile_id ON oauth_sessions(profile_id)"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_oauth_sessions_connection_id ON oauth_sessions(connection_id)"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_oauth_sessions_status ON oauth_sessions(status)"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_oauth_sessions_expires_at ON oauth_sessions(expires_at)"))
 
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
