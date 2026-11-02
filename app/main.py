@@ -809,6 +809,7 @@ def comfy_generate(
     context: TenantContext = Depends(current_tenant),
 ):
     workspace_scope.require_profile(db, context, profile_id)
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     try:
         result = comfy_engine.submit(
             payload.template_id,
@@ -858,6 +859,7 @@ def comfy_collect(
     context: TenantContext = Depends(current_tenant),
 ):
     workspace_scope.require_profile(db, context, profile_id)
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     _require_comfy_prompt(db, context, profile_id, prompt_id)
     try:
         result = comfy_engine.collect_to_library(
