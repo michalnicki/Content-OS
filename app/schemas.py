@@ -332,3 +332,17 @@ class AdPerformanceCreate(BaseModel):
     currency: str = Field(default="USD",min_length=3,max_length=8)
     captured_at: datetime | None = None
     raw: dict = Field(default_factory=dict)
+
+
+class ComfyGenerateRequest(BaseModel):
+    template_id: str = Field(min_length=1, max_length=80, pattern=r"^[a-zA-Z0-9_-]+$")
+    positive_prompt: str = Field(default="", max_length=20000)
+    negative_prompt: str = Field(default="", max_length=10000)
+    seed: int | None = None
+    filename_prefix: str = Field(default="content_os", min_length=1, max_length=250)
+    width: int | None = Field(default=None, ge=64, le=8192)
+    height: int | None = Field(default=None, ge=64, le=8192)
+    inputs: dict[str, str | int | float | bool] = Field(default_factory=dict)
+
+class ComfyCollectRequest(BaseModel):
+    template_id: str = Field(default="", max_length=80)
