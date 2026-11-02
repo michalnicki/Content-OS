@@ -164,3 +164,118 @@ Content OS must route image tasks into GENERATIVE_CREATE, LOCAL_EDIT, or PRECISI
 Generative models may refine realism only after spatial constraints are satisfied. Attractive output that changes protected content, floor count, layout, parking, roads, skyline or other hard constraints is a failed output.
 
 Detailed architecture and regression cases live in `docs/PRECISION_IMAGE_EDITING.md`.
+
+
+## Content Hub, multi-profile distribution and production reuse — binding decision (2026-11-02)
+
+Content OS must treat **content production** and **publication/distribution** as separate entities. A user with multiple accounts must not automatically receive a separate content calendar and a separate production workload for every profile.
+
+### Canonical content model
+
+A single production becomes one reusable Content Item / Production object with:
+- source brief / campaign / editorial intent;
+- media master(s), edit lineage and production cost metadata;
+- target audience / funnel stage / topic / format;
+- canonical copy or copy variants;
+- eligible destination accounts/platforms;
+- per-destination publication state and platform-specific metadata.
+
+One Content Item may create:
+- one publication on one account;
+- the same asset published to several accounts;
+- a native collaboration/co-author post where the destination platform supports it;
+- separate destination-specific copy/CTA variants over the same media;
+- a lightweight derivative edit from the same production session;
+- no reuse at all when audience/brand fit is weak.
+
+**Production count and publication count are different first-class metrics.**
+Example: one reel published collaboratively to two profiles = **1 production, 2 publications**.
+
+The planner should optimize for the smallest reasonable number of unique productions that achieves the required channel coverage and business goals. It must never maximize content volume at the expense of an unrealistic operator workload.
+
+### Account relationship graph
+
+Cross-profile reuse is optional and configuration-driven. Content OS must not assume that accounts owned by the same customer are related.
+
+Persist relationship metadata between profiles/accounts, for example:
+- NONE / unrelated;
+- WEAK / occasional reuse;
+- PARTIAL / selected topic overlap;
+- STRONG / shared audience or shared commercial funnel.
+
+Relationship evidence/configuration should include:
+- audience overlap;
+- business relationship;
+- shared products/services/campaigns;
+- brand compatibility;
+- allowed collaboration types;
+- whether native co-author/collab posts are permitted;
+- topics that may or may not cross between profiles.
+
+A user must be able to manually create, edit or disable these relationships. The system may recommend a relationship from observed behavior/data, but must not silently create a permanent cross-brand rule.
+
+### Reuse decision logic
+
+Before proposing a new production, the planner must check whether an already planned/approved production can cover the need through one of these modes:
+1. **NATIVE_COLLAB** — one platform-native co-author/collaboration publication.
+2. **SAME_ASSET_SAME_MESSAGE** — same material and substantially same message across compatible destinations.
+3. **SAME_ASSET_VARIANT_COPY** — same media, but destination-specific hook/copy/CTA because audience intent differs.
+4. **DERIVATIVE_EDIT** — same shoot/source material, lightweight alternate cut/layout for another destination.
+5. **SEPARATE_PRODUCTION** — required when audience, objective, brand or platform format differ too much.
+
+Reuse is recommended only when it makes sense for the audience and business goal. Shared ownership or topical proximity alone is insufficient.
+
+### Audience compatibility is mandatory
+
+Content OS must distinguish between accounts with different primary audiences even inside one commercial ecosystem.
+
+Regression example from the Metrohouse / Panorama Mickiewicza / Aurivon case:
+- Metrohouse and Panorama can share consumer-facing property purchase/sales content because their audiences overlap strongly.
+- Aurivon can share consumer-facing turnkey-finishing content with Panorama when the message is relevant to a home buyer.
+- Aurivon B2B content such as "show apartment as a sales tool for developers" must **not** be automatically cross-posted to a consumer sales funnel merely because the same investment is involved.
+- The same source footage may still be reused with a different message for each audience.
+
+### Workload-aware planning
+
+The planner must have a configurable production-capacity budget per operator/team and period.
+
+Planning output must expose at minimum:
+- planned publications;
+- unique productions;
+- reused publications;
+- estimated production workload;
+- reuse rate / publications avoided through reuse;
+- overload warnings when the proposed calendar exceeds capacity.
+
+When a user has limited capacity, Content OS should prefer:
+- shared shoots;
+- batch production;
+- collab/cross-post where audience fit is valid;
+- copy variants over separate shoots;
+- reuse of existing approved media;
+- fewer stronger productions over additional low-value content.
+
+It must never hide workload by showing only publication totals.
+
+### Review and calendar UX
+
+Calendar/Review should visually group publications that originate from the same production. The user should be able to open one Production and see every destination variant.
+
+A production card should show, for example:
+- **1 production → 2 publications**;
+- destination accounts;
+- collaboration mode;
+- per-destination copy/CTA;
+- publication dates/statuses;
+- whether a destination requires another edit.
+
+Analytics must preserve this relationship so the system can learn whether reuse/collaboration actually improves reach, conversions or production efficiency.
+
+### Acceptance / regression cases
+
+1. Two unrelated profiles under one customer -> no automatic cross-post suggestion.
+2. Two profiles with strong audience overlap and the same campaign objective -> planner proposes one shared production before creating two separate assets.
+3. B2B and B2C profiles connected to the same project -> same source media may be reused, but incompatible messaging is not blindly cross-posted.
+4. One collab reel published to two accounts -> UI reports 1 production and 2 publications.
+5. Calendar with 46 publications and 44 unique productions -> system flags low reuse and, when possible, suggests future consolidation without automatically rewriting an already approved calendar.
+6. User disables a profile relationship -> future planning stops using that relationship while historical publication lineage remains intact.
