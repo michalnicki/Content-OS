@@ -197,6 +197,12 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 def dashboard(request: Request):
     return templates.TemplateResponse(request=request, name="dashboard.html", context={})
 
+@app.get("/demo", response_class=HTMLResponse)
+def presentation_demo(request: Request):
+    """Static, account-free product showcase. It never mutates production data."""
+    return templates.TemplateResponse(request=request, name="demo.html", context={})
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True, "version": "0.4.0-dev", "time": datetime.utcnow().isoformat()}
