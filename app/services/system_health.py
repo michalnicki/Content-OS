@@ -61,13 +61,15 @@ def build_health(db:Session,workspace_id:str|None=None)->dict:
         )) or 0
         row={
             "id":profile.id,"name":profile.name,
-            "policy":profile_policy.as_dict(policy),
+            "policy":profile_policy.as_dict_for_profile(db,policy),
             "assets":assets,"analyzed_assets":analyzed,
             "calendar_slots":future,"review_slots":review,
         }
         profile_rows.append(row)
         if policy and policy.autonomy_enabled and assets==0 and policy.generation_mode=="existing_media":
             warnings.append(f"{profile.name}: autonomia włączona, ale biblioteka nie ma assetów")
+        if policy and policy.generation_mode=="comfy_template" and not str(policy.generation_template_id or "").strip():
+            warnings.append(f"{profile.name}: profil generatywny nie ma wybranego template'u ComfyUI")
     planner_model=_env("CONTENT_OS_PLANNER_MODEL")
     vision_model=_env("CONTENT_OS_VISION_MODEL")
     embedding_model=_env("CONTENT_OS_EMBEDDING_MODEL")
