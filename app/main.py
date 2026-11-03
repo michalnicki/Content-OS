@@ -1575,7 +1575,7 @@ def database_migrations():
 @app.get("/api/profiles/{profile_id}/policy", response_model=ProfilePolicyOut)
 def get_profile_policy(profile_id:str, db:Session=Depends(get_db)):
     if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
-    return profile_policy.as_dict(profile_policy.ensure(db,profile_id))
+    return profile_policy.as_dict_for_profile(db,profile_policy.ensure(db,profile_id))
 
 @app.patch("/api/profiles/{profile_id}/policy", response_model=ProfilePolicyOut)
 def update_profile_policy(profile_id:str, payload:ProfilePolicyUpdate, db:Session=Depends(get_db)):
@@ -1595,7 +1595,7 @@ def update_profile_policy(profile_id:str, payload:ProfilePolicyUpdate, db:Sessio
     for key,value in data.items():
         setattr(row,key,value.strip() if isinstance(value,str) else value)
     db.commit();db.refresh(row)
-    return profile_policy.as_dict(row)
+    return profile_policy.as_dict_for_profile(db,row)
 
 
 @app.get("/api/bootstrap/{profile_id}")
