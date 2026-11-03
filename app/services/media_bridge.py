@@ -11,6 +11,19 @@ def media_job_payload(db:Session, slot:EditorialSlot)->dict:
     brief=json.loads(slot.creative_brief_json or "{}")
     policy=profile_policy.get(db,slot.profile_id)
     generation_mode=(policy.generation_mode if policy else "")
+    if generation_mode=="comfy_template":
+        template_id=str(getattr(policy,"generation_template_id","") or "").strip()
+        return {
+            "mode":"comfy_template",
+            "template_id":template_id,
+            "slot_id":slot.id,
+            "theme":slot.theme,
+            "scheduled_for":slot.scheduled_for.isoformat(),
+            "format":slot.format,
+            "objective":slot.objective,
+            "brief":brief,
+            "prompt_batch_required":True,
+        }
     is_ai_model = generation_mode=="fixed_comfy_workflow" or bool(
         not generation_mode and profile and profile.profile_type in {"ai_model","modelka_ai","virtual_model","ai_creator"}
     )
@@ -111,4 +124,4 @@ def enqueue_slot_media_jobs(db:Session, session:ContentSession)->dict:
         slot.status="MEDIA_QUEUED"
         created+=1;ids.append(job.id)
     db.commit()
-    return {"session_id":session.id,"created":created,"existing":existing,"job_ids":ids,"mode":"existing_media"}
+    return {"session_id":session.id,"created":created,"existing":existing,"job_ids":ids,"mode":generation_mode or "existing_media"}
