@@ -195,3 +195,81 @@ def build_session_prompt_batch(slots:list[dict],profile:dict)->dict:
         "session_title":str(data.get("session_title") or "Content OS AI model session"),
         "slots":[returned[x["slot_id"]] for x in normalized],
     }
+
+
+def build_generic_prompt_batch(slot: dict, profile: dict, candidates: int = 4) -> dict:
+    """Create prompts for a normal brand/content profile without identity-workflow assumptions."""
+    cfg = _cfg()
+    if not cfg["model"]:
+        raise RuntimeError("Ustaw CONTENT_OS_PLANNER_MODEL na lokalny model planujący")
+    system = (
+        "You are a visual prompt planner for Content OS. Return ONLY valid JSON. "
+        "Create production-ready image prompts for a normal brand/content profile. "
+        "Do not assume a fixed person identity. Do not design or modify ComfyUI graphs. "
+        "Use the supplied editorial slot, objective and creative brief."
+    )
+    user = {
+        "task": "Create visual generation variants for this social content slot",
+        "profile": {
+            "id": profile.get("id"),
+            "name": profile.get("name"),
+            "description": profile.get("description", ""),
+            "tone_prompt": profile.get("tone_prompt", ""),
+        },
+        "slot": slot,
+        "requirements": {
+            "candidate_count": max(1, min(int(candidates), 8)),
+            "output_schema": {
+                "global_negative": "string",
+                "items": [{
+                    "key": "string",
+                    "positive": "string",
+                    "negative": "string",
+                    "seed_hint": "integer|null",
+                    "notes": "string"
+                }]
+            }
+        }
+    }
+    response = httpx.post(
+        cfg["base_url"] + "/chat/completions",
+        json={
+            "model": cfg["model"],
+            "temperature": 0.5,
+            "max_tokens": 4000,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": json.dumps(user, ensure_ascii=False)}
+            ]
+        },
+        timeout=180,
+    )
+    response.raise_for_status()
+    raw = response.json()["choices"][0]["message"]["content"]
+    if isinstance(raw, list):
+        raw = "".join(x.get("text", "") for x in raw if isinstance(x, dict))
+    raw = str(raw).strip()
+    fence = chr(96) * 3
+    if raw.startswith(fence):
+        raw = raw.split("\n", 1)[-1].rsplit(fence, 1)[0].strip()
+    data = json.loads(raw)
+    items = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        raise ValueError("Prompt Agent zwrócił niepoprawny JSON")
+    clean = []
+    for i, item in enumerate(items[:max(1, min(int(candidates), 8))]):
+        if not isinstance(item, dict) or not str(item.get("positive") or "").strip():
+            continue
+        clean.append({
+            "key": str(item.get("key") or f"variant-{i+1:02d}"),
+            "positive": str(item.get("positive") or "").strip(),
+            "negative": str(item.get("negative") or "").strip(),
+            "seed_hint": item.get("seed_hint") if isinstance(item.get("seed_hint"), int) else None,
+            "notes": str(item.get("notes") or ""),
+        })
+    if not clean:
+        raise ValueError("Prompt Agent nie zwrócił żadnego poprawnego promptu")
+    return {
+        "global_negative": str(data.get("global_negative") or "") if isinstance(data, dict) else "",
+        "items": clean,
+    }
