@@ -212,7 +212,7 @@ class Post(Base):
     category: Mapped[str] = mapped_column(String(64), default="")
     content_tier: Mapped[str] = mapped_column(String(32), default="STANDARD", index=True)
     caption: Mapped[str] = mapped_column(Text, default="")
-    platforms: Mapped[str] = mapped_column(Text, default='["instagram"]')
+    platforms: Mapped[str] = mapped_column(Text, default="[]")
     status: Mapped[str] = mapped_column(String(32), default=PipelineStatus.WAITING_FOR_HUMAN.value, index=True)
     publish_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -441,7 +441,7 @@ class AssetFingerprint(Base):
 class ProfilePolicy(Base):
     __tablename__ = "profile_policies"
     profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True)
-    primary_platform: Mapped[str] = mapped_column(String(32), default="instagram")
+    primary_platform: Mapped[str] = mapped_column(String(32), default="")
     allowed_formats_json: Mapped[str] = mapped_column(Text, default='["photo","carousel"]')
     generation_mode: Mapped[str] = mapped_column(String(64), default="existing_media")
     region: Mapped[str] = mapped_column(String(32), default="PL")
