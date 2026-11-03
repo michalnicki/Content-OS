@@ -168,6 +168,15 @@ def _generation_template_foundation(conn):
     profile_cols=_column_names(conn,"profile_policies")
     if "generation_template_id" not in profile_cols:
         conn.execute(text("ALTER TABLE profile_policies ADD COLUMN generation_template_id VARCHAR(80) DEFAULT ''"))
+    # Kulinarny is the project's generated-content benchmark. Older seeds
+    # incorrectly classified it as existing-media; migrate that legacy value.
+    conn.execute(text("""
+        UPDATE profile_policies
+        SET generation_mode='comfy_template',
+            generation_template_id=COALESCE(generation_template_id,'')
+        WHERE profile_id='kulinarny'
+          AND generation_mode='existing_media'
+    """))
 
 
 def _provider_workspace_scope_hardening(conn):
