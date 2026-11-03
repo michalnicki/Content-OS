@@ -150,7 +150,7 @@ class PostCreate(BaseModel):
     category: str = ""
     content_tier: Literal["STANDARD","SFW_ACQUISITION","TEASER","SUBSCRIBER","PPV","CUSTOM"] = "STANDARD"
     caption: str = ""
-    platforms: list[str] = Field(default_factory=lambda: ["instagram"])
+    platforms: list[str] = Field(default_factory=list)
     publish_at: datetime | None = None
     asset_ids: list[int] = Field(default_factory=list)
 

@@ -32,7 +32,7 @@ PROFILE_DATA = [
 
 PROFILE_POLICIES = {
     "michal": dict(
-        primary_platform="instagram",
+        primary_platform="",
         allowed_formats_json=json.dumps(["photo","carousel","reel"]),
         generation_mode="existing_media",
         region="PL", language="pl", timezone="Europe/Warsaw",
@@ -40,7 +40,7 @@ PROFILE_POLICIES = {
         autonomy_enabled=True, analytics_enabled=True, publishing_enabled=False, daily_post_cap=3
     ),
     "modelka": dict(
-        primary_platform="instagram",
+        primary_platform="",
         allowed_formats_json=json.dumps(["photo","carousel","reel"]),
         generation_mode="fixed_comfy_workflow",
         region="US", language="en", timezone="America/New_York",
@@ -48,7 +48,7 @@ PROFILE_POLICIES = {
         autonomy_enabled=True, analytics_enabled=True, publishing_enabled=False, daily_post_cap=3
     ),
     "kulinarny": dict(
-        primary_platform="instagram",
+        primary_platform="",
         allowed_formats_json=json.dumps(["photo","carousel","reel"]),
         generation_mode="existing_media",
         region="PL", language="pl", timezone="Europe/Warsaw",
@@ -56,7 +56,7 @@ PROFILE_POLICIES = {
         autonomy_enabled=False, analytics_enabled=True, publishing_enabled=True, daily_post_cap=3
     ),
     "publicystyka": dict(
-        primary_platform="instagram",
+        primary_platform="",
         allowed_formats_json=json.dumps(["photo","carousel"]),
         generation_mode="existing_media",
         region="PL", language="pl", timezone="Europe/Warsaw",
