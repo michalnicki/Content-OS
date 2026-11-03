@@ -149,7 +149,9 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
     daily_cap=max(1,int(policy.daily_post_cap if policy else 3))
     target=min(int(strategy["frequency"]["target_posts"]),horizon_days*daily_cap)
     lanes=_lane_sequence(strategy["allocation"],target)
-    platform=(policy.primary_platform if policy else "instagram")
+    platform=profile_policy.effective_primary_platform(db,session.profile_id)
+    if not platform:
+        platform="unassigned"
     generation_mode=(policy.generation_mode if policy else "existing_media")
     production_allowed=list(allowed)
     if generation_mode=="fixed_comfy_workflow" and "reel" in production_allowed:
