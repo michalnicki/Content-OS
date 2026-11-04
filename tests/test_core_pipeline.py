@@ -9,7 +9,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
-from app.models import AdCampaign, AdCreative, AdGroup, Asset, BusinessEvent, ContentSession, EditorialSlot, PerformanceSnapshot, PipelineJob, Post, PostAsset, Profile, ProfilePolicy, ReviewOption
+from app.models import AdCampaign, AdCreative, AdGroup, Asset, BusinessEvent, Campaign, ContentSession, EditorialSlot, PerformanceSnapshot, PipelineJob, Post, PostAsset, Profile, ProfilePolicy, ReviewOption
 from app.services import ads_service, autonomy, calendar_service, media_intelligence, review_service, session_planner, strategy_engine
 from app.research.topics import build_topics
 
@@ -387,10 +387,17 @@ class ContentOSTestCase(unittest.TestCase):
         policy=self.db.get(ProfilePolicy,"test")
         policy.generation_mode="fixed_comfy_workflow"
         self.db.add(policy)
-        session=ContentSession(profile_id="test",status="WAITING_FOR_HUMAN")
+        campaign=Campaign(
+            workspace_id="default_workspace",profile_id="test",name="Revision campaign"
+        )
+        self.db.add(campaign);self.db.flush()
+        session=ContentSession(
+            profile_id="test",campaign_id=campaign.id,status="WAITING_FOR_HUMAN"
+        )
         self.db.add(session);self.db.flush()
         slot=EditorialSlot(
-            session_id=session.id,profile_id="test",slot_key="rev-source",status="WAITING_FOR_HUMAN",
+            session_id=session.id,profile_id="test",campaign_id=campaign.id,
+            slot_key="rev-source",status="WAITING_FOR_HUMAN",
             scheduled_for=datetime.now()+timedelta(days=2),theme="gym mirror",format="photo",
             platform="instagram",content_tier="SFW_ACQUISITION",
             creative_brief_json=json.dumps({"visual_concept":"mirror selfie in gym"})
@@ -405,7 +412,9 @@ class ContentOSTestCase(unittest.TestCase):
         self.assertTrue(result["revision"]["created"])
         revision_session=self.db.get(ContentSession,result["revision"]["session_id"])
         self.assertEqual(revision_session.kind,"revision")
+        self.assertEqual(revision_session.campaign_id,campaign.id)
         revision_slot=self.db.get(EditorialSlot,result["revision"]["slot_id"])
+        self.assertEqual(revision_slot.campaign_id,campaign.id)
         self.assertEqual(revision_slot.content_tier,"SFW_ACQUISITION")
         self.assertEqual(revision_slot.status,"MEDIA_QUEUED")
         jobs=self.db.query(PipelineJob).filter(PipelineJob.session_id==revision_session.id).order_by(PipelineJob.priority).all()

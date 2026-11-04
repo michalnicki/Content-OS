@@ -53,6 +53,7 @@ def approve_option(db:Session,option_id:int)->dict:
     ids=json.loads(option.asset_ids_json or "[]")
     post=Post(
         profile_id=slot.profile_id,
+        campaign_id=slot.campaign_id,
         title=slot.theme[:250],
         format=slot.format,
         category=slot.theme[:64],
@@ -135,10 +136,11 @@ def _create_revision_session(db:Session,slot:EditorialSlot,option:ReviewOption,a
         db,slot.profile_id,
         goal=f"{action} from review option {option.id}",
         kind="revision",
-        context={"source_slot_id":slot.id,"source_option_id":option.id,"action":action,"note":note[:2000]}
+        context={"source_slot_id":slot.id,"source_option_id":option.id,"action":action,"note":note[:2000]},
+        campaign_id=slot.campaign_id,
     )
     revision=EditorialSlot(
-        session_id=session.id,profile_id=slot.profile_id,
+        session_id=session.id,profile_id=slot.profile_id,campaign_id=slot.campaign_id,
         slot_key=f"revision-{option.id}-{session.id}",
         status="MEDIA_QUEUED",scheduled_for=slot.scheduled_for,
         theme=slot.theme,lane="revision",format=slot.format,platform=slot.platform,
