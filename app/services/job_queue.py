@@ -7,8 +7,9 @@ from ..models import ContentSession, EditorialSlot, PipelineJob, Profile
 
 TERMINAL={"DONE","FAILED","CANCELLED"}
 
-def create_session(db:Session, profile_id:str, goal:str="", kind:str="editorial_cycle", context:dict|None=None)->ContentSession:
-    s=ContentSession(profile_id=profile_id,goal=goal,kind=kind,status="NEW",
+def create_session(db:Session, profile_id:str, goal:str="", kind:str="editorial_cycle", context:dict|None=None,
+                   campaign_id:int|None=None)->ContentSession:
+    s=ContentSession(profile_id=profile_id,campaign_id=campaign_id,goal=goal,kind=kind,status="NEW",
                      context_json=json.dumps(context or {},ensure_ascii=False))
     db.add(s);db.commit();db.refresh(s);return s
 

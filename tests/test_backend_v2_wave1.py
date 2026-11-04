@@ -6,10 +6,10 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.database import Base
+from app.database import Base, SessionLocal
 from app.main import app
-from app.models import AdPerformanceSnapshot, BusinessEvent, Campaign, ContentSession, EditorialSlot, PerformanceSnapshot, PipelineJob, Post, Profile, ProfilePolicy, ProviderConnection, User, Workspace, WorkspaceMember, WorkspaceRole
-from app.services import campaigns, command_center, db_migrations, provider_connections
+from app.models import AdPerformanceSnapshot, BusinessEvent, Campaign, ContentSession, EditorialSlot, PerformanceSnapshot, PipelineJob, Post, Profile, ProfilePolicy, ProviderConnection, ReviewOption, User, Workspace, WorkspaceMember, WorkspaceRole
+from app.services import campaigns, command_center, db_migrations, job_queue, provider_connections, review_service, session_planner
 from app.services.tenancy import DEFAULT_WORKSPACE_ID, ensure_default_tenant, resolve_context
 
 
@@ -28,6 +28,36 @@ def _second_workspace(db):
     db.add(WorkspaceMember(workspace_id="wave_workspace_b", user_id="wave_user_b", role=WorkspaceRole.OWNER.value))
     db.commit()
     return resolve_context(db, user_id="wave_user_b", workspace_id="wave_workspace_b")
+
+
+def _materialize_planned_post(db, profile_id, slot_key, campaign_id=None):
+    session = job_queue.create_session(db, profile_id, goal="Campaign context", campaign_id=campaign_id)
+    [slot] = session_planner.persist_plan(db, session, {"slots": [{
+        "slot_key": slot_key,
+        "scheduled_for": (datetime.utcnow() + timedelta(days=1)).isoformat(),
+        "theme": "Launch",
+        "lane": "proven",
+        "format": "photo",
+        "platform": "instagram",
+        "objective": "engagement",
+        "content_tier": "STANDARD",
+        "rationale": "Campaign context regression",
+        "media_query": "launch",
+        "creative_brief": {},
+        "research_refs": [],
+        "strategy_score": 1.0,
+    }]})
+    slot.status = "WAITING_FOR_HUMAN"
+    db.add(slot)
+    db.flush()
+    option = ReviewOption(
+        slot_id=slot.id, profile_id=profile_id, option_no=1,
+        status="READY", asset_ids_json="[]", caption="Launch copy",
+    )
+    db.add(option)
+    db.commit()
+    result = review_service.approve_option(db, option.id)
+    return session, slot, db.get(Post, result["post_id"])
 
 
 def test_wave1_migration_adds_nullable_campaign_links_without_rewriting_rows():
@@ -263,6 +293,42 @@ def test_campaign_crud_summary_and_workspace_isolation():
         db.close()
 
 
+def test_campaign_context_survives_pipeline_and_legacy_flow_stays_unlinked():
+    db = _db()
+    try:
+        context = ensure_default_tenant(db)
+        profile_id = "wave_campaign_pipeline"
+        db.add(Profile(id=profile_id, workspace_id=DEFAULT_WORKSPACE_ID, name="Campaign pipeline"))
+        db.commit()
+        campaign = campaigns.create_campaign(
+            db, context, profile_id=profile_id, name="Pipeline launch", status="ACTIVE",
+        )
+
+        linked_session, linked_slot, linked_post = _materialize_planned_post(
+            db, profile_id, "linked-slot", campaign.id,
+        )
+        legacy_session, legacy_slot, legacy_post = _materialize_planned_post(
+            db, profile_id, "legacy-slot",
+        )
+
+        assert (linked_session.campaign_id, linked_slot.campaign_id, linked_post.campaign_id) == (
+            campaign.id, campaign.id, campaign.id,
+        )
+        assert (legacy_session.campaign_id, legacy_slot.campaign_id, legacy_post.campaign_id) == (
+            None, None, None,
+        )
+        assert campaigns.summary(db, context, campaign.id)["counts"] == {
+            "posts": 1,
+            "editorial_slots": 1,
+            "content_sessions": 1,
+            "waiting_for_review": 0,
+            "scheduled_posts": 1,
+            "ads_recommendations": 0,
+        }
+    finally:
+        db.close()
+
+
 def test_command_center_uses_real_state_and_explicit_blockers():
     db = _db()
     try:
@@ -318,6 +384,83 @@ def test_campaign_api_cannot_move_campaign_to_another_profile():
         changed = client.patch(f"/api/campaigns/{created.json()['id']}", json={"profile_id": second, "name": "Renamed"})
         assert changed.status_code == 422
         assert client.get(f"/api/campaigns/{created.json()['id']}").json()["profile_id"] == first
+
+
+def test_create_session_scopes_campaign_to_active_tenant_and_profile():
+    foreign_workspace_id = "wave_session_campaign_foreign_workspace"
+    foreign_profile_id = "wave_session_campaign_foreign_profile"
+    try:
+        with TestClient(app) as client:
+            profiles = client.get("/api/profiles").json()
+            workspace_id = profiles[0]["workspace_id"]
+            first, second = profiles[0]["id"], profiles[1]["id"]
+            created = client.post(
+                f"/api/workspaces/{workspace_id}/campaigns",
+                json={"profile_id": first, "name": "Session campaign scope"},
+            )
+            assert created.status_code == 201, created.text
+            campaign_id = created.json()["id"]
+
+            accepted = client.post(
+                "/api/sessions",
+                params={"profile_id": first, "campaign_id": campaign_id},
+            )
+            assert accepted.status_code == 200, accepted.text
+            assert accepted.json()["campaign_id"] == campaign_id
+
+            wrong_profile = client.post(
+                "/api/sessions",
+                params={"profile_id": second, "campaign_id": campaign_id},
+            )
+            assert wrong_profile.status_code == 404
+            assert wrong_profile.json()["detail"] == "Campaign not found"
+
+            with SessionLocal() as db:
+                old_campaigns = db.query(Campaign).filter(Campaign.profile_id == foreign_profile_id).all()
+                for old_campaign in old_campaigns:
+                    db.delete(old_campaign)
+                old_profile = db.get(Profile, foreign_profile_id)
+                if old_profile:
+                    db.delete(old_profile)
+                old_workspace = db.get(Workspace, foreign_workspace_id)
+                if old_workspace:
+                    db.delete(old_workspace)
+                db.commit()
+                db.add(Workspace(
+                    id=foreign_workspace_id, name="Foreign campaign workspace",
+                    slug=foreign_workspace_id,
+                ))
+                db.flush()
+                db.add(Profile(
+                    id=foreign_profile_id, workspace_id=foreign_workspace_id,
+                    name="Foreign campaign profile",
+                ))
+                db.flush()
+                foreign_campaign = Campaign(
+                    workspace_id=foreign_workspace_id, profile_id=foreign_profile_id,
+                    name="Foreign campaign",
+                )
+                db.add(foreign_campaign)
+                db.commit()
+                foreign_campaign_id = foreign_campaign.id
+
+            cross_workspace = client.post(
+                "/api/sessions",
+                params={"profile_id": first, "campaign_id": foreign_campaign_id},
+            )
+            assert cross_workspace.status_code == 404
+            assert cross_workspace.json()["detail"] == "Campaign not found"
+    finally:
+        with SessionLocal() as db:
+            for campaign in db.query(Campaign).filter(Campaign.profile_id == foreign_profile_id).all():
+                db.delete(campaign)
+            profile = db.get(Profile, foreign_profile_id)
+            if profile:
+                db.delete(profile)
+            workspace = db.get(Workspace, foreign_workspace_id)
+            if workspace:
+                db.delete(workspace)
+            db.commit()
 
 
 def test_workspace_and_profile_provider_connections_enforce_correct_ownership_and_metadata():

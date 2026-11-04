@@ -235,6 +235,7 @@ def persist_plan(db:Session, session:ContentSession, plan:dict)->list[EditorialS
     stored=[]
     for item in plan.get("slots",[]):
         slot=existing.get(item["slot_key"]) or EditorialSlot(session_id=session.id,profile_id=session.profile_id,slot_key=item["slot_key"])
+        slot.campaign_id=session.campaign_id
         slot.status="PLANNED";slot.scheduled_for=datetime.fromisoformat(item["scheduled_for"])
         slot.theme=item["theme"];slot.lane=item["lane"];slot.format=item["format"];slot.platform=item["platform"]
         slot.objective=item["objective"];slot.content_tier=item.get("content_tier") or "STANDARD";slot.rationale=item["rationale"];slot.media_query=item["media_query"]

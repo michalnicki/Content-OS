@@ -1103,10 +1103,20 @@ def search_quality_assets(profile_id: str, q: str = Query(min_length=2, max_leng
 
 
 @app.post("/api/sessions")
-def create_content_session(profile_id: str, goal: str = "", db: Session = Depends(get_db)):
-    if not db.get(Profile, profile_id):
+def create_content_session(
+    profile_id: str,
+    goal: str = "",
+    campaign_id: int | None = None,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    if not workspace_scope.get_profile(db, context, profile_id):
         raise HTTPException(404, "Profile not found")
-    session = job_queue.create_session(db, profile_id, goal=goal)
+    if campaign_id is not None:
+        campaign = campaigns.get_campaign(db, context, campaign_id)
+        if not campaign or campaign.profile_id != profile_id:
+            raise HTTPException(404, "Campaign not found")
+    session = job_queue.create_session(db, profile_id, goal=goal, campaign_id=campaign_id)
     for key, kind, priority in [
         ("research","RESEARCH",10),
         ("strategy","STRATEGY",20),
@@ -1121,7 +1131,8 @@ def create_content_session(profile_id: str, goal: str = "", db: Session = Depend
         job_queue.enqueue(db, session, key, kind, priority=priority)
     session.status = "QUEUED"
     db.commit(); db.refresh(session)
-    return {"id":session.id,"profile_id":session.profile_id,"status":session.status,"goal":session.goal}
+    return {"id":session.id,"profile_id":session.profile_id,"campaign_id":session.campaign_id,
+            "status":session.status,"goal":session.goal}
 
 @app.get("/api/sessions/{session_id}")
 def get_content_session(session_id: int, db: Session = Depends(get_db)):
@@ -1129,7 +1140,8 @@ def get_content_session(session_id: int, db: Session = Depends(get_db)):
     if not session:
         raise HTTPException(404, "Session not found")
     jobs = db.scalars(select(PipelineJob).where(PipelineJob.session_id == session_id).order_by(PipelineJob.priority, PipelineJob.id)).all()
-    return {"id":session.id,"profile_id":session.profile_id,"kind":session.kind,"status":session.status,
+    return {"id":session.id,"profile_id":session.profile_id,"campaign_id":session.campaign_id,
+            "kind":session.kind,"status":session.status,
             "goal":session.goal,"created_at":session.created_at,
             "jobs":[{"id":j.id,"key":j.job_key,"type":j.job_type,"status":j.status,"attempts":j.attempts,
                      "max_attempts":j.max_attempts,"error":j.error} for j in jobs]}
@@ -1241,7 +1253,7 @@ def list_editorial_slots(session_id:int, db:Session=Depends(get_db)):
     session=db.get(ContentSession,session_id)
     if not session: raise HTTPException(404,"Session not found")
     rows=db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session_id).order_by(EditorialSlot.scheduled_for)).all()
-    return [{"id":x.id,"slot_key":x.slot_key,"status":x.status,"scheduled_for":x.scheduled_for,
+    return [{"id":x.id,"campaign_id":x.campaign_id,"slot_key":x.slot_key,"status":x.status,"scheduled_for":x.scheduled_for,
              "theme":x.theme,"lane":x.lane,"format":x.format,"platform":x.platform,
              "objective":x.objective,"content_tier":x.content_tier,"rationale":x.rationale,"media_query":x.media_query,
              "creative_brief":json.loads(x.creative_brief_json or "{}"),
@@ -1550,7 +1562,7 @@ def list_content_sessions(profile_id:str|None=None, limit:int=Query(20,ge=1,le=1
             PipelineJob.session_id==session.id
         ).order_by(PipelineJob.priority,PipelineJob.id)).all()
         out.append({
-            "id":session.id,"profile_id":session.profile_id,"kind":session.kind,
+            "id":session.id,"profile_id":session.profile_id,"campaign_id":session.campaign_id,"kind":session.kind,
             "status":session.status,"goal":session.goal,"created_at":session.created_at,
             "jobs":[{"id":j.id,"key":j.job_key,"type":j.job_type,"status":j.status,
                      "attempts":j.attempts,"priority":j.priority,"error":j.error} for j in jobs]
