@@ -1,13 +1,13 @@
 # Content OS — execution plan
 
-Updated: 2026-10-31
+Updated: 2026-11-04
 Purpose: implementation order and acceptance criteria. PRODUCT_CONTRACT.md remains the product source of truth.
 
 ## North star
 The user should only need to review/approve content. Everything before Review and, once explicitly enabled, everything after Review should be autonomous.
 
 Canonical loop:
-Research -> Performance ingest -> Strategy -> Editorial plan -> Creative Plan -> Media index / fixed ComfyUI generation -> AI Quality -> Copy -> Review -> Schedule -> Publish -> Analytics -> feedback -> replenishment.
+Brief -> Research -> Performance ingest -> Strategy -> Funnel -> Concepts / Scripts -> Production plan -> Media acquisition (Library / record / stock / generation / hybrid) -> Quality -> Compliance -> Review -> editable Creative / Video assembly -> Final QA -> Pre-publish compliance recheck -> Publish / Ads -> Analytics / Revenue -> feedback -> replenishment.
 
 ## Stage A — Sunday-ready vertical slice
 Status: active.
@@ -114,9 +114,13 @@ Actions:
 - more like this;
 - modify copy directly in Review; broader natural-language creative correction can come later.
 
+Any relevant asset, copy, metadata or Destination edit invalidates the prior compliance result and any uncertainty/risk acknowledgement. Re-run the destination-aware check before scheduling.
+
 Feedback is persisted and feeds Strategy.
 
 ## Stage H — scheduling and publishing
+Binding prerequisite: scheduling requires a valid compliance decision for the exact version and Destination. A confirmed platform-policy violation cannot become an external write; uncertainty/risk requires the exact-version/Destination acknowledgement. Recheck the final assets, copy, metadata and Destination immediately before publisher handoff.
+
 1. Approval creates SCHEDULED post.
 2. Scheduler is idempotent and has explicit PUBLISHING state.
 3. Per-profile publishing permission is mandatory.
@@ -201,9 +205,9 @@ When the workstation is available:
 15. enable rolling autonomy profile by profile
 
 
-## AI creator priority sequence — 2026-10-31
+## Private AI creator local validation track — 2026-10-31
 
-The AI creator profile is the primary business vertical. Shared infrastructure should stay reusable, but implementation order is driven by proving this vertical.
+This operator-only track validates the private AI creator production line and shared infrastructure. It does not define the primary commercial product, set ordinary customer defaults or replace the commercial execution sequence.
 
 ### Creator P0 — STILL E2E
 - [x] EN / US-first policy and split operator/audience timezone.
@@ -330,7 +334,7 @@ Do not require RTX/ComfyUI for the composer foundation.
 Generative asset backends come after the layered composer works. They remain adapters used for visual assets, not the default final campaign renderer.
 
 Local/advanced follow-up:
-- ComfyUI/Qwen-Image/FLUX-class asset generation or editing;
+- candidate ComfyUI/Qwen-Image/FLUX-class asset generation or editing;
 - model/license benchmark;
 - product scene generation;
 - reference-controlled imagery;
@@ -345,9 +349,11 @@ Detailed source of truth: docs/MARKETING_OS_NORTH_STAR.md.
 
 ### M0 — Campaign Core foundation
 
-Goal: make Campaign the durable parent context for commercial marketing work.
+Goal: make Campaign the durable parent context for commercial marketing work inside a Workspace.
 
 Future scope:
+- canonical Workspace -> Campaign -> ContentItem -> PublicationVariant -> Destination relationships;
+- Production execution/artifact history without introducing a competing Production parent;
 - Campaign model and lifecycle;
 - objective / offer / audience / market;
 - research evidence;
@@ -374,6 +380,8 @@ Required concepts:
 - acceptable source modes;
 - QA state;
 - replacement options.
+- same-Workspace reuse evaluation only where explicit profile relationships/permissions allow it;
+- production workload/capacity and incremental effort estimates.
 
 Supported source modes:
 - existing Library;
@@ -543,3 +551,105 @@ Private Creator Studio:
 - may reuse Campaign, Review, Library, Analytics, workers and Video Studio;
 - retains creator-specific content tiers, generation and monetization policies;
 - is not exposed as the default commercial SMM workflow.
+
+
+## Cross-cutting compliance and policy-enforcement workstream
+
+Priority: mandatory before unattended multi-client publishing. This workstream is not a replacement roadmap namespace; the three-class contract in `docs/PRODUCT_CONTRACT.md` is authoritative.
+
+### Policy model and decision boundary
+
+Implement three non-equivalent classes rather than one boolean `safe` field:
+- LAW_SAFETY_HARD_BLOCK: no customer/admin/automation override;
+- PLATFORM_POLICY_CONFIRMED_VIOLATION: Content OS performs no external publish/write and exposes no override that can force it;
+- PLATFORM_POLICY_UNCERTAINTY_RISK: explicit acknowledgement may permit the exact version/Destination to proceed after warning and audit.
+
+Brand and best-practice advisories remain separate from these compliance classes.
+
+### Destination-aware compliance component
+
+Input must include the exact final:
+- media/assets;
+- copy;
+- metadata/hashtags/links/CTA;
+- Destination, account and surface (organic, Ad, marketplace/listing, etc.).
+
+Output must include classification/severity, detected rule, evidence/provenance/freshness, confidence, remediation, whether risk acknowledgement is permitted and user-facing warning text. The component remains separate from the creative generator and never infers permission from competitor behavior.
+
+For uncertainty/risk only, Human Review or final pre-publish confirmation must show the consequence and compliant alternative, require an acknowledgement separate from creative approval, and persist actor, timestamp, exact content hash/version, Destination, warning version and policy evidence. Any relevant content edit or Destination change invalidates it.
+
+No UI/API/admin/developer-mode path may bypass a law/safety block. High-risk ambiguous cases fail closed or enter dedicated review; contextual journalism, documentary or fiction is not rejected solely because violence/crime is depicted.
+
+Immediately before publisher handoff, rerun compliance against the final persisted assets, copy, metadata and Destination. Persist the content version/hash, profile, Destination/account, classification, severity, policy/source, policy date/version/freshness, confidence, remediation, decision/actor/acknowledgement, request/session ID, timestamps, publish attempt/result and provider response.
+
+Required regression coverage:
+- a confirmed Otodom overlay violation is blocked from external write even if competitors use it;
+- the clean asset with messaging in a permitted field passes that rule;
+- confirmed platform-policy violations cannot be overridden into a Content OS write;
+- uncertainty acknowledgement applies only to the exact version and Destination;
+- content edits and Destination changes invalidate acknowledgement;
+- confirmed Ads policy violations are never submitted;
+- law/safety override attempts fail at API and UI boundaries;
+- stale/unknown high-impact policy evidence yields NEEDS_COMPLIANCE_REVIEW and no unattended publication.
+
+
+## Precision Image Editing workstream
+
+Priority: required before Content OS claims reliable autonomous asset editing for professional/client workflows. This is a separate asset-level module/production line; it does not alter the fixed modelka STILL workflow, the current ComfyUI contract or Commercial Creative Studio's deterministic layout/typography/BrandKit/CTA responsibility.
+
+1. Add a module-scoped Image Task Router for GENERATIVE_CREATE / LOCAL_EDIT / PRECISION_COMPOSITE. Unconstrained creation routes to an appropriate existing generation line rather than changing it.
+2. Persist immutable source assets and a new Asset/AssetRevision for every edit, including parent asset, instruction, masks/references, workflow/tool/version, provenance and QA result.
+3. Add mask-based LOCAL_EDIT with manual masking and optional evaluated segmentation candidates.
+4. Evaluate structural controls and reference conditioning where appropriate; named models/tools remain candidates until approved and license-checked.
+5. Add outside-mask preservation QA using pixel/perceptual/structural checks and reject protected-region drift.
+6. Support inpainting, replacement/removal, background replacement, relighting, cleanup, outpainting/extension and controlled local edits.
+7. For spatial work, ingest plans/maps/CAD or other spatial authority, register the source camera/scene and build deterministic geometry/composites before generative refinement.
+8. Treat floor count, footprint, rotation, roads, parking, entrances and equivalent requirements as hard data-driven constraints.
+9. Add pre-Review before/after, mask, drift, constraint and conceptual-vs-registered reporting.
+10. Add regression cases R1-R6 from `docs/PRECISION_IMAGE_EDITING.md`.
+
+Acceptance rule: an image that looks better but violates a protected region or hard spatial constraint is a failure, not a candidate.
+
+
+## ContentItem distribution, reuse and workload workstream
+
+Priority: required before multi-profile planning is production-ready for agencies, creators or multi-brand teams. This workstream extends M0 Campaign Core and M1 Production Planner without replacing the M0-M9 roadmap.
+
+### Canonical relations and metrics
+
+Plan the future domain around:
+- the canonical M0 hierarchy, with PublicationVariant referencing ContentItem and Destination;
+- ProfileRelationship/permission edges scoped to one Workspace;
+- Asset/production execution and artifact lineage supporting ContentItem creation without becoming a parent hierarchy;
+- optional ProductionSession/shoot/generation-batch history.
+
+A PublicationVariant references one ContentItem and one Destination. Required metrics include unique ContentItems, total publications/PublicationVariants, production execution/session count, reused publications, reuse rate, estimated production effort and workload saved.
+
+### Reuse permissions and planner
+
+Profiles remain isolated by default. Reuse is same-Workspace only, opt-in and authorized by explicit profile relationships/permissions. No cross-workspace reuse is allowed for now. Allowed edges may share assets, references, approved ContentItems or permitted derivatives, but never automatically merge analytics, publishing permissions, ProviderConnections/accounts, profile Brand Brain, or profile policy/settings.
+
+Relationship configuration may store NONE / WEAK / PARTIAL / STRONG overlap, audience/campaign fit, allowed and blocked topics, permitted reuse modes and native-collaboration permission. Shared ownership alone is insufficient.
+
+For every editorial need, inspect permitted assets/references and compatible approved ContentItems first; score audience, objective, brand, format, timing, policy and permission fit; then choose NATIVE_COLLAB, SAME_ASSET_SAME_MESSAGE, SAME_ASSET_VARIANT_COPY, DERIVATIVE_EDIT or SEPARATE_PRODUCTION. Explain the rationale and incremental effort.
+
+### Workload, Review, Calendar and Analytics
+
+Add configurable production capacity per operator/team and planning horizon. The workload model may cover static/carousel work, reels from existing footage, shoots, complex edits, generated-media jobs, derivative cuts and copy-only variants. When capacity is exceeded, show overload, rank consolidation opportunities and recommend reuse/batching; only reduce low-priority slots when the user explicitly allows replanning, and never silently remove approved content.
+
+Calendar and Review group PublicationVariants by ContentItem, show linked Destinations/collaboration modes and allow one Destination to be rejected without rejecting the canonical ContentItem. Material canonical-media changes invalidate dependent approvals as appropriate.
+
+Maintain Destination capability flags for native collaboration, cross-post support, media/caption constraints, aspect ratio/duration and policy requirements. Persist analytics per PublicationVariant/Destination while retaining ContentItem and Campaign context; never merge profile analytics through reuse.
+
+Required regression coverage:
+- unrelated or unpermissioned profiles receive no reuse suggestion;
+- cross-workspace reuse is rejected;
+- strong-overlap same-Workspace profiles surface reuse before new production;
+- B2B/B2C source footage can be reusable while incompatible copy remains separate;
+- a native collaboration has one ContentItem and two PublicationVariants;
+- same media with different CTA/copy creates Destination-specific variants;
+- disabling a relationship prevents future reuse while preserving historical lineage;
+- overloaded approved plans expose consolidation opportunities without silent rewrites;
+- workload summaries separate ContentItems/publications from production effort.
+
+The Metrohouse / Panorama Mickiewicza / Aurivon case remains a reference fixture for selective audience-aware reuse and operator capacity, not a hard-coded business rule.

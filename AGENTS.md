@@ -224,7 +224,9 @@ Do not dynamically invent arbitrary image-generation graphs for commercial graph
 Read docs/MARKETING_OS_NORTH_STAR.md before changing campaign orchestration, research/strategy, production, video, paid media, BrandKit or future web generation.
 
 Binding rules:
-- Campaign is the long-term parent business context; Post/Reel/Ad/Graphic are outputs.
+- Canonical hierarchy: Workspace -> Campaign -> ContentItem -> PublicationVariant -> Destination.
+- Production is process/execution/artifact history, not a parallel parent hierarchy.
+- Cross-profile reuse is same-Workspace only, isolated by default, opt-in and permissioned through explicit profile relationships. Never use reuse to merge analytics, publishing permissions, ProviderConnections/accounts, profile Brand Brain, or profile policy/settings. No cross-workspace reuse for now.
 - Do not build one monolithic unbounded marketing agent. Use specialized auditable modules.
 - Human Review remains the primary approval gate for material decisions.
 - Commercial Creative Studio, Video Studio and Private Creator Studio are separate modules sharing core infrastructure.
@@ -237,3 +239,10 @@ Binding rules:
 - Funnel/Ads logic must be objective-aware and use existing budget/policy guardrails.
 - Performance learning must retain campaign context, creative variables, funnel stage, conversions/revenue and Review feedback.
 - Future website/landing-page creation must reuse Campaign + Brand Brain rather than becoming a disconnected builder.
+
+Compliance and precision boundaries:
+- LAW / SAFETY is a hard block with no override.
+- A confirmed destination platform-policy violation blocks the Content OS external write with no override; confirmed Ads violations are never submitted. Draft/edit/export may remain available where appropriate.
+- Platform-policy uncertainty/risk requires an explicit audited acknowledgement for the exact content version and Destination; recheck the final assets/copy/metadata/Destination immediately before publish.
+- Precision Image Editing is a separate asset-level module. It does not alter the fixed modelka STILL workflow, the current ComfyUI contract or Commercial Creative Studio's deterministic composition role.
+- Every precision edit creates a new Asset/AssetRevision with parent, instruction, mask/reference inputs, workflow/tool/version, provenance and QA. Named models/tools remain candidates until explicitly approved and license-checked.
