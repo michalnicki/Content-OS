@@ -243,6 +243,29 @@ def _pending_session(
     return session
 
 
+
+def callback_context_from_state(
+    db: Session, *, raw_state: str, provider: str, expected_user_id: str,
+) -> TenantContext:
+    """Restore tenant context for an external OAuth redirect from the saved state.
+
+    External providers cannot preserve Content OS custom workspace headers.
+    The random one-time state is already bound to actor + workspace in OAuthSession.
+    """
+    digest=_state_digest(raw_state)
+    session=db.scalar(select(OAuthSession).where(
+        OAuthSession.state_digest==digest,
+        OAuthSession.provider==provider,
+    ))
+    if not session:
+        raise OAuthStateInvalid("OAuth state is invalid")
+    if session.actor_user_id != expected_user_id:
+        raise TenantAccessDenied("OAuth state does not belong to the current actor")
+    from .tenancy import resolve_context
+    return resolve_context(
+        db,user_id=session.actor_user_id,workspace_id=session.workspace_id,
+    )
+
 def validate_authorization_state(
     db: Session, context: TenantContext, *, raw_state: str, provider: str,
 ) -> OAuthSession:
