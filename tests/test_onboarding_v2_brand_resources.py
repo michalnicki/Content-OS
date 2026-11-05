@@ -27,7 +27,8 @@ def cleanup(workspace_id: str) -> None:
 def authorize(client: TestClient, headers: dict[str,str], url: str) -> dict:
     redirect=client.get(url,headers=headers,follow_redirects=False)
     assert redirect.status_code==303,redirect.text
-    callback=client.get(redirect.headers["location"],headers=headers)
+    # External OAuth redirects do not preserve Content OS workspace headers.
+    callback=client.get(redirect.headers["location"])
     assert callback.status_code==200,callback.text
     return callback.json()
 
