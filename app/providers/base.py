@@ -33,6 +33,15 @@ class ProviderCallbackResult:
 
 
 @dataclass(frozen=True)
+class ProviderResource:
+    id: str
+    label: str
+    resource_type: str
+    provider: str
+    metadata: dict
+
+
+@dataclass(frozen=True)
 class TokenLifecycleMetadata:
     expires_at: datetime | None
     refresh_supported: bool
@@ -63,6 +72,18 @@ class ProviderAdapter(ABC):
     @abstractmethod
     def health(self, *, status: str, expires_at: datetime | None) -> str:
         """Return a normalized connection health value."""
+
+    def list_resources(self, *, token_reference: str) -> list[ProviderResource]:
+        """Return selectable provider resources after authorization."""
+        return []
+
+    def select_resource(
+        self, *, token_reference: str, resource_id: str, resource_type: str,
+    ) -> ProviderResource:
+        for row in self.list_resources(token_reference=token_reference):
+            if row.id == resource_id and row.resource_type == resource_type:
+                return row
+        raise ProviderAdapterError("Provider resource not found")
 
     @abstractmethod
     def token_lifecycle(

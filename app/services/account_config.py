@@ -28,3 +28,43 @@ def configured_profiles(platform: str) -> list[str]:
     for profile_id, cfg in all_accounts().items():
         if isinstance(cfg, dict) and cfg.get(platform): out.append(profile_id)
     return out
+
+
+def provider_connection_account(profile_id: str | None, platform: str) -> dict[str, Any]:
+    """Resolve runtime account data from browser-safe ProviderConnection + server secret store."""
+    if not profile_id:
+        return {}
+    try:
+        from sqlalchemy import select
+        from ..database import SessionLocal
+        from ..models import ProviderConnection, ProviderConnectionStatus
+        from . import provider_secret_store
+
+        with SessionLocal() as db:
+            if platform=="meta":
+                row=db.scalar(select(ProviderConnection).where(
+                    ProviderConnection.profile_id==profile_id,
+                    ProviderConnection.provider=="facebook",
+                    ProviderConnection.connection_type=="social",
+                    ProviderConnection.status==ProviderConnectionStatus.CONNECTED.value,
+                ).order_by(ProviderConnection.updated_at.desc()).limit(1))
+                if not row:
+                    return {}
+                secret=provider_secret_store.get(row.token_reference)
+                try:
+                    metadata=json.loads(row.metadata_json or "{}")
+                except Exception:
+                    metadata={}
+                page_id=str(metadata.get("selected_resource_id") or secret.get("selected_page_id") or "")
+                page_token=str(secret.get("selected_page_access_token") or "")
+                if not page_id or not page_token:
+                    return {}
+                return {
+                    "access_token":page_token,
+                    "page_id":page_id,
+                    "ig_user_id":str(metadata.get("instagram_business_account_id") or ""),
+                    "source":"provider_connection",
+                }
+    except Exception:
+        return {}
+    return {}

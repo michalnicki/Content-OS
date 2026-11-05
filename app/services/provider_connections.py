@@ -243,6 +243,29 @@ def _pending_session(
     return session
 
 
+
+def callback_context_from_state(
+    db: Session, *, raw_state: str, provider: str, expected_user_id: str,
+) -> TenantContext:
+    """Restore tenant context for an external OAuth redirect from the saved state.
+
+    External providers cannot preserve Content OS custom workspace headers.
+    The random one-time state is already bound to actor + workspace in OAuthSession.
+    """
+    digest=_state_digest(raw_state)
+    session=db.scalar(select(OAuthSession).where(
+        OAuthSession.state_digest==digest,
+        OAuthSession.provider==provider,
+    ))
+    if not session:
+        raise OAuthStateInvalid("OAuth state is invalid")
+    if session.actor_user_id != expected_user_id:
+        raise TenantAccessDenied("OAuth state does not belong to the current actor")
+    from .tenancy import resolve_context
+    return resolve_context(
+        db,user_id=session.actor_user_id,workspace_id=session.workspace_id,
+    )
+
 def validate_authorization_state(
     db: Session, context: TenantContext, *, raw_state: str, provider: str,
 ) -> OAuthSession:
@@ -404,3 +427,58 @@ def inspect_capabilities(db: Session, context: TenantContext, *, profile_id: str
         "providers": supported_providers(),
         "connections": [serialize(row) for row in rows],
     }
+
+
+def list_resources(db: Session, context: TenantContext, connection_id: int) -> list[dict]:
+    connection=require_connection(db,context,connection_id)
+    if connection.status != ProviderConnectionStatus.CONNECTED.value:
+        raise ValueError("Provider connection is not connected")
+    rows=get_provider(connection.provider).list_resources(token_reference=connection.token_reference)
+    return [{
+        "id": row.id,
+        "label": row.label,
+        "resource_type": row.resource_type,
+        "provider": row.provider,
+        "metadata": row.metadata,
+    } for row in rows]
+
+
+def select_resource(
+    db: Session, context: TenantContext, connection_id: int, *,
+    resource_id: str, resource_type: str,
+) -> ProviderConnection:
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    connection=require_connection(db,context,connection_id)
+    if connection.status != ProviderConnectionStatus.CONNECTED.value:
+        raise ValueError("Provider connection is not connected")
+    resource=get_provider(connection.provider).select_resource(
+        token_reference=connection.token_reference,
+        resource_id=resource_id,
+        resource_type=resource_type,
+    )
+    connection.external_account_id=resource.id
+    connection.external_account_label=resource.label
+    try:
+        metadata=json.loads(connection.metadata_json or "{}")
+    except Exception:
+        metadata={}
+    metadata.update({
+        "selected_resource_id":resource.id,
+        "selected_resource_type":resource.resource_type,
+        "selected_resource_label":resource.label,
+        "resource_metadata":resource.metadata,
+    })
+    connection.metadata_json=json.dumps(metadata,ensure_ascii=False)
+    connection.last_verified_at=datetime.utcnow()
+    db.add(connection)
+    workspace_scope.record_audit(
+        db,context,action="provider.resource_selected",
+        entity_type="provider_connection",entity_id=str(connection.id),
+        detail={
+            "provider":connection.provider,
+            "resource_id":resource.id,
+            "resource_type":resource.resource_type,
+        },
+    )
+    db.commit();db.refresh(connection)
+    return connection

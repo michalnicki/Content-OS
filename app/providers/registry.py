@@ -4,16 +4,24 @@ import os
 
 from .base import ProviderAdapter
 from .fake import FakeProvider
+from .meta_facebook import MetaFacebookProvider
 
 # Credential-free preview aliases. Real adapters replace these independently.
-FAKE_PROVIDER_KEYS = {"fake", "instagram", "facebook", "ads"}
+FAKE_PROVIDER_KEYS = {"fake", "instagram", "ads"}
 _PROVIDERS: dict[str, ProviderAdapter] = {
     key: FakeProvider(key) for key in sorted(FAKE_PROVIDER_KEYS)
 }
+if os.getenv("META_APP_ID","").strip() and os.getenv("META_APP_SECRET","").strip():
+    _PROVIDERS["facebook"] = MetaFacebookProvider()
+else:
+    _PROVIDERS["facebook"] = FakeProvider("facebook")
 
 
 def _enabled(key: str) -> bool:
-    if key not in FAKE_PROVIDER_KEYS:
+    provider=_PROVIDERS.get(key)
+    if provider is not None and not isinstance(provider,FakeProvider):
+        return True
+    if key not in FAKE_PROVIDER_KEYS and key!="facebook":
         return True
     values = (
         os.getenv("CONTENT_OS_FAKE_PROVIDER_ENABLED", ""),
@@ -37,4 +45,5 @@ def supported_providers() -> list[str]:
 
 
 def is_fake_provider(key: str) -> bool:
-    return key in FAKE_PROVIDER_KEYS
+    provider=_PROVIDERS.get(key)
+    return isinstance(provider,FakeProvider)

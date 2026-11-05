@@ -94,6 +94,32 @@ class OnboardingProfileCreate(BaseModel):
     description: str = Field(default="", max_length=2000)
 
 
+
+class BrandKitUpdate(BaseModel):
+    category: str = Field(default="", max_length=80)
+    website_url: str = Field(default="", max_length=500)
+    tagline: str = Field(default="", max_length=250)
+    primary_color: str = Field(default="#F2A07B", max_length=16)
+    secondary_color: str = Field(default="#1E252B", max_length=16)
+    accent_color: str = Field(default="#C9F27B", max_length=16)
+    heading_font: str = Field(default="Manrope", max_length=120)
+    body_font: str = Field(default="Inter", max_length=120)
+    brand_voice: str = Field(default="", max_length=4000)
+    logo_path: str = Field(default="", max_length=1000)
+    source: Literal["manual","suggested","imported"] = "manual"
+
+class BrandKitOut(BrandKitUpdate):
+    profile_id: str
+
+class BrandSuggestionRequest(BaseModel):
+    category: str = Field(default="", max_length=80)
+    name: str = Field(default="", max_length=120)
+    description: str = Field(default="", max_length=2000)
+
+class ProviderResourceSelectRequest(BaseModel):
+    resource_id: str = Field(min_length=1, max_length=250)
+    resource_type: str = Field(min_length=1, max_length=64)
+
 ProviderCapabilityValue = Literal["analytics", "publish", "ads_read", "ads_write"]
 
 class ProviderConnectRequest(BaseModel):

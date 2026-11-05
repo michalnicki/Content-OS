@@ -3,15 +3,16 @@ import os, time
 import httpx
 from typing import Any
 from .integration_base import IntegrationStatus
-from .account_config import platform_account, configured_profiles
+from .account_config import platform_account, configured_profiles, provider_connection_account
 
 
 def cfg(profile_id: str | None = None):
-    p = platform_account(profile_id, "meta")
+    runtime = provider_connection_account(profile_id, "meta")
+    legacy = platform_account(profile_id, "meta")
     return {
-        "access_token": str(p.get("access_token") or os.getenv("META_ACCESS_TOKEN", "")).strip(),
-        "page_id": str(p.get("page_id") or os.getenv("META_PAGE_ID", "")).strip(),
-        "ig_user_id": str(p.get("ig_user_id") or os.getenv("META_IG_USER_ID", "")).strip(),
+        "access_token": str(runtime.get("access_token") or legacy.get("access_token") or os.getenv("META_ACCESS_TOKEN", "")).strip(),
+        "page_id": str(runtime.get("page_id") or legacy.get("page_id") or os.getenv("META_PAGE_ID", "")).strip(),
+        "ig_user_id": str(runtime.get("ig_user_id") or legacy.get("ig_user_id") or os.getenv("META_IG_USER_ID", "")).strip(),
         "graph_version": os.getenv("META_GRAPH_VERSION", "").strip(),
     }
 

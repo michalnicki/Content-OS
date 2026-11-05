@@ -44,6 +44,7 @@ async function init(){
   $('#chatSendBtn').addEventListener('click', sendChat);
   $('#chatClearBtn').addEventListener('click', clearChat);
   $('#configureIntegrationsBtn')?.addEventListener('click',()=>window.openOnboarding?.());
+  $('#newProfileBtn')?.addEventListener('click',()=>window.openOnboarding?.({newProfile:true}));
   $('#policySaveBtn')?.addEventListener('click',saveProfilePolicy);
   $('#chatInput').addEventListener('keydown', e=>{
     if(e.key==='Enter' && !e.shiftKey){e.preventDefault(); sendChat();}

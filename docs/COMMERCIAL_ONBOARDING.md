@@ -1,50 +1,79 @@
-# Commercial onboarding (C3)
+# Commercial onboarding v2
 
-The first-run customer flow is a focused overlay opened automatically when the
-active workspace has no profiles, through `#onboarding`, or from System →
-Connections → **Skonfiguruj konta**. It uses C1 tenant context and C2
-ProviderConnection APIs; it does not create a parallel connection store.
+The customer-facing setup flow is now the intended entry point for every normal
+Content OS profile. Manual token / account ID entry is a developer fallback, not
+the product UX.
 
 ## Customer flow
 
-1. Select an existing workspace or create one. Creation assigns the resolved
-   actor as `owner`; it never trusts a browser-supplied actor or workspace ID.
-2. Select a profile or create one with type `creator`, `brand`, `personal`, or
-   `agency-client`. The server generates the profile ID and assigns the active
-   workspace.
-3. Choose business-language permissions:
-   - **Analizuj wyniki** → `analytics`
-   - **Publikuj treści** → `publish`
-   - **Odczytuj wyniki reklam** → `ads_read`
-   - **Zarządzaj reklamami** → `ads_write`
-4. Connect Instagram, Facebook and Ads independently.
-5. Read the readiness summary and enter the dashboard.
+1. Select or create a Workspace.
+2. Create a Profile or choose an existing one.
+3. Configure Brand Kit:
+   - category;
+   - website/tagline;
+   - primary / secondary / accent colors;
+   - heading/body fonts;
+   - tone of voice;
+   - logo reference.
+   When no brand exists, Content OS can propose a starter system that the user
+   may edit before saving.
+4. Select capabilities in business language.
+5. Connect providers through OAuth.
+6. After authorization, list the resources available to that user and select
+   the concrete destination, for example a Facebook Page.
+7. Finish with a readiness summary and enter the dashboard.
 
-Instagram and Facebook use only the relevant organic capabilities; Ads uses
-only advertising capabilities. Reconnect forwards that selected subset
-explicitly to C2, so recovery cannot silently widen permissions.
+The top bar exposes **+ Nowy profil**, so onboarding is not restricted to first
+run.
 
-## Connection boundary
+## Facebook / Meta
 
-The persisted connection keys are separate: `instagram`, `facebook`, and
-`ads`. They are deliberately not collapsed into `meta`; C4 can give each key
-its own real adapter and lifecycle. In CI and Render preview they are backed by
-the credential-free C2 fake adapter. This is a simulator, not a claim of real
-Meta OAuth, publishing, or Ads access.
+When server-side `META_APP_ID` and `META_APP_SECRET` are configured,
+`facebook` uses the real Meta adapter rather than the CI/demo provider.
 
-The UI exposes status and a plain-language recovery action for disconnected,
-error, and reauthorization-required accounts. It never renders application IDs,
-application secrets, OAuth scopes, token references, or credential material.
+The user flow is:
 
-## Tenant isolation
+Content OS -> Meta OAuth -> Content OS callback -> list Facebook Pages ->
+select Page -> save ProviderConnection.
 
-Workspace creation is attributed to the resolved actor and gives that actor an
-owner membership. Profile creation is delegated to C1's scoped service. All
-connection reads and mutations keep C2's current-tenant and membership guards;
-the browser can select only a workspace where its actor is an active member.
+The browser never receives or stores Meta bearer tokens. A local installation
+stores provider credentials under the ignored `secrets/` boundary and
+persists only an opaque `token_reference` in the database. Cloud deployment
+must replace that local secret file with an encrypted managed secret store.
 
-## Deferred to C4
+The selected Facebook Page becomes the runtime account used by the existing
+publishing and analytics services. Legacy `accounts.json`, `META_ACCESS_TOKEN`
+and manual Page IDs remain compatibility/developer fallbacks only.
 
-C4 replaces the fake adapters with real provider-specific Meta integrations,
-permission mapping, token exchange/refresh/revocation, Advanced Access/App
-Review evidence, and external account validation. Ads writes remain disabled.
+## Provider resource contract
+
+Provider adapters may expose selectable resources after OAuth. The same UI and
+backend contract is intended for:
+- Facebook Pages;
+- Instagram professional accounts;
+- ad accounts;
+- Google Drive / folders or other Google resources where selection is useful;
+- TikTok accounts;
+- future providers.
+
+This avoids provider-specific ID fields in customer settings.
+
+## Preview / CI
+
+When real provider credentials are absent and
+`CONTENT_OS_FAKE_PROVIDER_ENABLED=true`, CI/demo uses deterministic fake
+resources. Tests cover profile creation, Brand Kit save, OAuth, resource
+discovery and explicit resource selection.
+
+## Security boundary
+
+Workspace/profile ownership remains enforced by TenantContext.
+OAuth state is actor/workspace/profile bound and one-time.
+Provider tokens are never serialized to browser responses.
+Resource selection is audited.
+
+## Remaining provider rollout
+
+Facebook is the first real adapter. Instagram, Google and TikTok should follow
+the same server-owned OAuth + resource-picker pattern. Customer-facing setup
+must not regress to manual token or account-ID entry.
