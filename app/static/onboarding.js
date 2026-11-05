@@ -172,7 +172,10 @@
     try{
       const existing=model.connections.find(row=>row.provider===key);
       const started=existing?await c().api('/api/provider-connections/'+existing.id+'/reconnect',{method:'POST',body:JSON.stringify({capabilities:grants})}):await c().api('/api/provider-connections/connect',{method:'POST',body:JSON.stringify({profile_id:model.profileId,provider:key,capabilities:grants})});
-      if(/^https?:\/\//.test(started.authorization_url)){window.location.href=started.authorization_url;return;}
+      if(/^https?:\/\//.test(started.authorization_url)){
+        try{sessionStorage.setItem('contentOsOnboardingResume',JSON.stringify({...model,step:5}));}catch(_){}
+        window.location.href=started.authorization_url;return;
+      }
       await c().api(started.authorization_url);
       await refreshConnections();render();
     }catch(error){c().toast(error.message||'Nie udało się połączyć konta');await refreshConnections();render();}
@@ -208,8 +211,21 @@
     });
   }
   window.openOnboarding=async(options={})=>{
-    model={step:options.newProfile?2:1,workspaceId:c().state.workspaceId,profileId:'',profileType:'brand',profileName:'',profileDescription:'',capabilities:['analytics','publish'],connections:[],resources:{},brand:initialBrand()};
-    try{c().state.workspaces=await c().api('/api/onboarding/workspaces');if(!model.workspaceId)model.workspaceId=c().state.workspaces[0]?.id||'';}catch(error){c().toast(error.message||'Nie udało się wczytać workspace');return;}
+    let restored=null;
+    try{
+      if(!options.newProfile){
+        const raw=sessionStorage.getItem('contentOsOnboardingResume');
+        if(raw){restored=JSON.parse(raw);sessionStorage.removeItem('contentOsOnboardingResume');}
+      }
+    }catch(_){}
+    model=restored||{step:options.newProfile?2:1,workspaceId:c().state.workspaceId,profileId:'',profileType:'brand',profileName:'',profileDescription:'',capabilities:['analytics','publish'],connections:[],resources:{},brand:initialBrand()};
+    try{
+      c().state.workspaces=await c().api('/api/onboarding/workspaces');
+      if(!model.workspaceId)model.workspaceId=c().state.workspaces[0]?.id||'';
+      if(model.workspaceId)c().state.workspaceId=model.workspaceId;
+      c().state.profiles=await c().api('/api/profiles');
+      if(model.step===5)await refreshConnections();
+    }catch(error){c().toast(error.message||'Nie udało się wczytać workspace');return;}
     modal().hidden=false;render();
   };
   document.querySelector('#onboardingClose')?.addEventListener('click',()=>{modal().hidden=true;location.hash='';});
