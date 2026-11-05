@@ -801,9 +801,12 @@ def provider_oauth_callback(
     workspace_id: str | None = None,
     profile_id: str | None = None,
     db: Session = Depends(get_db),
-    context: TenantContext = Depends(current_tenant),
 ):
     try:
+        expected_user_id,_=configured_fake_identity()
+        context=provider_connections.callback_context_from_state(
+            db,raw_state=state,provider=provider,expected_user_id=expected_user_id,
+        )
         connection = provider_connections.complete_callback(
             db, context, provider=provider, raw_state=state, code=code,
             provider_error=error, claimed_workspace_id=workspace_id,
