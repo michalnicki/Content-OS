@@ -27,7 +27,7 @@ from .schemas import (
     OnboardingProfileCreate, OnboardingWorkspaceCreate, OverviewOut, PostCreate, PostOut,
     PostUpdate, ProfileCreate, ProfileOut, ProfileUpdate, WorkspaceOut,
     ProviderConnectRequest, ProviderConnectionOut, ProviderConnectStartOut, ProviderReconnectRequest,
-    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate, AdPolicyUpdate, AdRecommendationDecision, AdCreativeCreate, AdPerformanceCreate, CampaignCreate, CampaignOut, CampaignUpdate, ComfyGenerateRequest, ComfyCollectRequest
+    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate, AdPolicyUpdate, AdRecommendationDecision, AdCreativeCreate, AdPerformanceCreate, CampaignCreate, CampaignOut, CampaignUpdate, ComfyGenerateRequest, ComfyCollectRequest, BrandKitUpdate, BrandKitOut, BrandSuggestionRequest, ProviderResourceSelectRequest
 )
 from .seed import seed
 from .services.tenancy import TenantAccessDenied, TenantContext, configured_fake_identity, resolve_context
@@ -35,7 +35,7 @@ from .services import workspace_scope
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center, brand_kit
 from .providers import is_fake_provider
 from .providers.base import ProviderAdapterError
 from .research import collect_research, provider_statuses
@@ -254,6 +254,34 @@ def onboarding_create_profile(
         )
     except (TenantAccessDenied, ValueError) as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/profiles/{profile_id}/brand-kit", response_model=BrandKitOut)
+def get_brand_kit(
+    profile_id: str,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    row=brand_kit.get(db,context,profile_id)
+    return brand_kit.serialize(row,profile_id)
+
+
+@app.put("/api/profiles/{profile_id}/brand-kit", response_model=BrandKitOut)
+def update_brand_kit(
+    profile_id: str,
+    payload: BrandKitUpdate,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    row=brand_kit.upsert(db,context,profile_id,payload.model_dump())
+    return brand_kit.serialize(row,profile_id)
+
+
+@app.post("/api/brand-kit/suggest", response_model=BrandKitOut)
+def suggest_brand_kit(payload: BrandSuggestionRequest):
+    return brand_kit.suggest(
+        category=payload.category,name=payload.name,description=payload.description
+    )
 
 
 @app.get("/api/workspaces/{workspace_id}/command-center")
@@ -654,6 +682,35 @@ def provider_connection_start(
         "authorization_url": authorization_url,
         "state_expires_at": oauth_session.expires_at,
     }
+
+
+@app.get("/api/provider-connections/{connection_id}/resources")
+def provider_connection_resources(
+    connection_id: int,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    try:
+        return provider_connections.list_resources(db,context,connection_id)
+    except (TenantAccessDenied, ValueError) as exc:
+        raise _oauth_http_error(exc) from exc
+
+
+@app.post("/api/provider-connections/{connection_id}/resource", response_model=ProviderConnectionOut)
+def provider_connection_select_resource(
+    connection_id: int,
+    payload: ProviderResourceSelectRequest,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    try:
+        return provider_connections.serialize(provider_connections.select_resource(
+            db,context,connection_id,
+            resource_id=payload.resource_id,
+            resource_type=payload.resource_type,
+        ))
+    except (TenantAccessDenied, ValueError, ProviderAdapterError) as exc:
+        raise _oauth_http_error(exc) from exc
 
 
 @app.get("/api/provider-connections/{connection_id}", response_model=ProviderConnectionOut)
