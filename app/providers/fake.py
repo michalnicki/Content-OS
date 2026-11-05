@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from .base import (
     OAuthCallbackContext, ProviderAdapter, ProviderAdapterError,
-    ProviderCallbackResult, TokenLifecycleMetadata,
+    ProviderCallbackResult, ProviderResource, TokenLifecycleMetadata,
 )
 
 
@@ -57,6 +57,23 @@ class FakeProvider(ProviderAdapter):
             refresh_supported=True,
             health="healthy",
         )
+
+    def list_resources(self, *, token_reference: str) -> list[ProviderResource]:
+        if self.key == "facebook":
+            return [
+                ProviderResource("fake-fb-page-1","Demo Food Page","facebook_page","facebook",{"category":"Food & beverage"}),
+                ProviderResource("fake-fb-page-2","Demo Studio Page","facebook_page","facebook",{"category":"Photographer"}),
+            ]
+        if self.key == "instagram":
+            return [
+                ProviderResource("fake-ig-1","@demo_food","instagram_account","instagram",{"username":"demo_food"}),
+                ProviderResource("fake-ig-2","@demo_studio","instagram_account","instagram",{"username":"demo_studio"}),
+            ]
+        if self.key == "ads":
+            return [
+                ProviderResource("fake-ad-1","Demo Ad Account","ad_account","ads",{"currency":"PLN"}),
+            ]
+        return []
 
     def disconnect(self, *, token_reference: str) -> None:
         return None
