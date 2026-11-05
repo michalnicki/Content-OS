@@ -99,6 +99,26 @@ class Profile(Base):
     posts: Mapped[list[Post]] = relationship(back_populates="profile", cascade="all, delete-orphan")
     provider_connections: Mapped[list[ProviderConnection]] = relationship(back_populates="profile", cascade="all, delete-orphan")
 
+class BrandKit(Base):
+    __tablename__ = "brand_kits"
+    profile_id: Mapped[str] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    category: Mapped[str] = mapped_column(String(80), default="")
+    website_url: Mapped[str] = mapped_column(String(500), default="")
+    tagline: Mapped[str] = mapped_column(String(250), default="")
+    primary_color: Mapped[str] = mapped_column(String(16), default="#F2A07B")
+    secondary_color: Mapped[str] = mapped_column(String(16), default="#1E252B")
+    accent_color: Mapped[str] = mapped_column(String(16), default="#C9F27B")
+    heading_font: Mapped[str] = mapped_column(String(120), default="Manrope")
+    body_font: Mapped[str] = mapped_column(String(120), default="Inter")
+    brand_voice: Mapped[str] = mapped_column(Text, default="")
+    logo_path: Mapped[str] = mapped_column(String(1000), default="")
+    source: Mapped[str] = mapped_column(String(32), default="manual")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
 class ProviderConnection(Base):
     __tablename__ = "provider_connections"
     __table_args__ = (
