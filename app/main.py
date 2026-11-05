@@ -809,6 +809,8 @@ def provider_oauth_callback(
             provider_error=error, claimed_workspace_id=workspace_id,
             claimed_profile_id=profile_id,
         )
+        if not is_fake_provider(provider):
+            return RedirectResponse(url="/?onboarding=resume#onboarding",status_code=303)
         return provider_connections.serialize(connection)
     except (TenantAccessDenied, ValueError, ProviderAdapterError) as exc:
         raise _oauth_http_error(exc) from exc
