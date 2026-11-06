@@ -872,8 +872,10 @@ function renderIntegrations(){
   root.innerHTML=state.integrations.map(i=>{
     const fb=(state.providerConnections||[]).find(row=>row.provider==='facebook'&&row.status==='connected'&&row.metadata?.selected_resource_id);
     const isMeta=i.key==='meta';
-    const displayStatus=isMeta&&fb
-      ? {...i,configured:true,connected:false,detail:'Wybrano stronę '+(fb.metadata.selected_resource_label||fb.external_account_label||'Facebook')+' · kliknij Testuj połączenie, aby zweryfikować dostęp.'}
+    const displayStatus=isMeta&&fb&&!i.connected
+      ? {...i,configured:true,detail:i.detail&&i.detail!=='Uzupełnij token i ID konta/strony'&&i.detail!=='Brak META_ACCESS_TOKEN'
+          ? i.detail
+          : 'Wybrano stronę '+(fb.metadata.selected_resource_label||fb.external_account_label||'Facebook')+' · kliknij Testuj połączenie, aby zweryfikować dostęp.'}
       : i;
     const cls=displayStatus.connected?'ok':displayStatus.configured?'ready':'';
     const label=displayStatus.connected?'Połączone':displayStatus.configured?'Skonfigurowane':'Brak konfiguracji';
