@@ -1,6 +1,7 @@
 const initialNow=new Date();
 const initialMonth=`${initialNow.getFullYear()}-${String(initialNow.getMonth()+1).padStart(2,'0')}-01`;
 const state = { workspaces: [], workspaceId: '', profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], providerConnections: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null, comfyTemplates: [], comfyPrompt: null, comfyStatus: null, comfyPreviewUrl: null };
+let comfyPollTimer=null;
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const fmtDate = (v) => v ? new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)) : 'bez terminu';
@@ -42,6 +43,7 @@ async function init(){
   select.innerHTML=state.profiles.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
   select.value=state.profileId;
   select.addEventListener('change', async e=>{
+    stopComfyPolling();
     if(state.comfyPreviewUrl){URL.revokeObjectURL(state.comfyPreviewUrl);state.comfyPreviewUrl=null;}
     state.profileId=e.target.value; state.comfyPrompt=null;
     await refresh(); await loadChat(); await loadIntegrations(); await loadProfilePolicy(); await loadComfyEngine();
@@ -539,7 +541,12 @@ function renderComfyEngine(){
   if(job&&state.comfyPrompt){
     const outputs=(state.comfyPrompt.outputs||[]).length;
     const assets=(state.comfyPrompt.registered_assets||[]).length;
-    job.textContent='Prompt '+state.comfyPrompt.prompt_id+' · '+(state.comfyPrompt.status||'queued')+
+    const rawStatus=state.comfyPrompt.status||'queued';
+    const statusLabel=rawStatus==='queued'?'w kolejce':
+      rawStatus==='pending'?'generowanie…':
+      rawStatus==='completed'?'gotowe':
+      rawStatus==='completed_no_outputs'?'zakończone bez outputu':rawStatus;
+    job.textContent='Prompt '+state.comfyPrompt.prompt_id+' · '+statusLabel+
       (outputs?' · '+outputs+' outputów':'')+(assets?' · '+assets+' assetów w Library':'');
   }
   const preview=$('#comfyPreview');
@@ -581,7 +588,9 @@ async function generateComfyAsset(){
   try{
     if(state.comfyPreviewUrl){URL.revokeObjectURL(state.comfyPreviewUrl);state.comfyPreviewUrl=null;}
     state.comfyPrompt=await api('/api/profiles/'+encodeURIComponent(state.profileId)+'/comfy/generate',{method:'POST',body:JSON.stringify(body)});
-    renderComfyEngine();toast('Job wysłany do ComfyUI');
+    renderComfyEngine();
+    startComfyPolling();
+    toast('Job wysłany do ComfyUI');
   }catch(e){toast(e.message||'Generowanie nie wystartowało');}
   finally{if(btn){btn.disabled=false;btn.textContent='Generuj w ComfyUI';}}
 }
@@ -606,6 +615,44 @@ async function loadComfyPreview(){
     ? '<video class="comfy-preview-media" controls src="'+state.comfyPreviewUrl+'"></video>'
     : '<img class="comfy-preview-media" src="'+state.comfyPreviewUrl+'" alt="Wynik generowania ComfyUI">';
   root.hidden=false;
+}
+
+function stopComfyPolling(){
+  if(comfyPollTimer){
+    clearTimeout(comfyPollTimer);
+    comfyPollTimer=null;
+  }
+}
+
+function startComfyPolling(){
+  stopComfyPolling();
+  if(!state.comfyPrompt?.prompt_id)return;
+  comfyPollTimer=setTimeout(()=>pollComfyPrompt(),1000);
+}
+
+async function pollComfyPrompt(){
+  comfyPollTimer=null;
+  const id=state.comfyPrompt?.prompt_id;
+  if(!id)return;
+  try{
+    state.comfyPrompt=await api('/api/profiles/'+encodeURIComponent(state.profileId)+'/comfy/prompts/'+encodeURIComponent(id));
+    renderComfyEngine();
+    const outputs=state.comfyPrompt.outputs||[];
+    const status=String(state.comfyPrompt.status||'pending').toLowerCase();
+    if(outputs.length){
+      await loadComfyPreview();
+      toast('Generowanie zakończone');
+      return;
+    }
+    if(status==='completed_no_outputs'||status.includes('error')||status.includes('fail')){
+      toast('ComfyUI zakończyło job bez poprawnego outputu');
+      return;
+    }
+  }catch(e){
+    toast(e.message||'Nie udało się automatycznie sprawdzić joba');
+    return;
+  }
+  comfyPollTimer=setTimeout(()=>pollComfyPrompt(),2500);
 }
 
 async function checkComfyPrompt(){
