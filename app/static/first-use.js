@@ -18,6 +18,42 @@
     );
   }
   function composerFeedback(message){if($('postComposerFeedback'))$('postComposerFeedback').textContent=message;}
+
+  async function suggestCopy(){
+    const profileId=c()?.state.profileId;
+    const topic=$('postCopyTopic')?.value.trim()||$('postComposerName')?.value.trim();
+    const status=$('postCopyStatus'),button=$('postCopySuggest');
+    if(!topic||topic.length<3){status.textContent='Podaj temat posta (min. 3 znaki).';return;}
+    const existingCopy=$('postComposerCaption')?.value.trim()||'';
+    button.disabled=true;
+    status.textContent='Przygotowuję 3 propozycje dopasowane do tego profilu…';
+    $('postCopySuggestions').hidden=true;
+    try{
+      const result=await c().api('/api/profiles/'+encodeURIComponent(profileId)+'/copy/suggest',{
+        method:'POST',body:JSON.stringify({topic,existing_copy:existingCopy})
+      });
+      if(c().state.profileId!==profileId)throw new Error('Profil został zmieniony. Otwórz edytor ponownie.');
+      const root=$('postCopySuggestions');
+      root.replaceChildren();
+      for(const [index,choice] of (result.options||[]).entries()){
+        const button=document.createElement('button');
+        button.type='button';button.className='post-copy-option';
+        const title=document.createElement('strong');
+        title.textContent='Wariant '+(index+1)+(choice.angle?' · '+choice.angle:'');
+        const body=document.createElement('span');body.textContent=choice.caption;
+        button.append(title,body);
+        button.addEventListener('click',()=>{
+          $('postComposerCaption').value=choice.caption;
+          root.querySelectorAll('.post-copy-option').forEach(el=>el.classList.toggle('selected',el===button));
+          status.textContent='Wariant wstawiony do edytora. Możesz go dowolnie zmieniać przed publikacją.';
+        });
+        root.appendChild(button);
+      }
+      root.hidden=false;
+      status.textContent='Wybierz wariant i dopracuj go przed publikacją.';
+    }catch(e){status.textContent=e.message||'AI Copy jest niedostępne.';}
+    finally{button.disabled=false;}
+  }
   function openComposer(){
     const state=c()?.state;
     if(!state?.profileId){c()?.toast('Najpierw wybierz profil');return;}
@@ -32,6 +68,10 @@
     $('postComposerDestination').textContent='Strona: '+(connection.metadata.selected_resource_label||connection.external_account_label||'Facebook');
     $('postComposerName').value='';
     $('postComposerCaption').value='';
+    $('postCopyTopic').value='';
+    $('postCopySuggestions').hidden=true;
+    $('postCopySuggestions').innerHTML='';
+    $('postCopyStatus').textContent='';
     $('postComposerDate').value='';
     const assets=(state.assets||[]).filter(x=>x.media_type==='image');
     $('postComposerAsset').innerHTML='<option value="">Bez zdjęcia, post tekstowy</option>'+
@@ -273,6 +313,7 @@
     $('postComposerPublish')?.addEventListener('click',()=>savePost('publish'));
     $('postComposerGenerate')?.addEventListener('click',openImageGenerator);
     $('postComposerAsset')?.addEventListener('change',updateImagePreview);
+    $('postCopySuggest')?.addEventListener('click',suggestCopy);
     $('libraryGenerateBtn')?.addEventListener('click',openImageGenerator);
     $('manualPostQueue')?.addEventListener('click',handlePostCardClick);
     $('postComposerDialog')?.addEventListener('click',event=>{if(event.target===$('postComposerDialog'))closeComposer();});

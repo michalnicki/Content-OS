@@ -433,6 +433,12 @@
           <p id="postComposerDestination" class="post-composer-destination">Sprawdzam połączoną stronę Facebooka…</p>
           <label>Tytuł roboczy (widoczny tylko w Content OS)<input id="postComposerName" type="text" maxlength="250" placeholder="np. Nowość w menu"></label>
           <label>Treść posta<textarea id="postComposerCaption" rows="5" maxlength="10000" placeholder="Napisz post, który pojawi się na Facebooku…"></textarea></label>
+          <div class="post-copy-assistant">
+            <label>Temat dla AI Copy<input id="postCopyTopic" type="text" maxlength="2000" placeholder="Np. Weekendowe menu, nowe danie, zaproszenie na wydarzenie"></label>
+            <button id="postCopySuggest" class="button secondary" type="button">✦ Zaproponuj 3 warianty copy</button>
+            <div id="postCopySuggestions" class="post-copy-options" role="group" aria-label="Propozycje copy" hidden></div>
+            <span id="postCopyStatus" class="post-composer-hint" role="status"></span>
+          </div>
           <label>Zdjęcie z Biblioteki (opcjonalne)<select id="postComposerAsset"><option value="">Bez zdjęcia, post tekstowy</option></select></label>
           <div id="postComposerPreview" class="post-composer-preview"></div>
           <button id="postComposerGenerate" class="button secondary" type="button">✦ Wygeneruj nowy obraz w Bibliotece</button>

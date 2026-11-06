@@ -168,6 +168,11 @@ class AssetOut(BaseModel):
     ai_score: float | None = None
     created_at: datetime
 
+class ManualCopySuggestRequest(BaseModel):
+    topic: str = Field(min_length=3, max_length=2000)
+    existing_copy: str = Field(default="", max_length=5000)
+
+
 class PostCreate(BaseModel):
     profile_id: str
     campaign_id: int | None = None
