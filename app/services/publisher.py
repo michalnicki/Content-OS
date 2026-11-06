@@ -26,7 +26,11 @@ def publish_to_platform(profile_id: str, platform: str, post_format: str, captio
 
 def prepare_media_urls(profile_id: str, platform: str, asset_paths: list[str]) -> list[str]:
     platform=platform.lower().strip()
-    if platform in {"instagram","facebook","tiktok"} and asset_paths:
+    if platform=="facebook":
+        # Page photos can be uploaded directly from the local machine through
+        # the Graph API multipart endpoint; a public R2 bucket is not required.
+        return []
+    if platform in {"instagram","tiktok"} and asset_paths:
         return [stage_media(profile_id,p) for p in asset_paths]
     return []
 
@@ -42,8 +46,15 @@ def publish_prepared(profile_id: str, platform: str, post_format: str, caption: 
         if not urls: raise ValueError("Instagram photo wymaga assetu")
         return {"platform":platform,"result":meta_api.publish_instagram_photo(urls[0],caption,profile_id=profile_id)}
     if platform=="facebook":
-        if urls:
-            return {"platform":platform,"result":meta_api.publish_facebook_photo(urls[0],caption,profile_id=profile_id)}
+        if asset_paths:
+            if len(asset_paths)>1:
+                raise ValueError("Facebook publish obsługuje jeden obraz w tym przepływie.")
+            if urls:
+                return {"platform":platform,"result":meta_api.publish_facebook_photo(urls[0],caption,profile_id=profile_id)}
+            path=asset_paths[0]
+            if path.startswith("drive:"):
+                path=str(google_drive_api.download_file(path[6:]))
+            return {"platform":platform,"result":meta_api.publish_facebook_local_photo(path,caption,profile_id=profile_id)}
         return {"platform":platform,"result":meta_api.publish_facebook_text(caption,profile_id=profile_id)}
     if platform=="tiktok":
         if post_format=="reel" or (asset_paths and Path(asset_paths[0]).suffix.lower() in {".mp4",".mov",".webm"}):
