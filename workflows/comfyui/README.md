@@ -52,3 +52,19 @@ copies it to `CONTENT_OS_GENERATED_DIR/<profile_id>/<prompt_id>/`, hashes it,
 and registers it in Library as an `Asset` with `source="comfyui"`.
 
 This path does not require Content OS to share ComfyUI's local output directory.
+
+
+## Git hygiene
+
+Production-ready workflow templates belong in `workflows/comfyui/` and should normally be committed to Git together with any matching `.meta.json` sidecar.
+
+Keep local experiments out of the tracked template set. Use folders such as `tmp/`, `scratch/`, `backup/`, or local files with extensions such as `.bak`, `.backup`, `.tmp`, or `.old`. These are ignored by Git.
+
+Do not store model weights, checkpoints, generated images/videos, cache, or ComfyUI output folders under `workflows/`.
+
+Before committing a new workflow, verify that it:
+- is exported in ComfyUI API format;
+- contains only approved placeholders;
+- ends in a supported Save Image / Save Video output;
+- does not reference secrets or machine-specific credentials;
+- is intended to be a reusable Content OS production workflow rather than a local experiment.
