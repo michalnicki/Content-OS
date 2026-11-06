@@ -4,6 +4,7 @@ import copy
 import json
 import os
 import re
+import secrets
 from pathlib import Path
 from typing import Any
 
@@ -145,10 +146,11 @@ def render_template(
 ) -> dict[str, Any]:
     path = _template_path(template_id)
     base = copy.deepcopy(_load(path))
+    effective_seed = int(seed) if seed is not None else secrets.randbelow(2**63)
     mapping: dict[str, Any] = {
         "{{POSITIVE_PROMPT}}": positive_prompt,
         "{{NEGATIVE_PROMPT}}": negative_prompt,
-        "{{SEED}}": int(seed if seed is not None else -1),
+        "{{SEED}}": effective_seed,
         "{{FILENAME_PREFIX}}": filename_prefix,
     }
     if width is not None:
