@@ -870,10 +870,15 @@ function renderSystemOverview(){
 function renderIntegrations(){
   const root=$('#integrationsGrid'); if(!root) return;
   root.innerHTML=state.integrations.map(i=>{
-    const cls=i.connected?'ok':i.configured?'ready':'';
-    const label=i.connected?'Połączone':i.configured?'Skonfigurowane':'Brak konfiguracji';
+    const fb=(state.providerConnections||[]).find(row=>row.provider==='facebook'&&row.status==='connected'&&row.metadata?.selected_resource_id);
+    const isMeta=i.key==='meta';
+    const displayStatus=isMeta&&fb
+      ? {...i,configured:true,connected:false,detail:'Wybrano stronę '+(fb.metadata.selected_resource_label||fb.external_account_label||'Facebook')+' · kliknij Testuj połączenie, aby zweryfikować dostęp.'}
+      : i;
+    const cls=displayStatus.connected?'ok':displayStatus.configured?'ready':'';
+    const label=displayStatus.connected?'Połączone':displayStatus.configured?'Skonfigurowane':'Brak konfiguracji';
     const auth=i.key==='google_drive'&&i.configured&&!i.connected?`<button class="button secondary" onclick="authorizeDrive()">Autoryzuj</button>`:'';
-    return `<article class="integration-card" id="integration-${esc(i.key)}"><div class="integration-head"><h3>${esc(i.name)}</h3><span class="integration-state ${cls}">${label}</span></div><div class="integration-detail">${esc(i.detail||'')}</div><div class="integration-capabilities">${(i.capabilities||[]).map(c=>`<span class="pill">${esc(c)}</span>`).join('')}</div><div class="integration-actions"><button class="button secondary" onclick="testIntegration('${esc(i.key)}')">Testuj połączenie</button>${auth}</div></article>`;
+    return `<article class="integration-card" id="integration-${esc(i.key)}"><div class="integration-head"><h3>${esc(i.name)}</h3><span class="integration-state ${cls}">${label}</span></div><div class="integration-detail">${esc(displayStatus.detail||'')}</div><div class="integration-capabilities">${(i.capabilities||[]).map(c=>`<span class="pill">${esc(c)}</span>`).join('')}</div><div class="integration-actions"><button class="button secondary" onclick="testIntegration('${esc(i.key)}')">Testuj połączenie</button>${auth}</div></article>`;
   }).join('');
 }
 function renderProviderConnections(){
@@ -891,7 +896,10 @@ function renderProviderConnections(){
 async function testIntegration(key){
   const card=$(`#integration-${key}`); card?.classList.add('loading');
   try{
-    const r=await api(`/api/integrations/${key}/test`,{method:'POST'});
+    const url=key==='meta'
+      ? '/api/integrations/meta/test?profile_id='+encodeURIComponent(state.profileId)
+      : '/api/integrations/'+encodeURIComponent(key)+'/test';
+    const r=await api(url,{method:'POST'});
     const idx=state.integrations.findIndex(x=>x.key===key); if(idx>=0) state.integrations[idx]=r;
     renderIntegrations(); toast(r.connected?`${r.name}: działa`:`${r.name}: ${r.detail}`);
   }catch(e){toast(e.message||'Błąd integracji');}
