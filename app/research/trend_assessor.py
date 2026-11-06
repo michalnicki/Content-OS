@@ -85,8 +85,13 @@ def _freshness(signal: ResearchSignal, now: datetime) -> float:
     if signal.valid_from and signal.valid_from > now:
         return 0.0
     age_days = max(0.0, (now - signal.observed_at).total_seconds() / 86400.0)
+    # Same-day evidence is still fully fresh. Without a short grace period,
+    # signals collected minutes apart can fall just below confirmation
+    # thresholds because exponential decay starts immediately.
+    if age_days <= 1.0:
+        return 1.0
     half_life = _HALF_LIFE_DAYS.get((signal.signal_type or "").lower(), 21.0)
-    return _clamp(0.5 ** (age_days / half_life), 0.0, 1.0)
+    return _clamp(0.5 ** ((age_days - 1.0) / half_life), 0.0, 1.0)
 
 
 def _raw_payload(signal: ResearchSignal) -> dict:
