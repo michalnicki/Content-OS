@@ -211,18 +211,30 @@
     const post=c().state.posts.find(x=>x.id===id);
     if(!post||post.profile_id!==c().state.profileId)return;
     const button=approve||publish;
-    if(publish&&!confirm('Opublikować post #'+id+' na stronie Facebook przypisanej do tego profilu?'))return;
     button.disabled=true;
     try{
+      // Do not trust an old card: another user or scheduler may have changed
+      // this post since the last Review refresh.
+      const current=await c().api('/api/posts/'+id);
+      if(current.profile_id!==c().state.profileId){
+        throw new Error('Wybrany profil zmienił się. Odśwież Review.');
+      }
+      const required=approve?'WAITING_FOR_HUMAN':'APPROVED';
+      if(current.status!==required){
+        throw new Error('Status posta #'+id+' zmienił się na '+current.status+'. Odśwież Review; nic nie zostało opublikowane przez ten przycisk.');
+      }
+      if(publish&&!confirm('Opublikować post #'+id+' na stronie Facebook przypisanej do profilu '+c().state.profileId+'?'))return;
       if(approve)await c().api('/api/posts/'+id+'/status',{method:'PATCH',body:JSON.stringify({status:'APPROVED'})});
       else{
         const result=await c().api('/api/posts/'+id+'/publish',{method:'POST'});
-        if(!result.ok)throw new Error('Niepotwierdzona publikacja, sprawdź status przed ponowieniem.');
+        if(!result.ok)throw new Error('Publikacja nie została potwierdzona. Sprawdź status przed ponowieniem.');
       }
       c().toast(approve?'Post zatwierdzony':'Post opublikowany');
-      await c().refresh();
     }catch(err){c().toast(err.message||'Operacja nie powiodła się');}
-    finally{button.disabled=false;}
+    finally{
+      await c().refresh().catch(()=>{});
+      button.disabled=false;
+    }
   }
 
   function openImageGenerator(){
