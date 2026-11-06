@@ -25,6 +25,7 @@
     if(!connection){
       c().toast('Najpierw podłącz i wybierz stronę Facebook w System → Integracje');
       c().switchView('settings');
+      document.querySelector('[data-system-target="connections"]')?.click();
       return;
     }
     const dialog=$('postComposerDialog');
@@ -192,6 +193,7 @@
     const mount=$('libraryGenerationMount');
     mount.hidden=false;
     renderGenerator();
+    if($('quickImageReturn'))$('quickImageReturn').hidden=!resumePost;
     $('quickImagePrompt')?.focus();
   }
   function renderGenerator(){
@@ -208,7 +210,7 @@
       (templates.length>1?'<label>Silnik<select id="quickImageTemplate">'+templates.map(t=>'<option value="'+escape(t.id)+'">'+escape(t.name)+'</option>').join('')+'</select></label>':'')+
       '<label>Opis obrazu<textarea id="quickImagePrompt" rows="4" placeholder="Np. Fotorealistyczny kadr Alp zimą, miękkie światło"></textarea></label>'+
       '<div class="quick-image-options"><label>Format<select id="quickImageFormat"><option value="post">Post 4:5</option><option value="square">Kwadrat 1:1</option><option value="story">Relacja 9:16</option><option value="landscape">Poziomy 16:9</option></select></label>'+
-      (modelNames.length>1?'<label>Model<select id="quickImageModel">'+modelNames.map(x=>'<option value="'+escape(x)+'">'+escape(x)+'</option>').join('')+'</select></label>':'')+'</div>'+
+      (modelNames.length>1?'<label>Model<select id="quickImageModel">'+modelNames.map(x=>'<option value="'+escape(x)+'" '+(x===(templates[0]?.defaults||{}).UNET_MODEL?'selected':'')+'>'+escape(x)+'</option>').join('')+'</select></label>':'')+'</div>'+
       '<div class="integration-actions"><button id="quickImageGenerate" class="button primary" type="button">Generuj obraz</button>'+
       '<button id="quickImageReturn" class="button secondary" type="button" '+(resumePost?'':'hidden')+'>Wróć do posta</button>'+
       '<span id="quickImageStatus" role="status">Gotowe do generacji</span></div></div>';
