@@ -40,3 +40,7 @@
  #createPostBtn{order:-1}
  .topbar .actions{justify-content:flex-start}
 }
+
+.post-composer-preview{min-height:46px;display:flex;align-items:center;justify-content:center;background:var(--panel2);border:1px dashed var(--line);border-radius:11px;padding:8px;color:var(--muted);font-size:12px}
+.post-composer-preview img{width:100%;max-height:190px;object-fit:contain;border-radius:7px}
+#quickImageReturn[hidden]{display:none}
