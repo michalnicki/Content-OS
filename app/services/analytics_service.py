@@ -99,6 +99,10 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
                     "performance_confidence":x.get("performance_confidence"),
                     "market_score":x.get("market_score"),
                     "market_confidence":x.get("market_confidence"),
+                    "market_influence":x.get("market_influence"),
+                    "trend_status":x.get("trend_status"),
+                    "trend_direction":x.get("trend_direction"),
+                    "trend_confirmed":x.get("trend_confirmed"),
                     "feedback_score":x.get("feedback_score"),
                     "sources":x.get("sources") or [],
                     "events":x.get("events") or [],
@@ -126,10 +130,27 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
     usd_revenue=round(revenue_by_currency.get("USD",0.0),2)
     revenue_per_1000_views=round((usd_revenue/total_views)*1000,2) if total_views>0 and usd_revenue>0 else 0.0
 
-    signals=db.scalars(select(ResearchSignal).where(
+    signal_rows=db.scalars(select(ResearchSignal).where(
         ResearchSignal.profile_id==profile_id,
         ResearchSignal.observed_at>=now-timedelta(days=14)
-    ).order_by(ResearchSignal.score.desc().nullslast()).limit(12)).all()
+    ).order_by(ResearchSignal.observed_at.desc())).all()
+    latest_signals={}
+    for signal in signal_rows:
+        key=(
+            str(signal.source or "").strip().casefold(),
+            " ".join(str(signal.topic or "").split()).strip().casefold(),
+            signal.valid_from.isoformat() if signal.valid_from else "",
+        )
+        if key not in latest_signals:
+            latest_signals[key]=signal
+    signals=sorted(
+        latest_signals.values(),
+        key=lambda s:(
+            float(s.score) if s.score is not None else -1.0,
+            s.observed_at,
+        ),
+        reverse=True,
+    )[:12]
 
     return {
         "profile_id":profile_id,"window_days":days,
@@ -150,7 +171,7 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
         "calendar_coverage_days":coverage_days,
         "strategy":strategy_summary,
         "signals":[{"source":s.source,"topic":s.topic,"score":s.score,"confidence":s.confidence,
-                    "valid_from":s.valid_from,"summary":s.summary} for s in signals],
+                    "valid_from":s.valid_from,"observed_at":s.observed_at,"summary":s.summary} for s in signals],
         "business":{
             "events":len(business_rows),
             "funnel":dict(funnel),

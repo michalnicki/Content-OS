@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import AdCreative, AdPerformanceSnapshot, BusinessEvent, EditorialSlot, PerformanceSnapshot, Post, ProfilePolicy, ResearchSignal, ReviewFeedback
+from ..research.trend_assessor import TREND_SIGNAL_TYPES, assess_trends
 from .time_utils import utc_naive_to_local
 
 def _safe(v, default=0.0):
@@ -49,6 +50,31 @@ def _format_key(value: str) -> str:
     if "reel" in v:
         return "reel"
     return "photo"
+
+def _trend_influence(status: str, confirmed: bool) -> float:
+    # Strategy consumes the assessed Trend Engine state instead of independently
+    # promoting raw provider scores. Unconfirmed evidence can still support
+    # exploration, but cannot influence the plan like a corroborated trend.
+    base={
+        "BREAKOUT":1.00,
+        "TRENDING":0.85,
+        "RISING":0.65,
+        "WATCH":0.25,
+        "COOLING":-0.35,
+        "NOT_TRENDING":0.0,
+    }.get(str(status or "").upper(),0.0)
+    if confirmed:
+        return base
+    status=str(status or "").upper()
+    if status in {"BREAKOUT","TRENDING"}:
+        return 0.0
+    if status=="RISING":
+        return base*0.40
+    if status=="WATCH":
+        return base*0.30
+    if status=="COOLING":
+        return base*0.50
+    return 0.0
 
 def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
     now=datetime.utcnow()
@@ -101,19 +127,35 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         dedupe_key=(sig.source,_theme_key(sig.topic),sig.valid_from.isoformat() if sig.valid_from else "")
         if dedupe_key not in latest_signals or latest_signals[dedupe_key].observed_at<sig.observed_at:
             latest_signals[dedupe_key]=sig
-    market=defaultdict(lambda:{"score":0.0,"confidence":0.0,"sources":set(),"events":[],"signal_ids":set()})
-    for sig in latest_signals.values():
-        if sig.signal_type=="historical_performance":
-            continue
-        key=_theme_key(sig.topic)
-        conf=max(0.0,min(1.0,_safe(sig.confidence,0.5)))
-        score=max(0.0,_safe(sig.score,0.0))
+
+    market=defaultdict(lambda:{
+        "score":0.0,"confidence":0.0,"sources":set(),"events":[],"signal_ids":set(),
+        "status":"NOT_TRENDING","direction":"stable","confirmed":False,"influence":0.0,
+    })
+    region=(policy.region if policy else None) or None
+    assessed=assess_trends(db,profile_id,window_days=120,region=region,limit=100)
+    for trend in assessed.get("items") or []:
+        key=_theme_key(trend.get("canonical_topic") or trend.get("topic"))
         m=market[key]
+        m["score"]=max(m["score"],max(0.0,min(100.0,_safe(trend.get("trend_score"),0.0))))
+        m["confidence"]=max(m["confidence"],max(0.0,min(1.0,_safe(trend.get("confidence"),0.0))))
+        m["sources"].update(trend.get("sources") or [])
+        m["signal_ids"].update(trend.get("signal_ids") or [])
+        m["status"]=str(trend.get("status") or "NOT_TRENDING")
+        m["direction"]=str(trend.get("direction") or "stable")
+        m["confirmed"]=bool(trend.get("confirmed"))
+        m["influence"]=_trend_influence(m["status"],m["confirmed"])
+
+    # Calendar evidence remains a separate editorial-context bonus. It should
+    # not inflate the 0..100 Trend Score or duplicate trend-provider evidence.
+    for sig in latest_signals.values():
+        if (sig.signal_type or "").lower() not in {"public_holiday","calendar_event"}:
+            continue
         freshness=_signal_freshness(sig,now)
         if freshness<=0:
             continue
-        m["score"]+=score*conf*freshness
-        m["confidence"]=max(m["confidence"],conf*freshness)
+        key=_theme_key(sig.topic)
+        m=market[key]
         m["sources"].add(sig.source)
         m["signal_ids"].add(sig.id)
         if sig.valid_from:
@@ -190,15 +232,23 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         candidates[r["theme"]]={
             "theme":r["theme"],"performance_score":r["performance_score"],
             "performance_confidence":r["confidence"],"market_score":0.0,
-            "market_confidence":0.0,"sources":[],"events":[],"signal_ids":[]
+            "market_confidence":0.0,"market_influence":0.0,"trend_status":"NOT_TRENDING",
+            "trend_direction":"stable","trend_confirmed":False,
+            "sources":[],"events":[],"signal_ids":[]
         }
     for theme,m in market.items():
         row=candidates.setdefault(theme,{"theme":theme,"performance_score":0.0,"performance_confidence":0.0,
-                                          "market_score":0.0,"market_confidence":0.0,"sources":[],"events":[]})
-        row["market_score"]=round(m["score"],4)
+                                          "market_score":0.0,"market_confidence":0.0,"market_influence":0.0,
+                                          "trend_status":"NOT_TRENDING","trend_direction":"stable",
+                                          "trend_confirmed":False,"sources":[],"events":[],"signal_ids":[]})
+        row["market_score"]=round(max(0.0,min(100.0,m["score"])),2)
         row["market_confidence"]=round(m["confidence"],3)
+        row["market_influence"]=round(m["influence"],3)
+        row["trend_status"]=m["status"]
+        row["trend_direction"]=m["direction"]
+        row["trend_confirmed"]=m["confirmed"]
         row["sources"]=sorted(m["sources"])
-        row["events"]=sorted(m["events"])
+        row["events"]=sorted(set(m["events"]))
         row["signal_ids"]=sorted(m["signal_ids"])
 
     for row in candidates.values():
@@ -226,9 +276,15 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         row["paid_confidence"]=round(paid_confidence,3)
         row["paid_roas"]=round(roas,3)
         row["paid_cpa"]=round(cpa,2)
+        market_component=(
+            row["market_influence"]
+            * math.log1p(max(0.0,row["market_score"]))
+            * max(0.0,row["market_confidence"])
+        )
+        row["market_component"]=round(market_component,4)
         row["priority_score"]=round(
             owned_weight*row["performance_score"]
-            + market_weight*math.log1p(row["market_score"])
+            + market_weight*market_component
             + exploration_bonus + event_bonus + 0.35*feedback
             + 0.25*business_confidence*business_score
             + 0.20*paid_confidence*paid_score,
@@ -336,7 +392,7 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         target_posts+=max(1,round(partial*remainder/7))
     target_posts=max(1,target_posts)
     proven=[x for x in ordered if x["performance_confidence"]>=0.5]
-    adjacent=[x for x in ordered if 0<x["performance_confidence"]<0.5 or x["market_score"]>0]
+    adjacent=[x for x in ordered if 0<x["performance_confidence"]<0.5 or x["market_influence"]>0 or x["events"]]
     allocation={
         "proven": round(target_posts*0.60) if proven else 0,
         "adjacent": round(target_posts*0.25) if adjacent else round(target_posts*0.65),

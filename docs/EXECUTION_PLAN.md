@@ -56,7 +56,8 @@ Rules:
 - synthesize evidence before Strategy;
 - never promote a single noisy source into a “trend”;
 - topic discovery must expand beyond static profile description;
-- stale signals decay.
+- stale signals decay;
+- Strategy consumes the deterministic Trend Engine assessment (status, 0-100 score, confidence, confirmation and direction) instead of independently summing raw provider scores; raw provider rows remain provenance/evidence, while verified calendar events remain separate editorial context.
 
 ## Stage D — performance learning
 1. Ingest IG/FB snapshots repeatedly, preserving comparable observation windows.
