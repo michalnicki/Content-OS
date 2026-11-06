@@ -36,7 +36,8 @@ window.renderVisualCalendar=function(){
       const post=item.post_id?state.posts.find(p=>p.id===item.post_id):null;
       const asset=(post?.assets||[])[0]||null;
       const thumb=asset?'<img src="/api/assets/'+asset.id+'/preview" loading="lazy" alt="">':'<div class="calendar-item-placeholder">'+(String(item.status||'').toLowerCase().includes('waiting')?'R':'•')+'</div>';
-      html+='<button class="calendar-item '+statusClass(item.status)+'" draggable="true" data-kind="'+item.kind+'" data-id="'+item.id+'" data-at="'+esc(item.at)+'" onclick="openCalendarDetail(\''+item.kind+'\','+item.id+')" title="'+esc(item.status+' · '+(item.objective||''))+'">';
+      const canDrag=(item.kind==='post'&&['SCHEDULED','APPROVED'].includes(item.status))||(item.kind==='slot'&&!['PUBLISHED','CANCELLED','REJECTED'].includes(item.status));
+      html+='<button class="calendar-item '+statusClass(item.status)+'" draggable="'+canDrag+'" data-kind="'+item.kind+'" data-id="'+item.id+'" data-at="'+esc(item.at)+'" onclick="openCalendarDetail(\''+item.kind+'\','+item.id+')" title="'+esc(item.status+' · '+(item.objective||''))+'">';
       html+='<div class="calendar-item-thumb">'+thumb+'</div><div class="calendar-item-copy">';
       html+='<span class="calendar-item-time">'+new Intl.DateTimeFormat('pl-PL',{hour:'2-digit',minute:'2-digit'}).format(new Date(item.at))+'</span>';
       html+='<strong>'+esc(item.theme||'Post')+'</strong>';
@@ -76,17 +77,19 @@ function bindCalendarDragDrop(root){
     day.addEventListener('drop',async e=>{
       e.preventDefault();day.classList.remove('drag-over');
       if(!payload)return;
-      const nextAt=sameClockOnDate(payload.at,day.dataset.date);
+      const oldClock=sameClockOnDate(payload.at,day.dataset.date).slice(11,16);
+      const clock=prompt('Godzina publikacji na '+day.dataset.date+' (HH:MM):',oldClock);
+      if(clock===null)return;
+      if(!/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(clock.trim())){toast('Godzina musi mieć format HH:MM');return;}
+      const nextAt=day.dataset.date+'T'+clock.trim()+':00';
       try{
         if(payload.kind==='slot'){
           await api('/api/slots/'+payload.id+'/schedule',{method:'PATCH',body:JSON.stringify({scheduled_for:nextAt})});
-        }else{
-          await api('/api/posts/'+payload.id,{method:'PATCH',body:JSON.stringify({publish_at:nextAt})});
-        }
-        toast('Termin zmieniony');
-        state.calendar=await api('/api/calendar/'+state.profileId+'?month='+encodeURIComponent(state.calendarMonth));
-        state.posts=await api('/api/posts?profile_id='+encodeURIComponent(state.profileId));
-        window.renderVisualCalendar();
+        }else if(payload.kind==='post'){
+          await api('/api/posts/'+payload.id+'/reschedule',{method:'PATCH',body:JSON.stringify({scheduled_for:nextAt})});
+        }else{return;}
+        toast('Termin i godzina zmienione');
+        await refresh();
       }catch(err){toast(err.message||'Nie udało się zmienić terminu');}
     });
   });
@@ -98,11 +101,45 @@ window.openCalendarDetail=function(kind,id){
   const preview=assets.length?'<div class="calendar-detail-media">'+assets.map(a=>'<img src="/api/assets/'+a.id+'/preview" alt="'+esc(a.filename)+'">').join('')+'</div>':'<div class="calendar-detail-empty">Materiał jest jeszcze w produkcji albo nie został przypisany.</div>';
   const copy=post?.caption?'<div class="calendar-detail-section"><span>Copy</span><p>'+esc(post.caption)+'</p></div>':'';
   const root=document.getElementById('calendarDrawerContent'); if(!root)return;
+  const canManage=!!post&&['SCHEDULED','APPROVED','WAITING_FOR_HUMAN','ERROR'].includes(post.status);
+  const timeValue=String(item.at||'').slice(0,16);
+  const actions=canManage?'<div class="calendar-manage-post"><label>Termin i godzina <input type="datetime-local" id="calendarPostDate" value="'+esc(timeValue)+'"></label>'+
+    '<div class="calendar-manage-actions">'+
+    (['SCHEDULED','APPROVED'].includes(post.status)?'<button class="button secondary" data-calendar-action="reschedule">Zmień termin</button><button class="button primary" data-calendar-action="publish">Opublikuj teraz</button>':'')+
+    '<button class="button danger" data-calendar-action="cancel">Usuń z planu</button></div>'+
+    '<p id="calendarPostActionStatus" role="status">Plan Content OS. To nie oznacza jeszcze wpisu w terminarzu Meta.</p></div>':'';
   root.innerHTML=preview+'<div class="asset-detail-body"><div class="asset-detail-title"><div><span class="eyebrow">'+esc(item.platform||'CONTENT OS')+'</span><h3>'+esc(item.theme||'Post')+'</h3></div><span class="asset-state '+statusClass(item.status)+'">'+esc(item.status||'')+'</span></div>'+
   '<div class="asset-detail-kpis"><article><span>Termin</span><strong>'+esc(new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(item.at)))+'</strong></article><article><span>Format</span><strong>'+esc(item.format||'—')+'</strong></article><article><span>Cel</span><strong>'+esc(item.objective||'—')+'</strong></article></div>'+
   copy+'<div class="calendar-detail-section"><span>Stan pipeline</span><p>'+esc(item.status||'')+'</p></div>'+
   (item.lane?'<div class="calendar-detail-section"><span>Strategia</span><p>Lane: '+esc(item.lane)+'</p></div>':'')+
-  '</div>';
+  actions+'</div>';
+  if(canManage){
+    root.querySelectorAll('[data-calendar-action]').forEach(button=>button.addEventListener('click',async()=>{
+      const action=button.dataset.calendarAction, status=document.getElementById('calendarPostActionStatus');
+      const current=state.posts.find(p=>p.id===post.id);
+      if(!current||current.profile_id!==state.profileId){toast('Zmieniono profil, odśwież kalendarz');return;}
+      if(action==='cancel'&&!confirm('Usunąć ten post z planu Content OS? Materiał i copy pozostaną w historii.'))return;
+      if(action==='publish'&&!confirm('Opublikować teraz na Facebooku? To jest rzeczywiste działanie.'))return;
+      const at=document.getElementById('calendarPostDate')?.value;
+      if(action==='reschedule'&&!at){status.textContent='Wybierz datę i godzinę.';return;}
+      button.disabled=true;
+      try{
+        const fresh=await api('/api/posts/'+post.id);
+        if(fresh.profile_id!==state.profileId)throw new Error('Nieprawidłowy profil.');
+        const endpoint=action==='reschedule'?'/reschedule':action==='publish'?'/publish-now':'/cancel';
+        const method=action==='reschedule'?'PATCH':'POST';
+        const response=await api('/api/posts/'+post.id+endpoint,{
+          method,
+          ...(action==='reschedule'?{body:JSON.stringify({scheduled_for:at})}:{})
+        });
+        if(action==='publish'&&!response.ok)throw new Error('Facebook nie potwierdził publikacji. Sprawdź stan i próby wysyłki przed ponowieniem.');
+        window.closeCalendarDetail();
+        await refresh();
+        toast(action==='cancel'?'Usunięto z planu':action==='publish'?'Opublikowano':'Termin zmieniony');
+      }catch(err){status.textContent=err.message||'Nie udało się wykonać działania';await refresh().catch(()=>{});}
+      finally{button.disabled=false;}
+    }));
+  }
   document.getElementById('calendarModal')?.classList.add('open');
   document.getElementById('calendarModal')?.setAttribute('aria-hidden','false');
 };
