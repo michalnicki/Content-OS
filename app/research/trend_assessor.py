@@ -252,19 +252,24 @@ def _assess_cluster(rows: list[ResearchSignal], now: datetime) -> dict | None:
     )
 
     source_factor = 0.65 if source_count == 1 else 0.85 if source_count == 2 else 1.0
-    history_factor = 1.0 if _series_momentum(rows) else 0.90
+    # Cross-source confidence describes the quality and freshness of the current
+    # evidence. Historical observations belong to momentum, so absence of
+    # history must not penalize whether fresh independent sources corroborate.
     confidence = _clamp(
         (sum(confidences) / max(1, len(confidences)))
         * (sum(freshness_values) / max(1, len(freshness_values)))
-        * source_factor
-        * history_factor,
+        * source_factor,
         0.0,
         1.0,
     )
-    confirmed = source_count >= 2 and confidence >= 0.55
+    rounded_confidence = round(confidence, 3)
+    confirmed = source_count >= 2 and rounded_confidence >= 0.55
 
+    # Show only the newest evidence from each independent source. Repeated
+    # collection runs remain in signal_ids/history but do not duplicate the
+    # user-facing evidence list.
     evidence_rows = sorted(
-        rows,
+        latest,
         key=lambda x: (x.observed_at, _safe_float(x.score), _safe_float(x.confidence)),
         reverse=True,
     )[:8]
@@ -275,7 +280,7 @@ def _assess_cluster(rows: list[ResearchSignal], now: datetime) -> dict | None:
         "status": _status(trend_score, direction, confirmed),
         "direction": direction,
         "trend_score": round(trend_score, 2),
-        "confidence": round(confidence, 3),
+        "confidence": rounded_confidence,
         "confirmed": confirmed,
         "source_count": source_count,
         "sources": sorted({row.source for row in latest}),
