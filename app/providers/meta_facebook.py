@@ -130,7 +130,7 @@ class MetaFacebookProvider(ProviderAdapter):
                     pages.append(page)
                     seen_ids.add(page_id)
             cursor=str(((data.get("paging") or {}).get("cursors") or {}).get("after") or "")
-            if not cursor or cursor in seen_cursors or not data.get("data"):
+            if not (data.get("paging") or {}).get("next") or not cursor or cursor in seen_cursors or not data.get("data"):
                 return pages
             seen_cursors.add(cursor)
             after=cursor
