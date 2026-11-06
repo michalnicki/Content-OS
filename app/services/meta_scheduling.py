@@ -56,8 +56,9 @@ def scheduled_attempt(db: Session, post: Post) -> PublicationAttempt | None:
 
 
 def schedule_page(db: Session, post: Post) -> dict:
-    if post.status not in {PipelineStatus.WAITING_FOR_HUMAN.value, PipelineStatus.APPROVED.value}:
-        raise ValueError("Do planowania Meta wymagany jest zatwierdzony lub nowy post.")
+    if post.status not in {PipelineStatus.WAITING_FOR_HUMAN.value, PipelineStatus.APPROVED.value,
+                           PipelineStatus.SCHEDULED.value}:
+        raise ValueError("Nie można zaplanować w Meta posta o obecnym statusie.")
     if "facebook" not in json.loads(post.platforms or "[]") or len(json.loads(post.platforms or "[]")) != 1:
         raise ValueError("Planowanie Meta dotyczy posta kierowanego tylko na Facebooka.")
     if not post.publish_at:
@@ -67,8 +68,8 @@ def schedule_page(db: Session, post: Post) -> dict:
         raise ValueError("Publikowanie dla tego profilu jest wyłączone.")
     epoch = _epoch(db, post, post.publish_at)
     existing = _attempt(db, post)
-    if existing:
-        raise ValueError("Ten post ma już próbę wysyłki. Sprawdź ją przed kolejnym planowaniem.")
+    if existing and existing.status not in {"PENDING", "STAGED", "STAGING_RETRY", "FAILED"}:
+        raise ValueError("Post ma rozpoczętą lub niejednoznaczną publikację. Najpierw wyjaśnij jej stan.")
     links = sorted(post.asset_links, key=lambda x: x.position)
     if len(links) > 1 or any(x.asset.media_type != "image" for x in links):
         raise ValueError("Planowanie Meta obsługuje obecnie tekst lub jedno zdjęcie.")
@@ -76,12 +77,15 @@ def schedule_page(db: Session, post: Post) -> dict:
     if links:
         # No Meta request has started; failure here keeps draft untouched.
         image_url = publisher.prepare_media_urls(post.profile_id, "facebook", [links[0].asset.path])[0]
-    attempt = PublicationAttempt(
+    attempt = existing or PublicationAttempt(
         post_id=post.id, profile_id=post.profile_id, platform="facebook",
-        status=REMOTE_MUTATING, attempts=1,
-        staged_urls_json=json.dumps([image_url] if image_url else []),
-        started_at=datetime.utcnow(),
     )
+    attempt.status = REMOTE_MUTATING
+    attempt.attempts = (attempt.attempts or 0) + 1
+    attempt.staged_urls_json = json.dumps([image_url] if image_url else [])
+    attempt.started_at = datetime.utcnow()
+    attempt.not_before = None
+    attempt.error = ""
     db.add(attempt)
     db.commit()  # Persist ambiguity guard BEFORE external write.
     try:
@@ -92,7 +96,7 @@ def schedule_page(db: Session, post: Post) -> dict:
         db.rollback()
         attempt = db.get(PublicationAttempt, attempt.id)
         attempt.status = "UNKNOWN"
-        attempt.error = str(exc)[:1000]
+        attempt.error = "Meta outcome not confirmed; manual reconciliation required"
         attempt.finished_at = datetime.utcnow()
         post = db.get(Post, post.id)
         post.status = PipelineStatus.PUBLISH_UNKNOWN.value
@@ -183,7 +187,7 @@ def _mark_unknown(db: Session, post_id: int, attempt_id: int, exc: Exception) ->
     attempt = db.get(PublicationAttempt, attempt_id)
     post = db.get(Post, post_id)
     attempt.status = "UNKNOWN"
-    attempt.error = str(exc)[:1000]
+    attempt.error = "Meta outcome not confirmed; manual reconciliation required"
     post.status = PipelineStatus.PUBLISH_UNKNOWN.value
     db.add(attempt)
     db.add(post)
