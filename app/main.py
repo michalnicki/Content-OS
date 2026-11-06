@@ -1019,9 +1019,19 @@ def comfy_generation_options(
 ):
     workspace_scope.require_profile(db, context, profile_id)
     try:
-        return comfy_engine.generation_options()
+        return {"available": True, **comfy_engine.generation_options()}
     except Exception as exc:
-        raise HTTPException(502, str(exc)) from exc
+        return {
+            "available": False,
+            "error": str(exc),
+            "unet_models": [],
+            "checkpoints": [],
+            "vae_models": [],
+            "clip_models": [],
+            "loras": [],
+            "samplers": [],
+            "schedulers": [],
+        }
 
 
 @app.post("/api/profiles/{profile_id}/comfy/generate")
