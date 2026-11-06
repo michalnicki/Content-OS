@@ -30,8 +30,17 @@ def configured_profiles(platform: str) -> list[str]:
     return out
 
 
-def provider_connection_account(profile_id: str | None, platform: str) -> dict[str, Any]:
-    """Resolve runtime account data from browser-safe ProviderConnection + server secret store."""
+def provider_connection_account(
+    profile_id: str | None,
+    platform: str,
+    *,
+    required_capability: str = "",
+) -> dict[str, Any]:
+    """Resolve runtime account data from ProviderConnection + server secret store.
+
+    When required_capability is set, only a connected ProviderConnection that explicitly
+    grants that capability is eligible. Publishing code uses this to avoid legacy/env fallbacks.
+    """
     if not profile_id:
         return {}
     try:
@@ -50,6 +59,13 @@ def provider_connection_account(profile_id: str | None, platform: str) -> dict[s
                 ).order_by(ProviderConnection.updated_at.desc()).limit(1))
                 if not row:
                     return {}
+                if required_capability:
+                    try:
+                        capabilities=json.loads(row.capabilities_json or "[]")
+                    except Exception:
+                        capabilities=[]
+                    if required_capability not in capabilities:
+                        return {}
                 secret=provider_secret_store.get(row.token_reference)
                 try:
                     metadata=json.loads(row.metadata_json or "{}")
