@@ -1055,10 +1055,11 @@ def comfy_generate(
             inputs=payload.inputs,
             client_id=f"content-os-{context.workspace_id}-{profile_id}",
         )
+        generation_debug = result.pop("generation_debug")
         workspace_scope.record_audit(
             db, context, action="comfy.generation_queued",
             entity_type=f"comfy_prompt:{profile_id}", entity_id=result["prompt_id"],
-            detail={"profile_id": profile_id, "template_id": payload.template_id},
+            detail={"profile_id": profile_id, "template_id": payload.template_id, **generation_debug},
         )
         db.commit()
         return result

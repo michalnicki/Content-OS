@@ -670,6 +670,11 @@ async function generateComfyAsset(){
   try{
     clearComfyPreviewUrls();
     state.comfyPrompt=await api('/api/profiles/'+encodeURIComponent(state.profileId)+'/comfy/generate',{method:'POST',body:JSON.stringify(body)});
+    // Manual generations are independent by default; preserve the submitted
+    // job in state for preview/collection, not its prompts in the next form.
+    if($('#comfyPositivePrompt'))$('#comfyPositivePrompt').value='';
+    if($('#comfyNegativePrompt'))$('#comfyNegativePrompt').value='';
+    if($('#comfySeed'))$('#comfySeed').value='';
     renderComfyEngine();
     startComfyPolling();
     toast('Job wysłany do ComfyUI');
