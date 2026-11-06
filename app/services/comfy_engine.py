@@ -174,6 +174,10 @@ def render_template(
 ) -> dict[str, Any]:
     path = _template_path(template_id)
     base = copy.deepcopy(_load(path))
+    # A manual generation must consume the current request, never a hard-coded
+    # prompt left in a locally edited workflow export.
+    if "POSITIVE_PROMPT" not in _tokens(base):
+        raise ValueError("Workflow nie ma slotu {{POSITIVE_PROMPT}}. Zaktualizuj szablon ComfyUI.")
     effective_seed = int(seed) if seed is not None else secrets.randbelow(2**63)
     mapping: dict[str, Any] = {
         "{{POSITIVE_PROMPT}}": positive_prompt,
@@ -191,6 +195,8 @@ def render_template(
             continue
         if not token.startswith("{{"):
             token = "{{" + token.strip("{}") + "}}"
+        if token in {"{{POSITIVE_PROMPT}}", "{{NEGATIVE_PROMPT}}", "{{SEED}}", "{{FILENAME_PREFIX}}"}:
+            raise ValueError("Reserved ComfyUI slot cannot be overwritten through inputs: " + token)
         mapping[token] = value
 
     rendered = _replace(base, mapping)
@@ -222,6 +228,28 @@ def submit(
         height=height,
         inputs=inputs,
     )
+    # Keep a local snapshot of exactly what was submitted, rather than assuming
+    # the requested text was rendered unchanged by the workflow.
+    template = _load(_template_path(template_id))
+    def rendered_prompt(slot: str) -> str:
+        texts = []
+        for node_id, node in template.items():
+            if not isinstance(node, dict):
+                continue
+            template_text = (node.get("inputs") or {}).get("text")
+            if not isinstance(template_text, str) or "{{" + slot + "}}" not in template_text:
+                continue
+            resolved = (workflow.get(node_id, {}).get("inputs") or {}).get("text")
+            if isinstance(resolved, str):
+                texts.append(resolved)
+        return "\n".join(texts)
+
+    resolved_seed = next((
+        node["inputs"]["seed"]
+        for node in workflow.values()
+        if isinstance(node, dict) and isinstance(node.get("inputs"), dict)
+        and isinstance(node["inputs"].get("seed"), int)
+    ), seed)
     result = comfyui_api.queue_prompt(workflow, client_id=client_id)
     prompt_id = str(result.get("prompt_id") or "")
     if not prompt_id:
@@ -231,6 +259,21 @@ def submit(
         "prompt_id": prompt_id,
         "number": result.get("number"),
         "status": "queued",
+        "generation_debug": {
+            "user_prompt": positive_prompt,
+            "final_positive_prompt": rendered_prompt("POSITIVE_PROMPT"),
+            "final_negative_prompt": rendered_prompt("NEGATIVE_PROMPT"),
+            "workflow": template_id,
+            "seed": resolved_seed,
+            "additional_instructions_source": "workflow_template" if (
+                rendered_prompt("POSITIVE_PROMPT") != positive_prompt
+                or rendered_prompt("NEGATIVE_PROMPT") != negative_prompt
+            ) else "none",
+            "settings": {
+                "width": width, "height": height,
+                "inputs": {k: v for k, v in (inputs or {}).items()},
+            },
+        },
     }
 
 
