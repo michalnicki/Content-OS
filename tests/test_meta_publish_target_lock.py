@@ -27,6 +27,7 @@ def test_publish_uses_only_selected_publish_capable_provider_connection():
         result = meta_api.publish_facebook_text("safe target", profile_id="brand")
 
     account.assert_called_with("brand", "meta", required_capability="publish")
+    assert account.call_count == 1
     assert result["id"] == "selected-page_123"
     args, kwargs = request.call_args
     assert "/selected-page/feed" in args[1]
