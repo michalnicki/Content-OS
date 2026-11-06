@@ -7,6 +7,7 @@ import hmac
 import os
 import hashlib
 import json
+import mimetypes
 import uuid
 from pathlib import Path
 from urllib.parse import urlencode
@@ -908,6 +909,35 @@ def comfy_prompt_status(
     _require_comfy_prompt(db, context, profile_id, prompt_id)
     try:
         return comfy_engine.inspect(prompt_id)
+    except Exception as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
+@app.get("/api/profiles/{profile_id}/comfy/prompts/{prompt_id}/outputs/{output_index}")
+def comfy_prompt_output(
+    profile_id: str,
+    prompt_id: str,
+    output_index: int,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_profile(db, context, profile_id)
+    _require_comfy_prompt(db, context, profile_id, prompt_id)
+    try:
+        state = comfy_engine.inspect(prompt_id)
+        outputs = state.get("outputs") or []
+        if output_index < 0 or output_index >= len(outputs):
+            raise HTTPException(404, "ComfyUI output not found")
+        info = outputs[output_index]
+        payload = comfyui_api.fetch_output(info)
+        filename = str(info.get("filename") or "output.bin")
+        media_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        return Response(content=payload, media_type=media_type, headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": f'inline; filename="{Path(filename).name}"',
+        })
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(502, str(exc)) from exc
 

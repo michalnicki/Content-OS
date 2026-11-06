@@ -199,3 +199,30 @@ def test_blank_seed_becomes_valid_random_integer(tmp_path, monkeypatch):
     generated_seed = rendered["1"]["inputs"]["seed"]
     assert isinstance(generated_seed, int)
     assert 0 <= generated_seed < 2**63
+
+
+def test_preview_output_uses_existing_comfy_fetch_path(tmp_path, monkeypatch):
+    workflow_dir = tmp_path / "workflows"
+    workflow_dir.mkdir()
+    monkeypatch.setenv("COMFYUI_WORKFLOW_DIR", str(workflow_dir))
+
+    history_payload = {
+        "prompt-preview": {
+            "status": {"completed": True},
+            "outputs": {
+                "9": {
+                    "images": [{
+                        "filename": "preview.png",
+                        "subfolder": "content_os/demo",
+                        "type": "output",
+                    }]
+                }
+            },
+        }
+    }
+    with patch("app.services.comfy_engine.comfyui_api.history", return_value=history_payload):
+        state = comfy_engine.inspect("prompt-preview")
+
+    assert state["status"] == "completed"
+    assert state["outputs"][0]["filename"] == "preview.png"
+    assert state["outputs"][0]["kind"] == "images"
