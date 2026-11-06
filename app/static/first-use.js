@@ -112,14 +112,13 @@
         c().api('/api/scheduler/status'),
         c().api('/api/profiles/'+encodeURIComponent(c().state.profileId)+'/policy')
       ]);
-      const ready=!!scheduler.autopublish_enabled&&!!policy.publishing_enabled;
+      // Native Meta scheduling does NOT depend on Content OS's local scheduler.
+      const ready=!!policy.publishing_enabled;
       $('postComposerSchedule').disabled=!ready;
-      $('postComposerPublish').disabled=!policy.publishing_enabled;
-      $('postComposerSchedulerStatus').textContent=!policy.publishing_enabled
-        ? 'Publikowanie dla tego profilu jest wyłączone w System → Polityka profilu. Nadal możesz zapisać post do Review.'
-        : ready
-          ? 'Planowanie automatyczne jest aktywne. Wybrana godzina dotyczy strefy czasowej odbiorców profilu.'
-          : 'Planowanie automatyczne jest wyłączone. Post możesz zapisać do Review lub opublikować ręcznie.';
+      $('postComposerPublish').disabled=!ready;
+      $('postComposerSchedulerStatus').textContent=!ready
+        ? 'Publikowanie jest wyłączone w polityce profilu. Możesz zapisać post do Review.'
+        : 'Zaplanuj: zapisze post bezpośrednio w terminarzu Meta (20 minut do 29 dni). Godzina w strefie odbiorców profilu. Nie wymaga lokalnego autopublish.';
     }catch(_){
       $('postComposerSchedule').disabled=true;
       $('postComposerPublish').disabled=true;
@@ -156,10 +155,15 @@
         publish_at:mode==='schedule'?localTime:null
       };
       const post=await c().api('/api/posts',{method:'POST',body:JSON.stringify(payload)});
-      if(mode==='publish'||mode==='schedule'){
+      if(mode==='publish'){
         await c().api('/api/posts/'+post.id+'/status',{
-          method:'PATCH',body:JSON.stringify({status:mode==='publish'?'APPROVED':'SCHEDULED'})
+          method:'PATCH',body:JSON.stringify({status:'APPROVED'})
         });
+      }
+      if(mode==='schedule'){
+        composerFeedback('Zapisuję termin bezpośrednio na Facebooku i weryfikuję jego potwierdzenie…');
+        const scheduled=await c().api('/api/posts/'+post.id+'/facebook/schedule',{method:'POST'});
+        if(!scheduled.meta_scheduled)throw new Error('Meta nie potwierdziło zaplanowania. Sprawdź szczegóły posta.');
       }
       if(mode==='publish'){
         composerFeedback('Wysyłam post do Facebooka…');
@@ -171,7 +175,7 @@
       $('postComposerDialog').hidden=true;
       resumePost=false;
       lastGeneratedAssetId=null;
-      c().toast(mode==='publish'?'Post opublikowany':mode==='schedule'?'Post zaplanowany':'Post zapisany do Review');
+      c().toast(mode==='publish'?'Post opublikowany':mode==='schedule'?'Post zaplanowany na Facebooku':'Post zapisany do Review');
       await c().refresh();
       c().switchView(mode==='schedule'?'calendar':'dashboard');
     }catch(e){
