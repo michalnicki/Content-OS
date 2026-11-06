@@ -44,9 +44,10 @@ Provider hierarchy:
 - verified calendar/events: time-sensitive editorial context;
 - Google Trends via approved/available provider (currently SerpAPI where configured; official API gated);
 - Reddit Data API only with approved access;
-- Brave News Search when configured;
+- Brave Search explicit trend/breaking classifications plus Brave News Search when configured;
 - GDELT news momentum as public no-key fallback;
-- TikTok Research only if access is legitimately available; do not depend on it commercially.
+- TikTok API for Business Discovery for commercial trending search keywords when approved discovery access is configured;
+- TikTok Research only if research access is legitimately available; do not depend on it commercially.
 - Brave Search can provide lower-confidence public Reddit/TikTok discovery without pretending to expose platform engagement telemetry.
 
 Rules:
