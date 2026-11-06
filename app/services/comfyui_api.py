@@ -20,6 +20,14 @@ def status(test: bool = False) -> IntegrationStatus:
                              ["generowanie assetów", "workflow templates", "workflow queue", "historia outputów", "import do Library"])
 
 
+def object_info(node_class: str | None = None) -> dict[str, Any]:
+    path = "/object_info" + (f"/{node_class}" if node_class else "")
+    r = httpx.get(f"{base_url()}{path}", timeout=15)
+    r.raise_for_status()
+    data = r.json()
+    return data if isinstance(data, dict) else {}
+
+
 def queue_prompt(workflow: dict[str, Any], client_id: str | None = None) -> dict[str, Any]:
     payload: dict[str, Any] = {"prompt": workflow}
     if client_id:
