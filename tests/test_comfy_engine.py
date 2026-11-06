@@ -135,7 +135,9 @@ def test_unresolved_template_slot_is_rejected(tmp_path, monkeypatch):
     workflow_dir = tmp_path / "workflows"
     workflow_dir.mkdir()
     (workflow_dir / "broken.json").write_text(json.dumps({
-        "1": {"class_type": "TestNode", "inputs": {"value": "{{CUSTOM_REQUIRED}}"}}
+        "1": {"class_type": "TestNode", "inputs": {
+            "text": "{{POSITIVE_PROMPT}}", "value": "{{CUSTOM_REQUIRED}}",
+        }}
     }), encoding="utf-8")
     monkeypatch.setenv("COMFYUI_WORKFLOW_DIR", str(workflow_dir))
 
