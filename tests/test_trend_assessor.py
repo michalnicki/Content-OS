@@ -126,3 +126,32 @@ def test_region_scoped_gdelt_signal_is_allowed():
 
     result = assess_trends(db, "trend_profile", window_days=7, region="PL")
     assert len(result["items"]) == 1
+
+
+def test_fresh_three_source_brave_evidence_confirms_without_history():
+    db = _db()
+    now = datetime.utcnow()
+    _signal(db, "brave_news", "AI video", 55, 0.65, now, signal_type="news_momentum")
+    _signal(db, "brave_reddit", "AI video", 60, 0.52, now, signal_type="community_discovery")
+    _signal(db, "brave_tiktok", "AI video", 50, 0.48, now, signal_type="short_video_discovery")
+
+    item = assess_trends(db, "trend_profile", window_days=7)["items"][0]
+
+    assert item["source_count"] == 3
+    assert item["confirmed"] is True
+    assert item["confidence"] == 0.55
+    assert item["status"] == "WATCH"
+
+
+def test_evidence_list_uses_latest_row_per_source():
+    db = _db()
+    now = datetime.utcnow()
+    _signal(db, "brave_news", "AI video", 50, 0.60, now - timedelta(minutes=2), signal_type="news_momentum")
+    newest_news = _signal(db, "brave_news", "AI video", 55, 0.65, now, signal_type="news_momentum")
+    _signal(db, "brave_tiktok", "AI video", 50, 0.48, now, signal_type="short_video_discovery")
+
+    item = assess_trends(db, "trend_profile", window_days=7)["items"][0]
+
+    assert len(item["evidence"]) == 2
+    assert {row["source"] for row in item["evidence"]} == {"brave_news", "brave_tiktok"}
+    assert next(row for row in item["evidence"] if row["source"] == "brave_news")["id"] == newest_news.id
