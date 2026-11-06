@@ -240,7 +240,9 @@ window.renderAnalyticsDashboard=function(){
     const trials=(s.frequency_trials||[]).map(x=>'<span class="evidence-chip">'+esc(x.posts_per_week+' / tydz · '+x.weeks+' tyg · score '+Number(x.median_total_outcome||0).toFixed(0))+'</span>').join('');
     const themes=(s.top_themes||[]).map(x=>{
       const source=(x.sources||[]).join(', ')||'owned data';
-      return '<div class="evidence-row"><div><strong>'+esc(x.theme||'')+'</strong><span>'+esc(source)+'</span></div><div class="evidence-metrics"><span>perf '+Number(x.performance_score||0).toFixed(2)+'</span><span>market '+Number(x.market_score||0).toFixed(1)+'</span><span>feedback '+Number(x.feedback_score||0).toFixed(1)+'</span></div></div>';
+      const status=String(x.trend_status||'NOT_TRENDING');
+      const trend=status==='NOT_TRENDING'?'trend —':'trend '+Number(x.market_score||0).toFixed(0)+'/100 · '+status+(x.trend_confirmed?'':' · niepotw.');
+      return '<div class="evidence-row"><div><strong>'+esc(x.theme||'')+'</strong><span>'+esc(source)+'</span></div><div class="evidence-metrics"><span>perf '+Number(x.performance_score||0).toFixed(2)+'</span><span>'+esc(trend)+'</span><span>feedback '+Number(x.feedback_score||0).toFixed(1)+'</span></div></div>';
     }).join('');
     const formats=(s.format_performance||[]).map(x=>'<span class="evidence-chip">'+esc(x.format)+' · n='+Number(x.samples||0)+' · med '+Number(x.median_outcome||0).toFixed(0)+'</span>').join('');
     const timing=(s.timing_slots||[]).slice(0,4).map(x=>'<span class="evidence-chip">dzień '+Number(x.weekday)+', '+String(x.hour).padStart(2,'0')+':00 · n='+Number(x.samples||0)+'</span>').join('');
@@ -301,7 +303,9 @@ window.renderAnalyticsDashboard=function(){
     const formats=(s.format_performance||[]).slice(0,3);
     const rows=[];
     if(themes[0]){
-      rows.push({type:'theme',title:'Priorytet tematu',text:(themes[0].theme||'—'),note:'performance '+Number(themes[0].performance_score||0).toFixed(2)+' · market '+Number(themes[0].market_score||0).toFixed(1)});
+      const status=String(themes[0].trend_status||'NOT_TRENDING');
+      const trend=status==='NOT_TRENDING'?'trend —':'trend '+Number(themes[0].market_score||0).toFixed(0)+'/100 · '+status+(themes[0].trend_confirmed?'':' · niepotw.');
+      rows.push({type:'theme',title:'Priorytet tematu',text:(themes[0].theme||'—'),note:'performance '+Number(themes[0].performance_score||0).toFixed(2)+' · '+trend});
     }
     if(s.posts_per_week){
       rows.push({type:'pace',title:'Tempo publikacji',text:Number(s.posts_per_week).toLocaleString('pl-PL')+' / tydzień',note:(s.frequency_confidence||'low')+' confidence'});
@@ -309,9 +313,10 @@ window.renderAnalyticsDashboard=function(){
     if(formats[0]){
       rows.push({type:'format',title:'Najmocniejszy format',text:formats[0].format||'—',note:'n='+Number(formats[0].samples||0)+' · med '+Number(formats[0].median_outcome||0).toFixed(0)});
     }
-    const marketThemes=themes.filter(x=>Number(x.market_score||0)>0);
+    const marketThemes=themes.filter(x=>Number(x.market_influence||0)>0);
     if(marketThemes[0]){
-      rows.push({type:'trend',title:'Trend wpływa na plan',text:marketThemes[0].theme||'—',note:'market '+Number(marketThemes[0].market_score||0).toFixed(1)+' · źródła: '+((marketThemes[0].sources||[]).join(', ')||'research')});
+      const t=marketThemes[0], status=String(t.trend_status||'WATCH');
+      rows.push({type:'trend',title:'Trend wpływa na plan',text:t.theme||'—',note:'Trend Score '+Number(t.market_score||0).toFixed(0)+'/100 · '+status+(t.trend_confirmed?' · potwierdzony':' · niepotwierdzony')+' · źródła: '+((t.sources||[]).join(', ')||'research')});
     }
     impact.innerHTML=rows.length?rows.map(x=>'<div class="impact-row '+x.type+'"><span class="impact-dot"></span><div><span>'+esc(x.title)+'</span><strong>'+esc(x.text)+'</strong><small>'+esc(x.note)+'</small></div></div>').join(''):'<div class="analytics-empty-card"><strong>Strategia jeszcze się uczy</strong><span>Gdy pojawi się więcej danych, zobaczysz tutaj konkretne zmiany wynikające z trendów i performance.</span></div>';
   }
