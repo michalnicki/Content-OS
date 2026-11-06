@@ -5,7 +5,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from ..models import PipelineStatus, Post, PostAsset, Profile, ProfilePolicy
+from ..models import PipelineStatus, Post, PostAsset, Profile, ProfilePolicy, PublicationAttempt
 from . import publication_service
 from .time_utils import local_now
 
@@ -26,6 +26,15 @@ def run_due_once(db:Session,limit:int=10,workspace_id:str|None=None)->dict:
     candidates=db.scalars(stmt).unique().all()
     posts=[]
     for post in candidates:
+        # Meta-native scheduled posts are managed by Facebook, not by
+        # Content OS's local due-job scheduler.
+        remote=db.scalar(select(PublicationAttempt.id).where(
+            PublicationAttempt.post_id==post.id,
+            PublicationAttempt.platform=="facebook",
+            PublicationAttempt.status.in_(["REMOTE_SCHEDULED","REMOTE_CALL_STARTED","UNKNOWN","SUCCEEDED"]),
+        ))
+        if remote:
+            continue
         policy=db.get(ProfilePolicy,post.profile_id)
         now=local_now((policy.audience_timezone or policy.timezone) if policy else None)
         if post.publish_at<=now:

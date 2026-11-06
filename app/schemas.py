@@ -208,6 +208,7 @@ class PostOut(BaseModel):
     published_at: datetime | None
     created_at: datetime
     assets: list[AssetOut] = Field(default_factory=list)
+    meta_scheduled: bool = False
 
 class StatusUpdate(BaseModel):
     status: str

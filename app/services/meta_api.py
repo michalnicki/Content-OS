@@ -99,6 +99,120 @@ def publish_facebook_photo(image_url: str, caption: str = "", profile_id: str | 
     return _request("POST",f"{page}/photos",profile_id=profile_id,publish=True,params={"url":image_url,"caption":caption,"published":"true"})
 
 
+def upload_facebook_photo_file(local_path: str, *, profile_id: str,
+                               published: bool = True, caption: str = "") -> dict[str, Any]:
+    """Direct multipart upload to selected Page; never needs public R2 media URL."""
+    import mimetypes
+    from pathlib import Path
+    path = Path(local_path)
+    if not path.is_file():
+        raise FileNotFoundError("Nie znaleziono lokalnego zdjęcia: " + str(path))
+    account = _publish_cfg(profile_id)
+    page_id = account["page_id"]
+    if not page_id:
+        raise RuntimeError("Brak wybranej strony Facebook")
+    guessed = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    with path.open("rb") as source:
+        response = httpx.post(
+            f"{base()}/{page_id}/photos",
+            data={"access_token": account["access_token"], "published": str(published).lower(),
+                  "caption": caption if published else ""},
+            files={"source": (path.name, source, guessed)},
+            timeout=90,
+        )
+    if not response.is_success:
+        raise RuntimeError(f"Facebook odrzucił upload zdjęcia (HTTP {response.status_code}).")
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise RuntimeError("Facebook nie zwrócił poprawnej odpowiedzi po wysłaniu zdjęcia.") from exc
+    if not isinstance(data, dict) or not data.get("id"):
+        raise RuntimeError("Meta nie potwierdziło otrzymania zdjęcia.")
+    return data
+
+
+def publish_facebook_local_photo(local_path: str, caption: str = "",
+                                 profile_id: str | None = None) -> dict[str, Any]:
+    if not profile_id:
+        raise RuntimeError("Publikowanie wymaga wybranego profilu.")
+    return upload_facebook_photo_file(local_path, profile_id=profile_id,
+                                      published=True, caption=caption)
+
+
+def schedule_facebook_page_post(
+    message: str, scheduled_epoch: int, *, profile_id: str,
+    image_url: str = "", image_path: str = ""
+) -> dict[str, Any]:
+    """Create a real Meta-scheduled Page feed post, not a local queue item."""
+    page = _publish_cfg(profile_id)["page_id"]
+    if not page:
+        raise RuntimeError("No selected Facebook Page")
+    payload = {
+        "message": message,
+        "published": "false",
+        "scheduled_publish_time": str(scheduled_epoch),
+    }
+    if image_path or image_url:
+        # A photo upload alone does not create a Planner-visible feed post.
+        if image_path:
+            media = upload_facebook_photo_file(image_path, profile_id=profile_id, published=False)
+        else:
+            media = _request("POST", f"{page}/photos", profile_id=profile_id, publish=True,
+                             params={"url": image_url, "published": "false"})
+        media_id = str(media.get("id") or "")
+        if not media_id:
+            raise RuntimeError("Meta nie potwierdziło przygotowania zdjęcia")
+        import json
+        payload["attached_media"] = json.dumps([{"media_fbid": media_id}])
+    created = _request("POST", f"{page}/feed", profile_id=profile_id, publish=True, params=payload)
+    remote_id = str(created.get("id") or "")
+    if not remote_id:
+        raise RuntimeError("Meta nie zwróciło identyfikatora zaplanowanego posta")
+    checked = _request("GET", remote_id, profile_id=profile_id, publish=True,
+                       params={"fields": "id,is_published,scheduled_publish_time"})
+    if str(checked.get("id") or "") != remote_id or checked.get("is_published") is not False:
+        raise RuntimeError("Nie można potwierdzić zaplanowania posta w Meta")
+    actual = checked.get("scheduled_publish_time")
+    try:
+        exact = int(float(actual))
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("Meta nie zwróciło terminu zaplanowanej publikacji") from exc
+    if abs(exact-scheduled_epoch)>60:
+        raise RuntimeError("Meta zapisało inną godzinę publikacji")
+    return {"remote_post_id": remote_id, "scheduled_epoch": exact, "page_id": page}
+
+
+def update_facebook_page_schedule(profile_id: str, remote_id: str, scheduled_epoch: int) -> dict[str, Any]:
+    _request("POST", remote_id, profile_id=profile_id, publish=True,
+             params={"scheduled_publish_time": str(scheduled_epoch)})
+    checked = _request("GET", remote_id, profile_id=profile_id, publish=True,
+                       params={"fields": "id,is_published,scheduled_publish_time"})
+    try:
+        actual = int(float(checked.get("scheduled_publish_time")))
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("Nie można potwierdzić nowej godziny w Meta") from exc
+    if str(checked.get("id") or "") != remote_id or checked.get("is_published") is not False or abs(actual-scheduled_epoch)>60:
+        raise RuntimeError("Meta nie potwierdziło zmiany terminu")
+    return {"remote_post_id": remote_id, "scheduled_epoch": actual}
+
+
+def publish_scheduled_facebook_now(profile_id: str, remote_id: str) -> dict[str, Any]:
+    _request("POST", remote_id, profile_id=profile_id, publish=True,
+             params={"is_published": "true"})
+    checked = _request("GET", remote_id, profile_id=profile_id, publish=True,
+                       params={"fields": "id,is_published"})
+    if str(checked.get("id") or "") != remote_id or checked.get("is_published") is not True:
+        raise RuntimeError("Meta nie potwierdziło wcześniejszej publikacji")
+    return {"remote_post_id": remote_id, "published": True}
+
+
+def delete_scheduled_facebook_post(profile_id: str, remote_id: str) -> dict[str, Any]:
+    result = _request("DELETE", remote_id, profile_id=profile_id, publish=True)
+    if result.get("success") is not True:
+        raise RuntimeError("Meta nie potwierdziło usunięcia zaplanowanego posta")
+    return {"remote_post_id": remote_id, "deleted": True}
+
+
 def test_facebook_profile(profile_id: str) -> dict[str, Any]:
     """Read-only check of the selected Facebook Page, without legacy token fallback.
 
