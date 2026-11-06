@@ -27,7 +27,11 @@ if not exist ".git" (
   exit /b 1
 )
 
-for /f "delims=" %%i in ('git status --porcelain') do set "DIRTY=1"
+git diff --quiet
+if %ERRORLEVEL% NEQ 0 set "DIRTY=1"
+git diff --cached --quiet
+if %ERRORLEVEL% NEQ 0 set "DIRTY=1"
+
 if defined DIRTY (
   echo [BLAD] Masz lokalne zmiany w plikach sledzonych przez Git.
   echo Aktualizacja zostala zatrzymana, zeby niczego nie nadpisac.
