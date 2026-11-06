@@ -36,7 +36,7 @@ from .services import workspace_scope
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center, brand_kit
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center, brand_kit, facebook_history
 from .providers import is_fake_provider
 from .providers.base import ProviderAdapterError
 from .research import assess_trends, collect_research, provider_statuses
@@ -1760,8 +1760,32 @@ def record_business_event(profile_id:str, payload:BusinessEventCreate, db:Sessio
             "post_id":row.post_id,"content_tier":row.content_tier,"amount":row.amount,
             "currency":row.currency,"occurred_at":row.occurred_at}
 
+@app.post("/api/facebook/{profile_id}/history/sync")
+def sync_facebook_history(profile_id: str, after: str = Query("", max_length=2048),
+                          limit: int = Query(100, ge=1, le=100),
+                          db: Session = Depends(get_db),
+                          context: TenantContext = Depends(current_tenant)):
+    workspace_scope.require_profile(db, context, profile_id)
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    try:
+        return facebook_history.sync_page(db, profile_id, after=after, limit=limit)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(502, str(exc))
+
+
+@app.get("/api/facebook/{profile_id}/history")
+def get_facebook_history(profile_id: str,
+                         limit: int = Query(1000, ge=1, le=10000),
+                         db: Session = Depends(get_db),
+                         context: TenantContext = Depends(current_tenant)):
+    workspace_scope.require_profile(db, context, profile_id)
+    return facebook_history.imported_posts(db, profile_id, limit=limit)
+
+
 @app.get("/api/analytics/{profile_id}")
-def profile_analytics(profile_id:str, days:int=Query(90,ge=7,le=365), db:Session=Depends(get_db)):
+def profile_analytics(profile_id:str, days:int=Query(90,ge=7,le=36500), db:Session=Depends(get_db)):
     if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
     return analytics_service.build_analytics(db,profile_id,days)
 
