@@ -1059,6 +1059,7 @@ def comfy_generate(
             height=payload.height,
             inputs=payload.inputs,
             client_id=f"content-os-{context.workspace_id}-{profile_id}",
+            manual_limits=True,
         )
         generation_debug = result.pop("generation_debug")
         workspace_scope.record_audit(
