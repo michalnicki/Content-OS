@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import EditorialSlot, Post
+from ..models import EditorialSlot, Post, PerformanceSnapshot
 from .time_utils import local_now
 
 def month_bounds(month:str|None=None):
@@ -45,7 +45,28 @@ def build_calendar(db:Session,profile_id:str,month:str|None=None)->dict:
         items.append({
             "kind":"post","id":p.id,"post_id":p.id,"at":p.publish_at,
             "theme":p.title or p.category or "Post","format":p.format,"content_tier":p.content_tier,
-            "platform":"instagram","status":p.status,"objective":"","lane":"legacy"
+            "platform":"facebook" if '"facebook"' in (p.platforms or "") else "instagram",
+            "status":p.status,"objective":"","lane":"manual"
+        })
+    # Imported history appears in the same calendar without turning remote
+    # Facebook posts into Content OS publication jobs.
+    imported=db.scalars(select(PerformanceSnapshot).where(
+        PerformanceSnapshot.profile_id==profile_id,
+        PerformanceSnapshot.platform=="facebook",
+        PerformanceSnapshot.published_at>=grid_start,
+        PerformanceSnapshot.published_at<grid_end,
+    ).order_by(PerformanceSnapshot.published_at,PerformanceSnapshot.captured_at.desc())).all()
+    seen_external=set()
+    existing_external=" ".join(p.external_id or "" for p in posts)
+    for snap in imported:
+        if snap.external_content_id in seen_external or snap.external_content_id in existing_external:
+            continue
+        seen_external.add(snap.external_content_id)
+        items.append({
+            "kind":"facebook_history","id":snap.id,"post_id":None,"at":snap.published_at,
+            "theme":snap.theme or "Post Facebook","format":snap.format or "post",
+            "content_tier":"STANDARD","platform":"facebook","status":"PUBLISHED",
+            "objective":"","lane":"imported",
         })
     items.sort(key=lambda x:x["at"])
     return {
