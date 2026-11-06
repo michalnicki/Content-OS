@@ -5,7 +5,7 @@ import math
 import re
 import unicodedata
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from statistics import median
 
@@ -50,6 +50,12 @@ def _safe_float(value, default: float = 0.0) -> float:
         return float(value) if value is not None else default
     except Exception:
         return default
+
+
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 
 def _canonical_topic(value: str) -> str:
@@ -291,7 +297,7 @@ def _assess_cluster(rows: list[ResearchSignal], now: datetime) -> dict | None:
         "sources": sorted({row.source for row in latest}),
         "momentum": round(momentum, 4),
         "region": representative.region,
-        "latest_observed_at": max(row.observed_at for row in latest),
+        "latest_observed_at": _as_utc(max(row.observed_at for row in latest)),
         "signal_ids": sorted({row.id for row in rows if row.id is not None}),
         "evidence": [
             {
@@ -303,7 +309,7 @@ def _assess_cluster(rows: list[ResearchSignal], now: datetime) -> dict | None:
                 "url": row.source_url,
                 "score": row.score,
                 "confidence": row.confidence,
-                "observed_at": row.observed_at,
+                "observed_at": _as_utc(row.observed_at),
             }
             for row in evidence_rows
         ],
@@ -359,7 +365,7 @@ def assess_trends(
 
     return {
         "profile_id": profile_id,
-        "generated_at": now,
+        "generated_at": _as_utc(now),
         "window_days": window_days,
         "region": region,
         "items": items[: max(1, limit)],
