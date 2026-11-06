@@ -31,7 +31,7 @@ Historical remote schedules are backfilled as UNKNOWN until readback. Historical
 - Approving a Facebook post with a date schedules it natively. The same applies to autonomous ReviewOptions. Missing publication permission/connection produces an actionable failure, not a claimed remote schedule.
 - Text and single-image scheduling retain the repository's existing upload/feed payload contract. Default Graph API version is explicitly `v22.0`; an explicit environment override remains possible.
 - Confirmation requires the exact remote ID in the fully paginated `/{page}/scheduled_posts` read model.
-- Reschedule, publish-now and cancel use the pinned remote object and a credential snapshot for its connection/Page. A changed selected Page is rejected.
+- Reschedule, publish-now and cancel use the pinned remote object and a credential snapshot for its connection/Page. A changed selected Page is rejected. A fresh read before mutation detects posts already published in Meta: cancel/reschedule stop without a write, and publish-now returns the observed published state. Meta can still change after that read; live-provider race behavior remains an E2E boundary.
 - Reconciliation adopts provider-changed times and recognizes provider publication. It is available in the post drawer. The enabled scheduler also reconciles known remote schedules and never publishes local Facebook due dates as new objects.
 - Cancellation retains the remote ID/history and the approved content decision. Generic content/status writes cannot rewrite a remote object's local mirror.
 - Approval of an autonomous option atomically claims its slot and repeated approval reuses the existing post. Linked Calendar slots delegate to the same publication service.

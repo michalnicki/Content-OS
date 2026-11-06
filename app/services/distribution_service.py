@@ -180,7 +180,7 @@ def operate(db: Session, post: Post, operation: str, new_time=None):
     if post.review_state != "APPROVED":
         raise ValueError("Najpierw zatwierdź treść w Review.")
     policy = db.get(ProfilePolicy, post.profile_id)
-    if not policy or not policy.publishing_enabled:
+    if operation != "CANCEL" and (not policy or not policy.publishing_enabled):
         raise ValueError("Publikowanie jest wyłączone dla tego profilu.")
     if operation in {"RESCHEDULE", "PUBLISH_NOW", "CANCEL"} and row.state != "REMOTE_SCHEDULED":
         raise ValueError("Operacja wymaga potwierdzonego zaplanowanego obiektu Meta.")
@@ -207,6 +207,25 @@ def operate(db: Session, post: Post, operation: str, new_time=None):
                 raise ValueError("Brak lokalnego pliku zdjęcia.")
     key = _claim(db, row, operation, {"caption": post.caption, "asset_path": image_path,
                  "epoch": epoch, "account_id": row.account_id, "connection_id": row.connection_id})
+
+    if operation in {"RESCHEDULE", "PUBLISH_NOW", "CANCEL"}:
+        # A local scheduled mirror can be stale: do not delete a post that
+        # Business Suite has already published. Read under the same claim and
+        # pinned credentials before mutating the existing object.
+        try:
+            with meta_api.bound_account(post.profile_id, account):
+                _read(db, post, row)
+        except Exception:
+            row.state = "UNKNOWN"
+            row.error = "Nie można potwierdzić stanu przed zmianą. Synchronizuj Meta; działanie nie zostało wysłane."
+            _finish(db, post, row, key, operation)
+            raise RuntimeError(row.error) from None
+        if row.state == "PUBLISHED":
+            result = _finish(db, post, row, key, operation,
+                             {"mutation_sent": False, "reason": "already_published"})
+            if operation == "PUBLISH_NOW":
+                return result
+            raise ValueError("Meta już opublikowało ten post. Nie wysłano zmiany ani usunięcia.")
 
     def remember(remote_id):
         row.remote_id = remote_id

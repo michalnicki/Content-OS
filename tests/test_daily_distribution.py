@@ -232,3 +232,18 @@ def test_migration_ledger_is_idempotent_on_actual_pre_review_column_schema(db):
     db.expire_all()
     assert db.get(Post,obj.id).caption=='Carbonara'
     assert service.get(db,obj).state=='LOCAL_PLANNED'
+
+
+@pytest.mark.parametrize('operation', ['CANCEL', 'RESCHEDULE', 'PUBLISH_NOW'])
+def test_remote_publication_before_action_never_deletes_or_changes_published_object(db, remote, operation):
+    obj=post(db); service.schedule(db,obj)
+    remote[0]['page_post']['is_published']=True
+    before=len(remote[1])
+    if operation=='PUBLISH_NOW':
+        assert service.operate(db,obj,operation)['status']=='PUBLISHED'
+    else:
+        with pytest.raises(ValueError,match='już opublikowało'):
+            service.operate(db,obj,operation,obj.publish_at+timedelta(hours=1))
+    assert service.get(db,obj).state=='PUBLISHED'
+    assert all(method=='GET' for method, _, _ in remote[1][before:])
+    assert 'page_post' in remote[0]

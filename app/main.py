@@ -897,6 +897,8 @@ def cancel_local_post(
     if meta_scheduling.scheduled_attempt(db, post):
         try:
             return meta_scheduling.remove_remote(db, post)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(502, str(exc))
     attempts = db.scalars(select(PublicationAttempt).where(PublicationAttempt.post_id == post_id)).all()
