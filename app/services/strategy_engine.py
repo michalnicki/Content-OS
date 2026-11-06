@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..models import AdCreative, AdPerformanceSnapshot, BusinessEvent, EditorialSlot, PerformanceSnapshot, Post, ProfilePolicy, ResearchSignal, ReviewFeedback
 from ..research.trend_assessor import TREND_SIGNAL_TYPES, assess_trends
+from . import profile_policy
 from .time_utils import utc_naive_to_local
 
 def _safe(v, default=0.0):
@@ -84,7 +85,7 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
         ResearchSignal.observed_at>=since
     )).all()
     policy=db.get(ProfilePolicy,profile_id)
-    primary_platform=(policy.primary_platform if policy else "instagram").strip().lower()
+    primary_platform=profile_policy.effective_primary_platform(db,profile_id)
     perf_raw=db.scalars(select(PerformanceSnapshot).where(
         PerformanceSnapshot.profile_id==profile_id,
         PerformanceSnapshot.platform==primary_platform,
