@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from ..models import Profile, ResearchSignal
 
 SOURCES_FOR_SYNTHESIS={
-    "calendar_pl","brave_news","serpapi_trends","serpapi_discovery","reddit"
+    "calendar_pl","brave_web_trends","brave_news","brave_reddit","brave_tiktok",
+    "serpapi_trends","serpapi_discovery","reddit","gdelt_news","tiktok_business_discovery"
 }
 
 def _cfg()->dict:
