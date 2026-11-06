@@ -177,3 +177,25 @@ def test_template_filename_with_spaces_and_parentheses_is_supported(tmp_path, mo
 
     assert queued["template_id"] == name
     assert queued["prompt_id"] == "prompt-human-name"
+
+
+def test_blank_seed_becomes_valid_random_integer(tmp_path, monkeypatch):
+    workflow_dir = tmp_path / "workflows"
+    workflow_dir.mkdir()
+    (workflow_dir / "random_seed.json").write_text(json.dumps({
+        "1": {
+            "class_type": "KSampler",
+            "inputs": {"seed": "{{SEED}}", "text": "{{POSITIVE_PROMPT}}"},
+        }
+    }), encoding="utf-8")
+    monkeypatch.setenv("COMFYUI_WORKFLOW_DIR", str(workflow_dir))
+
+    with patch("app.services.comfy_engine.comfyui_api.queue_prompt", return_value={
+        "prompt_id": "prompt-random", "number": 2,
+    }) as queue:
+        comfy_engine.submit("random_seed", positive_prompt="test", seed=None)
+
+    rendered = queue.call_args.args[0]
+    generated_seed = rendered["1"]["inputs"]["seed"]
+    assert isinstance(generated_seed, int)
+    assert 0 <= generated_seed < 2**63
