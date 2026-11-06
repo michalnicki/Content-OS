@@ -40,6 +40,7 @@ from .services import google_drive_api, meta_api, ai_quality, job_queue, perform
 from .providers import is_fake_provider
 from .providers.base import ProviderAdapterError
 from .research import assess_trends, collect_research, provider_statuses
+from .research.topics import build_topics
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -1444,15 +1445,13 @@ def research_providers():
 def research_collect(profile_id: str, topics: list[str] = Query(default=[]), region: str = "PL",
                      limit_per_provider: int = Query(20, ge=1, le=100),
                      db: Session = Depends(get_db)):
-    if not db.get(Profile, profile_id):
+    profile = db.get(Profile, profile_id)
+    if not profile:
         raise HTTPException(404, "Profile not found")
-    if not topics:
-        profile = db.get(Profile, profile_id)
-        base = [profile.name, profile.profile_type]
-        if profile.description:
-            base += [x.strip() for x in profile.description.split(",") if x.strip()][:8]
-        topics = [x for x in base if x]
-    return collect_research(db, profile_id, topics, region, limit_per_provider)
+    planned_topics = topics or build_topics(db, profile, 12)
+    result = collect_research(db, profile_id, planned_topics, region, limit_per_provider)
+    result["topics"] = planned_topics
+    return result
 
 @app.get("/api/research/{profile_id}/trends")
 def research_trends(profile_id: str, window_days: int = Query(30, ge=1, le=120),
