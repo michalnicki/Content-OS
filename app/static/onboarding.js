@@ -26,6 +26,7 @@
     category:'',website_url:'',tagline:'',primary_color:'#F2A07B',secondary_color:'#1E252B',
     accent_color:'#C9F27B',heading_font:'Manrope',body_font:'Inter',brand_voice:'',logo_path:'',source:'manual'
   });
+  let existingConnectionMode=false;
   let model={step:1,workspaceId:'',profileId:'',profileType:'brand',profileName:'',profileDescription:'',capabilities:['analytics','publish'],connections:[],resources:{},brand:initialBrand()};
 
   function root(){return document.querySelector('#onboardingRoot');}
@@ -38,7 +39,7 @@
   function render(){
     const area=root(); if(!area)return;
     const bodies={1:workspaceStep,2:profileStep,3:brandStep,4:capabilitiesStep,5:connectionsStep,6:readyStep};
-    area.innerHTML='<header class="onboarding-head"><span class="eyebrow">CONTENT OS SETUP</span><h2 id="onboardingTitle">'+title()+'</h2><p>Konfiguracja profilu bez tokenów, ID kont i ustawień developerskich.</p>'+progress()+'</header>'+bodies[model.step]();
+    area.innerHTML='<header class="onboarding-head"><span class="eyebrow">'+(existingConnectionMode?'KONTA I INTEGRACJE':'CONTENT OS SETUP')+'</span><h2 id="onboardingTitle">'+(existingConnectionMode?'Połączenia: '+esc(model.profileName):title())+'</h2><p>'+(existingConnectionMode?'Zmieniasz wyłącznie połączenia. Brand Kit i strategia pozostają bez zmian.':'Konfiguracja profilu bez tokenów, ID kont i ustawień developerskich.')+'</p>'+(existingConnectionMode?'':progress())+'</header>'+bodies[model.step]();
     bind();
   }
 
@@ -85,7 +86,7 @@
       const haystack=(String(r.label||'')+' '+String(r.metadata?.category||'')+' '+String(r.resource_type||'')).toLowerCase();
       return '<label class="onboarding-resource '+(selected===r.id?'selected':'')+'" data-resource-row="'+row.id+'" data-search="'+esc(haystack)+'"><input type="radio" name="resource-'+row.id+'" value="'+esc(r.id)+'" data-type="'+esc(r.resource_type)+'" '+(selected===r.id?'checked':'')+'><span><strong>'+esc(r.label)+'</strong><small>'+esc(r.metadata?.category||r.resource_type.replaceAll('_',' '))+'</small></span></label>';
     }).join('');
-    return '<div class="onboarding-resource-picker"><span>Wybierz dokładnie stronę używaną przez ten profil</span>'+search+cards+'<button class="button secondary" data-save-resource="'+row.id+'">Zapisz wybór</button></div>';
+    return '<div class="onboarding-resource-picker"><span>Wybierz dokładnie stronę używaną przez ten profil · '+resources.length+' dostępnych</span>'+search+'<div class="onboarding-resource-list">'+cards+'</div><button class="button secondary" data-save-resource="'+row.id+'">Zapisz wybór</button></div>';
   }
 
   function publishTargetReady(){
@@ -106,7 +107,7 @@
   }
 
   function connectionsStep(){
-    return '<div class="onboarding-body"><p class="onboarding-intro">Logujesz się do dostawcy, a Content OS pokazuje dostępne strony i konta. Nie wpisujesz tokenów ani ID ręcznie.</p><div class="onboarding-connection-grid">'+Object.entries(PROVIDERS).map(([key,meta])=>connectionCard(key,meta)).join('')+'</div><p class="onboarding-footnote">Tokeny pozostają po stronie serwera i nigdy nie są pokazywane w przeglądarce.</p>'+controls(true,'Sprawdź gotowość')+'</div>';
+    return '<div class="onboarding-body"><p class="onboarding-intro">Logujesz się do dostawcy, a Content OS pokazuje dostępne strony i konta. Nie wpisujesz tokenów ani ID ręcznie.</p><div class="onboarding-connection-grid">'+Object.entries(PROVIDERS).map(([key,meta])=>connectionCard(key,meta)).join('')+'</div><p class="onboarding-footnote">Tokeny pozostają po stronie serwera i nigdy nie są pokazywane w przeglądarce.</p>'+controls(!existingConnectionMode,existingConnectionMode?'Zapisz i zamknij':'Sprawdź gotowość')+'</div>';
   }
 
   function readyStep(){
@@ -219,7 +220,7 @@
         row.hidden=!!q&&!String(row.dataset.search||'').includes(q);
       });
     }));
-    document.querySelector('[data-onboarding-back]')?.addEventListener('click',()=>{if(model.step===3)readBrandForm();model.step=Math.max(1,model.step-1);render();});
+    document.querySelector('[data-onboarding-back]')?.addEventListener('click',()=>{if(existingConnectionMode)return;if(model.step===3)readBrandForm();model.step=Math.max(1,model.step-1);render();});
     document.querySelector('[data-onboarding-next]')?.addEventListener('click',async()=>{
       if(model.step===1)return selectWorkspace();
       if(model.step===2)return selectOrCreateProfile();
@@ -227,6 +228,7 @@
       if(model.step===4){model.capabilities=[...document.querySelectorAll('.onboarding-capability input:checked')].map(input=>input.value);if(!model.capabilities.length){c().toast('Wybierz przynajmniej jedną funkcję');return;}model.step=5;await refreshConnections();return render();}
       if(model.step===5){
         await refreshConnections();
+        if(existingConnectionMode)return finish();
         if(!publishTargetReady()){
           c().toast('Wybierz i zapisz konkretną stronę Facebook dla publikacji');
           return render();
@@ -245,6 +247,7 @@
       }
     }catch(_){}
     const selectedProfileId=!options.newProfile&&!restored?String(options.profileId||''):'';
+    existingConnectionMode=!!selectedProfileId;
     model=restored||{step:selectedProfileId?5:(options.newProfile?2:1),workspaceId:c().state.workspaceId,profileId:selectedProfileId,profileType:'brand',profileName:'',profileDescription:'',capabilities:['analytics','publish'],connections:[],resources:{},brand:initialBrand()};
     try{
       c().state.workspaces=await c().api('/api/onboarding/workspaces');
