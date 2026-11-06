@@ -67,6 +67,7 @@ async function init(){
   $$('.nav').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
   $$('.system-tabs button').forEach(b=>b.addEventListener('click',()=>setSystemTab(b.dataset.systemTarget||'overview')));
   $$('[data-theme-choice]').forEach(b=>b.addEventListener('click',()=>applyTheme(b.dataset.themeChoice)));
+  $('#libraryPrepareReview')?.addEventListener('click',prepareSelectedForReview);
   $('#libraryAnalyzeSelected')?.addEventListener('click',analyzeSelectedAssets);
   $('#libraryClearSelection')?.addEventListener('click',clearLibrarySelection);
   $('#adsGenerateBtn')?.addEventListener('click',generateAdsRecommendations);
@@ -361,6 +362,32 @@ function toggleLibrarySelection(id){
   if(librarySelection.has(id))librarySelection.delete(id);else librarySelection.add(id);
   renderAssets();renderLibrarySelection();
 }
+async function prepareSelectedForReview(){
+  const ids=[...librarySelection];
+  if(!ids.length)return;
+  const theme=prompt('Temat / cel tego posta:','Nowy post');
+  if(theme===null)return;
+  const cleanTheme=String(theme||'').trim();
+  if(!cleanTheme){toast('Wpisz temat posta');return;}
+  const btn=$('#libraryPrepareReview');
+  if(btn){btn.disabled=true;btn.textContent='Przygotowuję Review…';}
+  try{
+    const result=await api('/api/profiles/'+encodeURIComponent(state.profileId)+'/review/from-assets',{
+      method:'POST',
+      body:JSON.stringify({asset_ids:ids,theme:cleanTheme,objective:'reach'})
+    });
+    librarySelection.clear();
+    await refresh();
+    renderLibrarySelection();
+    switchView('dashboard');
+    toast(result.copy_error?'Review gotowe. Copy wymaga ręcznej edycji.':'Review gotowe');
+  }catch(e){
+    toast(e.message||'Nie udało się przygotować Review');
+  }finally{
+    if(btn){btn.disabled=false;btn.textContent='Przygotuj do Review';}
+  }
+}
+
 async function analyzeSelectedAssets(){
   const ids=[...librarySelection];
   if(!ids.length)return;

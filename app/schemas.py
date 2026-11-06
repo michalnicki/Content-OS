@@ -293,6 +293,14 @@ class ReviewOptionEdit(BaseModel):
     note: str = Field(default="", max_length=2000)
 
 
+class LibraryReviewCreate(BaseModel):
+    asset_ids: list[int] = Field(min_length=1, max_length=10)
+    theme: str = Field(min_length=1, max_length=250)
+    objective: str = Field(default="reach", max_length=64)
+    platform: str | None = Field(default=None, max_length=32)
+    scheduled_for: datetime | None = None
+
+
 class BusinessEventCreate(BaseModel):
     event_type: Literal[
         "PROFILE_VISIT","LINK_CLICK","MONETIZATION_VISIT","FREE_FOLLOW",
