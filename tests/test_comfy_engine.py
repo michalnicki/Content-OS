@@ -31,6 +31,7 @@ def test_generic_comfy_template_submit_and_collect(tmp_path, monkeypatch):
                 "prefix": "{{FILENAME_PREFIX}}",
                 "width": "{{WIDTH}}",
                 "height": "{{HEIGHT}}",
+                "batch_size": "{{BATCH_SIZE}}",
                 "cfg": "{{CFG}}",
             },
         }
@@ -50,7 +51,7 @@ def test_generic_comfy_template_submit_and_collect(tmp_path, monkeypatch):
     assert templates[0]["id"] == "social_image"
     assert set(templates[0]["slots"]) == {
         "POSITIVE_PROMPT", "NEGATIVE_PROMPT", "SEED", "FILENAME_PREFIX",
-        "WIDTH", "HEIGHT", "CFG",
+        "WIDTH", "HEIGHT", "BATCH_SIZE", "CFG",
     }
 
     with patch("app.services.comfy_engine.comfyui_api.queue_prompt", return_value={
@@ -64,7 +65,7 @@ def test_generic_comfy_template_submit_and_collect(tmp_path, monkeypatch):
             filename_prefix="content_os/demo",
             width=1080,
             height=1350,
-            inputs={"CFG": 5.5},
+            inputs={"CFG": 5.5, "BATCH_SIZE": 4},
             client_id="content-os-test",
         )
 
@@ -76,6 +77,7 @@ def test_generic_comfy_template_submit_and_collect(tmp_path, monkeypatch):
     assert inputs["seed"] == 42
     assert inputs["width"] == 1080
     assert inputs["height"] == 1350
+    assert inputs["batch_size"] == 4
     assert inputs["cfg"] == 5.5
 
     db = make_db()
