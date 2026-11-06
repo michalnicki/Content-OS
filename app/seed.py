@@ -50,7 +50,8 @@ PROFILE_POLICIES = {
     "kulinarny": dict(
         primary_platform="",
         allowed_formats_json=json.dumps(["photo","carousel","reel"]),
-        generation_mode="existing_media",
+        generation_mode="comfy_template",
+        generation_template_id="",
         region="PL", language="pl", timezone="Europe/Warsaw",
         operator_timezone="Europe/Warsaw", audience_timezone="Europe/Warsaw",
         autonomy_enabled=False, analytics_enabled=True, publishing_enabled=True, daily_post_cap=3

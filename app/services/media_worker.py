@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import EditorialSlot, PipelineJob, Profile, SlotAsset
-from . import media_intelligence, prompt_agent, comfy_workflow, lmstudio_manager
+from . import media_intelligence, prompt_agent, comfy_workflow, comfy_engine, lmstudio_manager
 
 def execute_media_job(db: Session, job: PipelineJob) -> dict:
     payload = json.loads(job.payload_json or "{}")
@@ -15,7 +15,7 @@ def execute_media_job(db: Session, job: PipelineJob) -> dict:
     mode = payload.get("mode")
     slot=None
     slot_id=0
-    if mode in {"existing_media","fixed_comfy_workflow"}:
+    if mode in {"existing_media","fixed_comfy_workflow","comfy_template"}:
         slot_id=int(payload.get("slot_id") or 0)
         slot=db.get(EditorialSlot,slot_id)
         if not slot:
@@ -110,6 +110,62 @@ def execute_media_job(db: Session, job: PipelineJob) -> dict:
             "gpu_release":gpu_release,
             "workflow_policy":"single_fixed_workflow_prompt_substitution_only",
             "one_llm_call_for_session":True,
+        }
+
+    if mode == "comfy_template":
+        template_id=str(payload.get("template_id") or "").strip()
+        if not template_id:
+            raise RuntimeError("Profil generatywny nie ma ustawionego generation_template_id")
+        slot_payload = {
+            "id": slot.id,
+            "theme": slot.theme,
+            "format": slot.format,
+            "objective": slot.objective,
+            "content_tier": slot.content_tier,
+            "scheduled_for": slot.scheduled_for.isoformat(),
+            "rationale": slot.rationale,
+            "creative_brief": json.loads(slot.creative_brief_json or "{}"),
+        }
+        profile_payload = {
+            "id": profile.id,
+            "name": profile.name,
+            "description": profile.description,
+            "tone_prompt": profile.tone_prompt,
+        }
+        lmstudio_manager.restore_for_ai_stage("plan")
+        batch = prompt_agent.build_generic_prompt_batch(slot_payload, profile_payload, candidates=4)
+        lmstudio_manager.unload_managed()
+        queued=[]
+        global_negative=str(batch.get("global_negative") or "")
+        for i,item in enumerate(batch.get("items") or []):
+            positive=str(item.get("positive") or "").strip()
+            if not positive:
+                continue
+            negative=" ".join(x for x in [global_negative,str(item.get("negative") or "")] if x).strip()
+            result=comfy_engine.submit(
+                template_id,
+                positive_prompt=positive,
+                negative_prompt=negative,
+                seed=item.get("seed_hint") if isinstance(item.get("seed_hint"),int) else None,
+                filename_prefix=f"content_os/s{job.session_id}/slot{slot.id}/{item.get('key') or f'variant-{i+1:02d}'}",
+                client_id=f"content-os-{job.session_id}",
+            )
+            queued.append({
+                "key":item.get("key") or f"variant-{i+1:02d}",
+                "prompt_id":result.get("prompt_id"),
+                "number":result.get("number"),
+                "notes":item.get("notes",""),
+            })
+        if not queued:
+            raise RuntimeError("Generic ComfyUI prompt batch nie utworzył żadnego joba")
+        slot.status="GENERATING"
+        db.commit()
+        return {
+            "slot_id":slot.id,
+            "mode":"comfy_template",
+            "template_id":template_id,
+            "prompt_batch":batch,
+            "queued":queued,
         }
 
     if mode == "fixed_comfy_workflow":

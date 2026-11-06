@@ -18,6 +18,7 @@ def ensure(db:Session,profile_id:str)->ProfilePolicy:
         primary_platform="",
         allowed_formats_json=json.dumps(DEFAULT_ALLOWED),
         generation_mode="existing_media",
+        generation_template_id="",
         region="PL",language="pl",timezone="Europe/Warsaw",
         operator_timezone="Europe/Warsaw",audience_timezone="Europe/Warsaw",
         autonomy_enabled=False,analytics_enabled=True,publishing_enabled=False,daily_post_cap=3,
@@ -43,7 +44,7 @@ def as_dict(policy:ProfilePolicy|None)->dict:
     if not policy:
         return {
             "primary_platform":"","allowed_formats":list(DEFAULT_ALLOWED),
-            "generation_mode":"existing_media","region":"PL","language":"pl",
+            "generation_mode":"existing_media","generation_template_id":"","region":"PL","language":"pl",
             "timezone":"Europe/Warsaw","operator_timezone":"Europe/Warsaw","audience_timezone":"Europe/Warsaw","autonomy_enabled":False,
             "analytics_enabled":True,"publishing_enabled":False,"daily_post_cap":3,
         }
@@ -52,6 +53,7 @@ def as_dict(policy:ProfilePolicy|None)->dict:
         "primary_platform":policy.primary_platform,
         "allowed_formats":allowed_formats_from_policy(policy),
         "generation_mode":policy.generation_mode,
+        "generation_template_id":policy.generation_template_id or "",
         "region":policy.region,
         "language":policy.language,
         "timezone":policy.timezone,

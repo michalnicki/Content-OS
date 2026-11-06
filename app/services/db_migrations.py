@@ -164,6 +164,21 @@ def _backend_v2_campaign_foundation(conn):
         "CREATE INDEX IF NOT EXISTS ix_campaigns_workspace_profile ON campaigns(workspace_id, profile_id)"
     ))
 
+def _generation_template_foundation(conn):
+    profile_cols=_column_names(conn,"profile_policies")
+    if "generation_template_id" not in profile_cols:
+        conn.execute(text("ALTER TABLE profile_policies ADD COLUMN generation_template_id VARCHAR(80) DEFAULT ''"))
+    # Kulinarny is the project's generated-content benchmark. Older seeds
+    # incorrectly classified it as existing-media; migrate that legacy value.
+    conn.execute(text("""
+        UPDATE profile_policies
+        SET generation_mode='comfy_template',
+            generation_template_id=COALESCE(generation_template_id,'')
+        WHERE profile_id='kulinarny'
+          AND generation_mode='existing_media'
+    """))
+
+
 def _provider_workspace_scope_hardening(conn):
     # SQLite cannot alter NULL/UNIQUE constraints. Rebuild only these two
     # additive integration tables, copying every existing row verbatim.
@@ -216,6 +231,7 @@ MIGRATIONS: list[Migration] = [
     (4, "provider_connection_foundation", _provider_connection_foundation),
     (5, "backend_v2_campaign_foundation", _backend_v2_campaign_foundation),
     (6, "provider_workspace_scope_hardening", _provider_workspace_scope_hardening),
+    (7, "generation_template_foundation", _generation_template_foundation),
 ]
 
 def apply(engine:Engine)->dict:

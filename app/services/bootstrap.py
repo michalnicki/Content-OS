@@ -55,6 +55,9 @@ def report(db:Session,profile_id:str)->dict:
             blockers.append({"key":"comfy_workflow","detail":"Brak stałego workflow ComfyUI"})
         if not item_map.get("comfy_output",{}).get("ready"):
             blockers.append({"key":"comfy_output","detail":"Brak katalogu output ComfyUI"})
+    elif policy.generation_mode=="comfy_template":
+        if not str(policy.generation_template_id or "").strip():
+            blockers.append({"key":"generation_template","detail":"Profil generatywny nie ma wybranego template'u ComfyUI"})
     next_action="ready"
     if blockers:
         next_action=blockers[0]["key"]

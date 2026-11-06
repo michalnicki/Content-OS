@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..ingest import sha256_file
 from ..models import Asset, EditorialSlot, PipelineJob, SlotAsset
-from . import comfyui_api
+from . import comfyui_api, comfy_engine
 
 def _output_root() -> Path:
     value=os.getenv("COMFYUI_OUTPUT_DIR","").strip()
@@ -94,6 +94,50 @@ def collect_generated_assets(db:Session,job:PipelineJob)->dict:
     except Exception:
         result={}
     root=_output_root()
+
+    if result.get("mode")=="comfy_template":
+        payload=json.loads(job.payload_json or "{}")
+        slot_id=int(payload.get("slot_id") or 0)
+        template_id=str(result.get("template_id") or payload.get("template_id") or "")
+        registered=[];pending=[];errors=[]
+        for item in result.get("queued") or []:
+            prompt_id=str(item.get("prompt_id") or "")
+            if not prompt_id:
+                continue
+            try:
+                collected=comfy_engine.collect_to_library(
+                    db,profile_id=job.profile_id,prompt_id=prompt_id,template_id=template_id
+                )
+                assets=collected.get("registered_assets") or []
+                if not assets:
+                    pending.append(prompt_id)
+                    continue
+                for info in assets:
+                    asset=db.get(Asset,int(info["id"]))
+                    if not asset:
+                        continue
+                    link=db.scalar(select(SlotAsset).where(
+                        SlotAsset.slot_id==slot_id,SlotAsset.asset_id==asset.id
+                    ))
+                    if not link:
+                        db.add(SlotAsset(
+                            slot_id=slot_id,asset_id=asset.id,profile_id=job.profile_id,
+                            origin="comfyui",status="CANDIDATE"
+                        ))
+                    registered.append({"id":asset.id,"filename":asset.filename,"media_type":asset.media_type})
+                db.commit()
+            except Exception as exc:
+                db.rollback();errors.append({"prompt_id":prompt_id,"error":str(exc)})
+        ready=bool(registered) and not pending and not errors
+        slot=db.get(EditorialSlot,slot_id)
+        if slot and ready:
+            slot.status="GENERATED";db.add(slot);db.commit()
+        return {
+            "job_id":job.id,"mode":"comfy_template","slot_id":slot_id,
+            "registered_assets":registered,
+            "pending_prompt_ids":sorted(set(pending)),
+            "errors":errors,"ready_for_quality":ready,
+        }
 
     # New canonical path: one job holds all AI-model slot batches from one LLM planning call.
     slot_batches=result.get("slot_batches")

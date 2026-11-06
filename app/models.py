@@ -464,6 +464,7 @@ class ProfilePolicy(Base):
     primary_platform: Mapped[str] = mapped_column(String(32), default="")
     allowed_formats_json: Mapped[str] = mapped_column(Text, default='["photo","carousel"]')
     generation_mode: Mapped[str] = mapped_column(String(64), default="existing_media")
+    generation_template_id: Mapped[str] = mapped_column(String(80), default="")
     region: Mapped[str] = mapped_column(String(32), default="PL")
     language: Mapped[str] = mapped_column(String(16), default="pl")
     timezone: Mapped[str] = mapped_column(String(64), default="Europe/Warsaw")

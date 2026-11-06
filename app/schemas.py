@@ -263,6 +263,7 @@ class ProfilePolicyOut(BaseModel):
     primary_platform: str
     allowed_formats: list[str]
     generation_mode: str
+    generation_template_id: str
     region: str
     language: str
     timezone: str
@@ -276,7 +277,8 @@ class ProfilePolicyOut(BaseModel):
 class ProfilePolicyUpdate(BaseModel):
     primary_platform: str | None = None
     allowed_formats: list[str] | None = None
-    generation_mode: Literal["existing_media", "fixed_comfy_workflow"] | None = None
+    generation_mode: Literal["existing_media", "fixed_comfy_workflow", "comfy_template"] | None = None
+    generation_template_id: str | None = Field(default=None, max_length=80)
     region: str | None = None
     language: str | None = None
     timezone: str | None = None
