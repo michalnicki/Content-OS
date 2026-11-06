@@ -87,6 +87,13 @@ function renderCurrentReview(){
   }
 }
 function renderReviewSystemState(){
+  const manualPosts=(state.posts||[]).filter(p=>
+    (p.platforms||[]).includes('facebook')&&
+    ['WAITING_FOR_HUMAN','APPROVED','SCHEDULED','ERROR','PUBLISH_UNKNOWN'].includes(p.status)
+  );
+  if(manualPosts.length){
+    return '<div class="review-deck"><div class="review-empty">Nie ma dodatkowych propozycji automatycznych. Twoje posty ręczne znajdują się powyżej.</div></div>';
+  }
   const assets=(state.assets||[]);
   const sessions=(state.sessions||[]);
   const active=sessions.find(x=>['NEW','QUEUED','RUNNING','STRATEGY_READY','PLANNED'].includes(String(x.status||'')));
