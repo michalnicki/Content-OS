@@ -2,7 +2,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import datetime, timedelta
 from statistics import median
-from sqlalchemy import select
+from sqlalchemy import select, or_, and_
 from sqlalchemy.orm import Session
 
 from ..models import BusinessEvent, EditorialSlot, PerformanceSnapshot, Post, ProfilePolicy, ResearchSignal
@@ -21,7 +21,10 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
     since=now-timedelta(days=days)
     rows=db.scalars(select(PerformanceSnapshot).where(
         PerformanceSnapshot.profile_id==profile_id,
-        PerformanceSnapshot.captured_at>=since
+        or_(
+            PerformanceSnapshot.published_at>=since,
+            and_(PerformanceSnapshot.published_at.is_(None),PerformanceSnapshot.captured_at>=since)
+        )
     ).order_by(PerformanceSnapshot.captured_at)).all()
     # Keep latest snapshot per external content so totals are not double-counted.
     latest={}
@@ -142,7 +145,7 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
             "avg_reach":_avg(posts,"reach"),
         },
         "top_themes":theme_rows[:10],
-        "weekly":weekly_rows[-12:],
+        "weekly":weekly_rows if days>90 else weekly_rows[-12:],
         "upcoming_status":dict(upcoming),
         "calendar_coverage_days":coverage_days,
         "strategy":strategy_summary,
