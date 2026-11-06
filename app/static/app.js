@@ -1,6 +1,6 @@
 const initialNow=new Date();
 const initialMonth=`${initialNow.getFullYear()}-${String(initialNow.getMonth()+1).padStart(2,'0')}-01`;
-const state = { workspaces: [], workspaceId: '', profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], providerConnections: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null, comfyTemplates: [], comfyPrompt: null, comfyStatus: null };
+const state = { workspaces: [], workspaceId: '', profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], providerConnections: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null, comfyTemplates: [], comfyPrompt: null, comfyStatus: null, comfyPreviewUrl: null };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const fmtDate = (v) => v ? new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)) : 'bez terminu';
@@ -41,7 +41,11 @@ async function init(){
   const select=$('#profileSelect');
   select.innerHTML=state.profiles.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
   select.value=state.profileId;
-  select.addEventListener('change', async e=>{state.profileId=e.target.value; state.comfyPrompt=null; await refresh(); await loadChat(); await loadIntegrations(); await loadProfilePolicy(); await loadComfyEngine();});
+  select.addEventListener('change', async e=>{
+    if(state.comfyPreviewUrl){URL.revokeObjectURL(state.comfyPreviewUrl);state.comfyPreviewUrl=null;}
+    state.profileId=e.target.value; state.comfyPrompt=null;
+    await refresh(); await loadChat(); await loadIntegrations(); await loadProfilePolicy(); await loadComfyEngine();
+  });
   $('#scanBtn').addEventListener('click', scanFolder);
   $('#folderBtn').addEventListener('click', setFolder);
   $('#buildCalendarBtn')?.addEventListener('click', buildCalendarNow);
@@ -538,6 +542,11 @@ function renderComfyEngine(){
     job.textContent='Prompt '+state.comfyPrompt.prompt_id+' · '+(state.comfyPrompt.status||'queued')+
       (outputs?' · '+outputs+' outputów':'')+(assets?' · '+assets+' assetów w Library':'');
   }
+  const preview=$('#comfyPreview');
+  if(preview&&!state.comfyPreviewUrl){
+    preview.hidden=true;
+    preview.innerHTML='';
+  }
   const hasPrompt=!!state.comfyPrompt?.prompt_id;
   if($('#comfyCheckBtn'))$('#comfyCheckBtn').disabled=!hasPrompt;
   if($('#comfyCollectBtn'))$('#comfyCollectBtn').disabled=!hasPrompt;
@@ -570,10 +579,33 @@ async function generateComfyAsset(){
   };
   const btn=$('#comfyGenerateBtn');if(btn){btn.disabled=true;btn.textContent='Wysyłam do ComfyUI…';}
   try{
+    if(state.comfyPreviewUrl){URL.revokeObjectURL(state.comfyPreviewUrl);state.comfyPreviewUrl=null;}
     state.comfyPrompt=await api('/api/profiles/'+encodeURIComponent(state.profileId)+'/comfy/generate',{method:'POST',body:JSON.stringify(body)});
     renderComfyEngine();toast('Job wysłany do ComfyUI');
   }catch(e){toast(e.message||'Generowanie nie wystartowało');}
   finally{if(btn){btn.disabled=false;btn.textContent='Generuj w ComfyUI';}}
+}
+
+async function loadComfyPreview(){
+  const root=$('#comfyPreview');
+  const id=state.comfyPrompt?.prompt_id;
+  const outputs=state.comfyPrompt?.outputs||[];
+  if(!root||!id||!outputs.length){
+    if(root){root.hidden=true;root.innerHTML='';}
+    return;
+  }
+  if(state.comfyPreviewUrl){URL.revokeObjectURL(state.comfyPreviewUrl);state.comfyPreviewUrl=null;}
+  const workspaceHeaders=state.workspaceId?{'X-Workspace-ID':state.workspaceId}:{};
+  const res=await fetch('/api/profiles/'+encodeURIComponent(state.profileId)+'/comfy/prompts/'+encodeURIComponent(id)+'/outputs/0',{headers:workspaceHeaders});
+  if(!res.ok) throw new Error(await res.text());
+  const blob=await res.blob();
+  state.comfyPreviewUrl=URL.createObjectURL(blob);
+  const info=outputs[0]||{};
+  const kind=String(info.kind||'images');
+  root.innerHTML=kind==='videos'
+    ? '<video class="comfy-preview-media" controls src="'+state.comfyPreviewUrl+'"></video>'
+    : '<img class="comfy-preview-media" src="'+state.comfyPreviewUrl+'" alt="Wynik generowania ComfyUI">';
+  root.hidden=false;
 }
 
 async function checkComfyPrompt(){
@@ -581,6 +613,7 @@ async function checkComfyPrompt(){
   try{
     state.comfyPrompt=await api('/api/profiles/'+encodeURIComponent(state.profileId)+'/comfy/prompts/'+encodeURIComponent(id));
     renderComfyEngine();
+    if((state.comfyPrompt.outputs||[]).length) await loadComfyPreview();
     toast(state.comfyPrompt.status==='completed'?'Generowanie zakończone':'Status: '+state.comfyPrompt.status);
   }catch(e){toast(e.message||'Nie udało się sprawdzić joba');}
 }
