@@ -143,3 +143,37 @@ def test_unresolved_template_slot_is_rejected(tmp_path, monkeypatch):
         assert "CUSTOM_REQUIRED" in str(exc)
     else:
         raise AssertionError("Expected unresolved placeholder failure")
+
+
+def test_template_filename_with_spaces_and_parentheses_is_supported(tmp_path, monkeypatch):
+    workflow_dir = tmp_path / "workflows"
+    workflow_dir.mkdir()
+    workflow = {
+        "1": {
+            "class_type": "TestNode",
+            "inputs": {
+                "text": "{{POSITIVE_PROMPT}}",
+                "seed": "{{SEED}}",
+                "prefix": "{{FILENAME_PREFIX}}",
+            },
+        }
+    }
+    name = "generowanie grafiki (comfyUI)"
+    (workflow_dir / f"{name}.json").write_text(json.dumps(workflow), encoding="utf-8")
+    monkeypatch.setenv("COMFYUI_WORKFLOW_DIR", str(workflow_dir))
+
+    templates = comfy_engine.list_templates()
+    assert [x["id"] for x in templates] == [name]
+
+    with patch("app.services.comfy_engine.comfyui_api.queue_prompt", return_value={
+        "prompt_id": "prompt-human-name", "number": 1,
+    }):
+        queued = comfy_engine.submit(
+            name,
+            positive_prompt="test",
+            seed=42,
+            filename_prefix="content_os/test",
+        )
+
+    assert queued["template_id"] == name
+    assert queued["prompt_id"] == "prompt-human-name"

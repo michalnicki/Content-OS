@@ -10,7 +10,11 @@ async function api(url, options={}) {
   const res = await fetch(url, {headers:{'Content-Type':'application/json',...workspaceHeaders,...(options.headers||{})},...options});
   if(!res.ok) {
     let message = await res.text();
-    try { const j=JSON.parse(message); message=j.detail||message; } catch(_) {}
+    try {
+      const j=JSON.parse(message);
+      const detail=j.detail??message;
+      message=typeof detail==='string' ? detail : JSON.stringify(detail);
+    } catch(_) {}
     throw new Error(message);
   }
   return res.status===204 ? null : res.json();

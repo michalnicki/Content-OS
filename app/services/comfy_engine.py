@@ -16,7 +16,7 @@ from . import comfyui_api
 
 ROOT = Path(__file__).resolve().parents[2]
 _TOKEN_RE = re.compile(r"\{\{([A-Z0-9_]+)\}\}")
-_TEMPLATE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,80}$")
+_TEMPLATE_ID_RE = re.compile(r"^[a-zA-Z0-9 _().-]{1,80}$")
 
 
 def workflow_dir() -> Path:
@@ -29,7 +29,7 @@ def generated_dir() -> Path:
 
 def _safe_template_id(template_id: str) -> str:
     value = str(template_id or "").strip()
-    if not _TEMPLATE_ID_RE.fullmatch(value):
+    if not _TEMPLATE_ID_RE.fullmatch(value) or ".." in value or "/" in value or "\\" in value:
         raise ValueError("Nieprawidłowy template_id ComfyUI")
     return value
 
