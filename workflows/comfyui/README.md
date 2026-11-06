@@ -68,3 +68,21 @@ Before committing a new workflow, verify that it:
 - ends in a supported Save Image / Save Video output;
 - does not reference secrets or machine-specific credentials;
 - is intended to be a reusable Content OS production workflow rather than a local experiment.
+
+
+## Manual generation isolation and debugging
+
+The manual ComfyUI generator is stateless: every request supplies new positive/negative prompts,
+workflow and settings. After a successful submission the browser clears both prompt fields
+and the seed. The workflow must contain `{{POSITIVE_PROMPT}}`; manual generation rejects
+templates that ignore the current prompt. Custom inputs cannot override reserved prompt/seed
+slots.
+
+For every successfully queued manual generation, Content OS persists a workspace-scoped
+`AuditEvent` with action `comfy.generation_queued`, indexed by its ComfyUI prompt ID
+(`entity_type = comfy_prompt:<profile_id>`). `detail_json` includes `user_prompt`,
+`final_positive_prompt`, `final_negative_prompt`, `workflow`, `seed`,
+`additional_instructions_source`, `workflow_prompt_nodes`, and
+`fixed_instruction_node_ids`. The last two fields help identify text hardcoded in
+local workflow JSON. These records can contain user prompts, so do not publish raw audit
+logs or put them in repository fixtures.
