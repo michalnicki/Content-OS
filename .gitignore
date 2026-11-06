@@ -17,3 +17,17 @@ codex_check.db
 codex_ui_smoke.db
 
 generated/
+
+
+# Local ComfyUI workflow scratch / generated artifacts
+workflows/**/tmp/
+workflows/**/temp/
+workflows/**/scratch/
+workflows/**/backup/
+workflows/**/*~
+workflows/**/*.bak
+workflows/**/*.backup
+workflows/**/*.tmp
+workflows/**/*.old
+workflows/**/output/
+workflows/**/outputs/
