@@ -203,6 +203,7 @@
   }
   async function finish(){
     c().state.profileId=model.profileId;
+    try{localStorage.setItem('contentOsActiveProfile',model.profileId);}catch(_){}
     const select=document.querySelector('#profileSelect');
     if(select){select.innerHTML=c().state.profiles.map(row=>'<option value="'+esc(row.id)+'">'+esc(row.name)+'</option>').join('');select.value=model.profileId;}
     modal().hidden=true;location.hash='';c().switchView('dashboard');await c().refresh();await c().loadChat();await c().loadIntegrations();await c().loadProfilePolicy();
