@@ -270,3 +270,74 @@ def test_template_metadata_exposes_runtime_defaults(tmp_path, monkeypatch):
     row = comfy_engine.list_templates()[0]
     assert row["defaults"]["UNET_MODEL"] == "default.safetensors"
     assert row["model_control"] == {"kind": "unet", "slot": "UNET_MODEL"}
+
+
+def test_manual_generation_is_stateless_between_unrelated_requests(tmp_path, monkeypatch):
+    """Regression: Alpine landscape must not inherit album-cover prompt A."""
+    directory = tmp_path / "workflows"
+    directory.mkdir()
+    (directory / "stateless.json").write_text(json.dumps({
+        "positive": {"class_type": "CLIPTextEncode", "inputs": {
+            "text": "{{POSITIVE_PROMPT}}", "clip": ["clip", 0],
+        }},
+        "negative": {"class_type": "CLIPTextEncode", "inputs": {
+            "text": "{{NEGATIVE_PROMPT}}", "clip": ["clip", 0],
+        }},
+        "sampler": {"class_type": "KSampler", "inputs": {"seed": "{{SEED}}"}},
+    }), encoding="utf-8")
+    monkeypatch.setenv("COMFYUI_WORKFLOW_DIR", str(directory))
+    a_prompt = "reklamowa fotografia mężczyzny, okładka albumu"
+    b_prompt = "fotorealistyczny widok Alp zimą"
+    submitted = []
+
+    def fake_queue(workflow, client_id=None):
+        submitted.append(json.loads(json.dumps(workflow)))
+        return {"prompt_id": f"generation-{len(submitted)}", "number": len(submitted)}
+
+    with patch("app.services.comfy_engine.comfyui_api.queue_prompt", side_effect=fake_queue):
+        a = comfy_engine.submit(
+            "stateless", positive_prompt=a_prompt,
+            negative_prompt="Parental Advisory, hip-hop lettering", seed=101,
+        )
+        b = comfy_engine.submit(
+            "stateless", positive_prompt=b_prompt, negative_prompt="", seed=202,
+        )
+
+    assert len(submitted) == 2
+    serialized_b = json.dumps(submitted[1], ensure_ascii=False)
+    assert submitted[1]["positive"]["inputs"]["text"] == b_prompt
+    assert submitted[1]["negative"]["inputs"]["text"] == ""
+    assert submitted[1]["sampler"]["inputs"]["seed"] == 202
+    for stale in ("reklamowa", "mężczyzny", "okładka albumu", "Parental Advisory", "hip-hop"):
+        assert stale not in serialized_b
+    assert b["generation_debug"]["user_prompt"] == b_prompt
+    assert b["generation_debug"]["final_positive_prompt"] == b_prompt
+    assert b["generation_debug"]["final_negative_prompt"] == ""
+    assert b["generation_debug"]["workflow"] == "stateless"
+    assert b["generation_debug"]["seed"] == 202
+    assert a["generation_debug"]["seed"] == 101
+
+
+def test_manual_workflow_without_current_prompt_placeholder_is_rejected(tmp_path, monkeypatch):
+    directory = tmp_path / "workflows"
+    directory.mkdir()
+    (directory / "stale.json").write_text(json.dumps({
+        "1": {"class_type": "CLIPTextEncode", "inputs": {"text": "RAP ALBUM COVER"}}
+    }), encoding="utf-8")
+    monkeypatch.setenv("COMFYUI_WORKFLOW_DIR", str(directory))
+    import pytest
+    with pytest.raises(ValueError, match="POSITIVE_PROMPT"):
+        comfy_engine.render_template("stale", positive_prompt="fotorealistyczny widok Alp zimą")
+
+
+def test_custom_inputs_cannot_override_current_generation_prompt(tmp_path, monkeypatch):
+    directory = tmp_path / "workflows"
+    directory.mkdir()
+    (directory / "protected.json").write_text(json.dumps({
+        "1": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{POSITIVE_PROMPT}}"}}
+    }), encoding="utf-8")
+    monkeypatch.setenv("COMFYUI_WORKFLOW_DIR", str(directory))
+    import pytest
+    with pytest.raises(ValueError, match="Reserved"):
+        comfy_engine.render_template("protected", positive_prompt="Alps",
+                                     inputs={"POSITIVE_PROMPT": "rap cover"})
