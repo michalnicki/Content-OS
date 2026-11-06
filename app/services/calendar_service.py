@@ -46,7 +46,9 @@ def build_calendar(db:Session,profile_id:str,month:str|None=None)->dict:
             "kind":"post","id":p.id,"post_id":p.id,"at":p.publish_at,
             "theme":p.title or p.category or "Post","format":p.format,"content_tier":p.content_tier,
             "platform":"facebook" if '"facebook"' in (p.platforms or "") else "instagram",
-            "status":p.status,"objective":"","lane":"manual"
+            "status":p.status,"objective":"","lane":"manual",
+            "meta_scheduled":p.status=="SCHEDULED"
+                and str(p.external_id or "").startswith("meta-scheduled:"),
         })
     # Imported history appears in the same calendar without turning remote
     # Facebook posts into Content OS publication jobs.
