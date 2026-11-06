@@ -14,7 +14,7 @@
   },
   "62": {
     "inputs": {
-      "clip_name": "qwen_3_4b.safetensors",
+      "clip_name": "{{CLIP_MODEL}}",
       "type": "lumina2",
       "device": "default"
     },
@@ -25,7 +25,7 @@
   },
   "63": {
     "inputs": {
-      "vae_name": "ae.safetensors"
+      "vae_name": "{{VAE_MODEL}}"
     },
     "class_type": "VAELoader",
     "_meta": {
@@ -50,7 +50,7 @@
   },
   "66": {
     "inputs": {
-      "unet_name": "z_image_turbo_bf16.safetensors",
+      "unet_name": "{{UNET_MODEL}}",
       "weight_dtype": "default"
     },
     "class_type": "UNETLoader",
@@ -99,10 +99,10 @@
   "70": {
     "inputs": {
       "seed": "{{SEED}}",
-      "steps": 8,
-      "cfg": 1,
-      "sampler_name": "res_multistep",
-      "scheduler": "simple",
+      "steps": "{{STEPS}}",
+      "cfg": "{{CFG}}",
+      "sampler_name": "{{SAMPLER}}",
+      "scheduler": "{{SCHEDULER}}",
       "denoise": 1,
       "model": [
         "69",
