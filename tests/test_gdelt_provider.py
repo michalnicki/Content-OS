@@ -6,13 +6,13 @@ from app.research.gdelt_news import GdeltNewsProvider
 def test_gdelt_collect_parallelizes_topic_requests(monkeypatch):
     provider = GdeltNewsProvider()
 
-    def fake_timeline(topic):
+    def fake_timeline(topic, region=""):
         sleep(0.12)
-        return 10.0, {"topic": topic}
+        return 10.0, {"topic": topic, "region": region}
 
-    def fake_articles(topic, limit=5):
+    def fake_articles(topic, limit=5, region=""):
         sleep(0.12)
-        return [{"title": topic, "url": f"https://example.com/{topic}"}]
+        return [{"title": topic, "url": f"https://example.com/{topic}", "region": region}]
 
     monkeypatch.setattr(provider, "_timeline", fake_timeline)
     monkeypatch.setattr(provider, "_articles", fake_articles)
