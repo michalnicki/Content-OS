@@ -111,26 +111,22 @@ window.closeCalendarDetail=function(){
   document.getElementById('calendarModal')?.setAttribute('aria-hidden','true');
 };
 window.openTrendDetail=function(index){
-  const signal=(state.analytics?.signals||[])[index]; if(!signal)return;
+  const trend=(state.trends?.items||[])[index]; if(!trend)return;
   const root=document.getElementById('trendDrawerContent'); if(!root)return;
-  const strategy=state.analytics?.strategy||{};
-  const topic=String(signal.topic||'').toLowerCase();
-  const linked=(strategy.top_themes||[]).find(x=>{
-    const theme=String(x.theme||'').toLowerCase();
-    return theme&&topic&&(theme.includes(topic)||topic.includes(theme));
-  });
-  const confidence=Math.round(Number(signal.confidence||0)*100);
-  const score=signal.score==null?'—':Number(signal.score).toFixed(1);
-  const validity=signal.valid_from?new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium'}).format(new Date(signal.valid_from)):'brak daty';
-  const impact=linked
-    ? '<div class="trend-detail-impact"><span>WPŁYW NA STRATEGIĘ</span><strong>Tak, ten sygnał jest powiązany z aktywnym kierunkiem.</strong><p>Priority '+Number(linked.score||0).toFixed(1)+' · performance '+Number(linked.performance_score||0).toFixed(2)+' · market '+Number(linked.market_score||0).toFixed(1)+'</p></div>'
-    : '<div class="trend-detail-impact muted"><span>WPŁYW NA STRATEGIĘ</span><strong>Jeszcze nie ma bezpośredniego przełożenia.</strong><p>Trend jest obserwowany, ale nie przebił się do aktualnych priorytetów profilu.</p></div>';
-  root.innerHTML='<div class="asset-detail-body"><span class="eyebrow">TREND RADAR AI</span><h2 class="trend-detail-title">'+esc(signal.topic||'Sygnał')+'</h2>'+
-    '<p class="trend-detail-summary">'+esc(signal.summary||'Brak dodatkowego opisu.')+'</p>'+
-    '<div class="asset-detail-kpis"><article><span>Score</span><strong>'+score+'</strong></article><article><span>Pewność</span><strong>'+confidence+'%</strong></article><article><span>Od</span><strong>'+esc(validity)+'</strong></article></div>'+
-    '<div class="trend-detail-source"><span>Źródło</span><strong>'+esc(signal.source||'research')+'</strong></div>'+
-    impact+
-    '<div class="asset-detail-section"><span>Jak Content OS to wykorzystuje</span><p>Sygnał jest jednym z wejść Strategy Engine. Nie nadpisuje wyników własnego konta, tylko konkuruje z nimi razem z performance, feedbackiem z Review i pozostałymi sygnałami researchu.</p></div>'+
+  const directionIcon=trend.direction==='rising'?'↑':trend.direction==='cooling'?'↓':'→';
+  const observed=trend.latest_observed_at?new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(trend.latest_observed_at)):'—';
+  const evidence=(trend.evidence||[]).map(x=>{
+    const when=x.observed_at?new Intl.DateTimeFormat('pl-PL',{dateStyle:'short',timeStyle:'short'}).format(new Date(x.observed_at)):'—';
+    const link=x.url?'<a href="'+esc(x.url)+'" target="_blank" rel="noopener">źródło ↗</a>':'';
+    return '<div class="trend-evidence-row"><div><strong>'+esc(x.source||'research')+'</strong><span>'+esc(x.type||'signal')+' · '+esc(when)+'</span></div><div><span>score '+(x.score==null?'—':Number(x.score).toFixed(1))+'</span>'+link+'</div></div>';
+  }).join('');
+  root.innerHTML='<div class="asset-detail-body"><span class="eyebrow">TREND ENGINE</span>'+
+    '<div class="trend-detail-title-row"><h2 class="trend-detail-title">'+esc(trend.topic||'Trend')+'</h2><span class="trend-status '+String(trend.status||'').toLowerCase()+'">'+esc(trend.status||'WATCH')+' '+directionIcon+'</span></div>'+
+    '<p class="trend-detail-summary">Ocena deterministyczna na podstawie świeżości, momentum i niezależnych źródeł. LLM nie ustala statusu trendu.</p>'+
+    '<div class="asset-detail-kpis"><article><span>Trend Score</span><strong>'+Number(trend.trend_score||0).toFixed(0)+'/100</strong></article><article><span>Pewność</span><strong>'+Math.round(Number(trend.confidence||0)*100)+'%</strong></article><article><span>Źródła</span><strong>'+Number(trend.source_count||0)+'</strong></article></div>'+
+    '<div class="trend-detail-source"><span>Ostatni sygnał</span><strong>'+esc(observed)+'</strong></div>'+
+    '<div class="asset-detail-section"><span>Źródła</span><p>'+esc((trend.sources||[]).join(' · ')||'brak')+'</p></div>'+
+    '<div class="asset-detail-section"><span>Evidence</span><div class="trend-evidence-list">'+(evidence||'<p>Brak szczegółowych dowodów.</p>')+'</div></div>'+
   '</div>';
   document.getElementById('trendModal')?.classList.add('open');
   document.getElementById('trendModal')?.setAttribute('aria-hidden','false');
@@ -233,16 +229,26 @@ window.renderAnalyticsDashboard=function(){
   }
   const radar=document.getElementById('trendRadar');
   const radarCount=document.getElementById('trendRadarCount');
+  const trendRefresh=document.getElementById('trendRadarUpdated');
   if(radar){
-    const signals=(data.signals||[]).slice(0,6);
-    if(radarCount)radarCount.textContent=signals.length+' sygnałów';
-    radar.innerHTML=signals.length?signals.map((x,i)=>{
-      const confidence=Math.round((x.confidence||0)*100);
-      const score=x.score==null?0:Number(x.score);
-      const strength=score>=8?'Silny':score>=5?'Średni':'Wczesny';
-      const cls=score>=8?'hot':score>=5?'warm':'early';
-      return '<button class="trend-card '+cls+'" onclick="openTrendDetail('+i+')"><div class="trend-card-head"><span class="trend-rank">#'+(i+1)+'</span><span class="trend-strength">'+strength+'</span></div><strong>'+esc(x.topic||'Sygnał')+'</strong><p>'+esc(x.summary||'AI wykryło świeży sygnał, który może mieć znaczenie dla tego profilu.')+'</p><div class="trend-meta"><span>'+esc(x.source||'research')+'</span><span>'+confidence+'% pewności</span></div></button>';
-    }).join(''):'<div class="analytics-empty-card"><strong>Brak świeżych trendów</strong><span>AI nie znalazło jeszcze wystarczająco mocnych sygnałów dla tego profilu.</span></div>';
+    const trends=(state.trends?.items||[]).slice(0,8);
+    if(radarCount)radarCount.textContent=trends.length+' trendów';
+    if(trendRefresh){
+      const generated=state.trends?.generated_at;
+      trendRefresh.textContent=generated?'aktualizacja '+new Intl.DateTimeFormat('pl-PL',{timeStyle:'short'}).format(new Date(generated)):'brak aktualizacji';
+    }
+    radar.innerHTML=trends.length?trends.map((x,i)=>{
+      const confidence=Math.round(Number(x.confidence||0)*100);
+      const directionIcon=x.direction==='rising'?'↑':x.direction==='cooling'?'↓':'→';
+      const cls=String(x.status||'WATCH').toLowerCase();
+      const sources=(x.sources||[]).slice(0,3).join(' · ')||'research';
+      return '<button class="trend-card '+cls+'" onclick="openTrendDetail('+i+')">'+
+        '<div class="trend-card-head"><span class="trend-status '+cls+'">'+esc(x.status||'WATCH')+' '+directionIcon+'</span><span class="trend-score">'+Number(x.trend_score||0).toFixed(0)+'/100</span></div>'+
+        '<strong>'+esc(x.topic||'Trend')+'</strong>'+
+        '<p>'+esc(sources)+'</p>'+
+        '<div class="trend-meta"><span>'+Number(x.source_count||0)+' źródła</span><span>'+confidence+'% confidence</span></div>'+
+      '</button>';
+    }).join(''):'<div class="analytics-empty-card"><strong>Brak potwierdzonych trendów</strong><span>Trend Engine nie ma jeszcze wystarczająco świeżych sygnałów dla tego profilu.</span></div>';
   }
   const impact=document.getElementById('strategyImpact');
   if(impact){
