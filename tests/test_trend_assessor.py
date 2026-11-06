@@ -90,3 +90,39 @@ def test_expired_signal_is_ignored():
 
     result = assess_trends(db, "trend_profile", window_days=7)
     assert result["items"] == []
+
+
+def test_legacy_unscoped_gdelt_signal_is_ignored():
+    db = _db()
+    now = datetime.utcnow()
+    _signal(
+        db,
+        "gdelt_news",
+        "lifestyle",
+        80,
+        0.9,
+        now,
+        signal_type="news_momentum",
+        raw={"momentum_percent": 60},
+    )
+
+    result = assess_trends(db, "trend_profile", window_days=7)
+    assert result["items"] == []
+
+
+def test_region_scoped_gdelt_signal_is_allowed():
+    db = _db()
+    now = datetime.utcnow()
+    _signal(
+        db,
+        "gdelt_news",
+        "AI video",
+        80,
+        0.9,
+        now,
+        signal_type="news_momentum",
+        raw={"momentum_percent": 60, "region_limited": True},
+    )
+
+    result = assess_trends(db, "trend_profile", window_days=7, region="PL")
+    assert len(result["items"]) == 1

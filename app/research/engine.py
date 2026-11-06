@@ -42,7 +42,7 @@ def provider_statuses()->list[dict]:
     return out
 
 def collect_research(db:Session,profile_id:str,topics:list[str],region:str="PL",limit_per_provider:int=20)->dict:
-    created=[];errors=[]
+    created=[];errors=[];created_by_provider={}
     for provider in PROVIDERS:
         try:
             if not provider.available():
@@ -51,6 +51,7 @@ def collect_research(db:Session,profile_id:str,topics:list[str],region:str="PL",
                 rows=provider.collect(topics,region,limit_per_provider,profile_id=profile_id)
             else:
                 rows=provider.collect(topics,region,limit_per_provider)
+            created_by_provider[provider.key]=len(rows)
             for s in rows:
                 row=ResearchSignal(
                     profile_id=profile_id,source=s.source,signal_type=s.signal_type,topic=s.topic,
@@ -61,6 +62,6 @@ def collect_research(db:Session,profile_id:str,topics:list[str],region:str="PL",
                 db.add(row);created.append(row)
             db.commit()
         except Exception as exc:
-            db.rollback();errors.append({"provider":provider.key,"error":str(exc)})
-    return {"profile_id":profile_id,"created":len(created),"errors":errors,
-            "providers":provider_statuses()}
+            db.rollback();created_by_provider[provider.key]=0;errors.append({"provider":provider.key,"error":str(exc)})
+    return {"profile_id":profile_id,"created":len(created),"created_by_provider":created_by_provider,
+            "errors":errors,"providers":provider_statuses()}

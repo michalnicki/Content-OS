@@ -97,6 +97,19 @@ def _raw_payload(signal: ResearchSignal) -> dict:
     return raw if isinstance(raw, dict) else {}
 
 
+def _evidence_usable(signal: ResearchSignal, wanted_region: str = "") -> bool:
+    raw = _raw_payload(signal)
+    if signal.source == "gdelt_news":
+        # Pre-region-filter GDELT rows were stored with the requested region
+        # even when evidence came from global sources. Exclude that legacy
+        # evidence instead of letting it contaminate the trend radar.
+        if "region_limited" not in raw:
+            return False
+        if wanted_region and not bool(raw.get("region_limited")):
+            return False
+    return True
+
+
 def _raw_momentum(signal: ResearchSignal) -> float | None:
     raw = _raw_payload(signal)
     if "momentum_percent" in raw:
@@ -308,6 +321,8 @@ def assess_trends(
     wanted_region = str(region or "").strip().upper()
     for row in rows:
         if wanted_region and row.region and row.region.upper() != wanted_region:
+            continue
+        if not _evidence_usable(row, wanted_region):
             continue
         if _freshness(row, now) <= 0:
             continue
