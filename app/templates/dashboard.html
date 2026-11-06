@@ -15,16 +15,18 @@
     <aside class="sidebar">
       <div class="brand">CONTENT <span>OS</span></div>
       <nav>
-        <button class="nav" data-view="command"><span class="nav-icon">⌂</span><span>Command Center</span></button>
-        <button class="nav" data-view="campaigns"><span class="nav-icon">◆</span><span>Campaigns</span></button>
         <button class="nav active" data-view="dashboard"><span class="nav-icon">◈</span><span>Review</span></button>
         <button class="nav" data-view="calendar"><span class="nav-icon">▦</span><span>Kalendarz</span></button>
         <button class="nav" data-view="library"><span class="nav-icon">▧</span><span>Biblioteka</span></button>
-        <button class="nav" data-view="creative"><span class="nav-icon">✦</span><span>Creative Studio</span></button>
-        <button class="nav" data-view="video"><span class="nav-icon">▶</span><span>Video Studio</span></button>
         <button class="nav" data-view="analytics"><span class="nav-icon">⌁</span><span>Analityka</span></button>
-        <button class="nav" data-view="ads"><span class="nav-icon">◎</span><span>Ads / Funnel</span></button>
         <button class="nav" data-view="settings"><span class="nav-icon">⚙</span><span>System</span></button>
+        <details class="nav-experimental"><summary>Więcej · w budowie</summary>
+          <button class="nav" data-view="command"><span class="nav-icon">⌂</span><span>Command Center (demo)</span></button>
+          <button class="nav" data-view="campaigns"><span class="nav-icon">◆</span><span>Kampanie (beta)</span></button>
+          <button class="nav" data-view="creative"><span class="nav-icon">✦</span><span>Creative Studio (demo)</span></button>
+          <button class="nav" data-view="video"><span class="nav-icon">▶</span><span>Video Studio (demo)</span></button>
+          <button class="nav" data-view="ads"><span class="nav-icon">◎</span><span>Ads / Funnel (beta)</span></button>
+        </details>
       </nav>
       <div class="sidebar-footer">
         <div class="sidebar-themes" id="sidebarThemePicker" aria-label="Motyw interfejsu">
@@ -114,6 +116,7 @@
             <span><strong id="publishedCount">0</strong> opublikowane</span>
           </div>
         </div>
+        <div id="manualPostQueue" class="queue"></div>
         <div id="queue" class="queue"></div>
       </section>
 
@@ -199,7 +202,7 @@
         <div id="strategySummary" class="strategy-summary"></div>
         <div class="analytics-intelligence-grid">
           <article class="analytics-panel trend-radar-panel">
-            <div class="panel-head"><div><h3>Trendy teraz</h3><p>Deterministyczna ocena bieżących trendów na podstawie wielu źródeł.</p></div><div class="trend-radar-meta"><span id="trendRadarUpdated">brak aktualizacji</span><span id="trendRadarCount">0 trendów</span></div></div>
+            <div class="panel-head"><div><h3>Research · Trendy i inspiracje</h3><p>Bieżące sygnały z researchu i źródła inspiracji dla treści.</p></div><div class="trend-radar-meta"><span id="trendRadarUpdated">brak aktualizacji</span><span id="trendRadarCount">0 trendów</span></div></div>
             <div id="trendRadar" class="trend-radar"></div>
           </article>
           <article class="analytics-panel strategy-impact-panel">
