@@ -29,7 +29,7 @@ def test_manual_text_post_is_saved_for_review_and_not_auto_published():
             # The direct publishing endpoint must not send unapproved content.
             publish = client.post(f"/api/posts/{created_id}/publish")
             assert publish.status_code == 409
-            assert "zatwierdzony" in publish.text
+            assert "Publikacja wymaga APPROVED" in publish.text
 
             # The post is still available as a draft in the selected profile.
             listed = client.get("/api/posts?profile_id=michal")
