@@ -1,0 +1,49 @@
+"""Brand Copy produces editable options without carrying previous prompts/jobs."""
+import json
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import pytest
+
+from app.models import Profile, ProfilePolicy, BrandKit
+from app.services import manual_copy
+
+
+def test_copy_suggestions_are_current_profile_only(monkeypatch):
+    monkeypatch.setenv("CONTENT_OS_PLANNER_MODEL", "local-model")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    db = Mock()
+    def read(model, identifier):
+        assert identifier == "cooking"
+        if model is Profile:
+            return SimpleNamespace(name="Warsztat Smaków", description="Kulinarne treści", tone_prompt="Naturalnie")
+        if model is BrandKit:
+            return SimpleNamespace(brand_voice="Prosto i smacznie", category="Gastronomia", tagline="Smak")
+        if model is ProfilePolicy:
+            return SimpleNamespace(language="pl")
+    db.get.side_effect = read
+    class Response:
+        def raise_for_status(self):pass
+        def json(self):
+            return {"choices":[{"message":{"content":json.dumps({"options":[
+                {"caption":"Alpy zimą: wariant A","angle":"krótko"},
+                {"caption":"Alpy zimą: wariant B","angle":"story"},
+                {"caption":"Alpy zimą: wariant C","angle":"konkret"}
+            ]})}}]}
+    with patch("app.services.manual_copy.httpx.post", return_value=Response()) as post:
+        result = manual_copy.suggest(db,"cooking","Fotorealistyczne Alpy zimą","")
+    assert len(result["options"])==3
+    request = post.call_args.kwargs["json"]
+    assert request["messages"][0]["role"]=="system"
+    assert len(request["messages"])==2
+    current = request["messages"][1]["content"]
+    assert "Fotorealistyczne Alpy zimą" in current
+    assert "Prosto i smacznie" in current
+    assert "okładka albumu" not in current
+
+
+def test_bad_model_json_is_not_returned_as_usable_copy():
+    with pytest.raises(ValueError):
+        manual_copy._parse_reply('{"options": [{"caption": "one"}]}')
+    with pytest.raises(ValueError):
+        manual_copy._parse_reply('{"options": [{"caption": ""},{"caption":"B"},{"caption":"C"}]}')
