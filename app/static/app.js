@@ -1,6 +1,6 @@
 const initialNow=new Date();
 const initialMonth=`${initialNow.getFullYear()}-${String(initialNow.getMonth()+1).padStart(2,'0')}-01`;
-const state = { workspaces: [], workspaceId: '', profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], providerConnections: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null, comfyTemplates: [], comfyOptions: {}, comfyPrompt: null, comfyStatus: null, comfyPreviewUrls: [] };
+const state = { workspaces: [], workspaceId: '', profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, trends: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], providerConnections: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null, comfyTemplates: [], comfyOptions: {}, comfyPrompt: null, comfyStatus: null, comfyPreviewUrls: [] };
 let comfyPollTimer=null;
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -113,18 +113,19 @@ async function refresh(){
   const profile=state.profiles.find(p=>p.id===state.profileId);
   $('#profileDescription').textContent=profile?.description||'';
   const month=state.calendarMonth;
-  const [overview,posts,assets,review,calendar,analytics,sessions,ads,adsRecommendations]=await Promise.all([
+  const [overview,posts,assets,review,calendar,analytics,trends,sessions,ads,adsRecommendations]=await Promise.all([
     api(`/api/overview/${state.profileId}`),
     api(`/api/posts?profile_id=${state.profileId}`),
     api(`/api/assets?profile_id=${state.profileId}`),
     api(`/api/review/${state.profileId}`),
     api(`/api/calendar/${state.profileId}?month=${encodeURIComponent(month)}`),
     api(`/api/analytics/${state.profileId}?days=90`),
+    api(`/api/research/${state.profileId}/trends?window_days=30&limit=12`).catch(()=>({items:[],generated_at:null})),
     api(`/api/sessions?profile_id=${state.profileId}&limit=8`),
     api(`/api/ads/${state.profileId}/summary?days=30`),
     api(`/api/ads/${state.profileId}/recommendations?status=PENDING&limit=50`)
   ]);
-  state.posts=posts; state.assets=assets; state.review=review; state.calendar=calendar; state.analytics=analytics; state.sessions=sessions; state.ads=ads; state.adsRecommendations=adsRecommendations;
+  state.posts=posts; state.assets=assets; state.review=review; state.calendar=calendar; state.analytics=analytics; state.trends=trends; state.sessions=sessions; state.ads=ads; state.adsRecommendations=adsRecommendations;
   $('#waitingCount').textContent=review.length;
   $('#scheduledCount').textContent=(overview.counts.SCHEDULED||0)+(overview.counts.APPROVED||0);
   $('#publishedCount').textContent=(overview.counts.PUBLISHED||0)+(overview.counts.ANALYZED||0);
