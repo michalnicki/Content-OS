@@ -545,3 +545,6 @@ html,body{width:100%;min-width:0}
 .comfy-preview-item{margin:0;min-width:0}
 .comfy-preview-item figcaption{margin-top:7px;color:var(--muted);font-size:11px;text-align:center}
 .comfy-preview-grid .comfy-preview-media{width:100%;max-width:none;max-height:640px}
+
+.comfy-inline-toggle{display:inline-flex;align-items:center;gap:8px;padding:8px 10px;color:var(--muted);font-size:12px}
+.comfy-inline-toggle input{width:auto}

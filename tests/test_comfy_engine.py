@@ -228,3 +228,45 @@ def test_preview_output_uses_existing_comfy_fetch_path(tmp_path, monkeypatch):
     assert state["status"] == "completed"
     assert state["outputs"][0]["filename"] == "preview.png"
     assert state["outputs"][0]["kind"] == "images"
+
+
+def test_generation_options_are_read_from_comfy_object_info():
+    payload = {
+        "UNETLoader": {"input": {"required": {"unet_name": [["model-a.safetensors", "model-b.safetensors"]]}}},
+        "CheckpointLoaderSimple": {"input": {"required": {"ckpt_name": [["checkpoint-a.safetensors"]]}}},
+        "VAELoader": {"input": {"required": {"vae_name": [["ae.safetensors"]]}}},
+        "CLIPLoader": {"input": {"required": {"clip_name": [["qwen.safetensors"]]}}},
+        "LoraLoader": {"input": {"required": {"lora_name": [["detail.safetensors"]]}}},
+        "KSampler": {"input": {"required": {
+            "sampler_name": [["res_multistep", "euler"]],
+            "scheduler": [["simple", "normal"]],
+        }}},
+    }
+    with patch("app.services.comfy_engine.comfyui_api.object_info", return_value=payload):
+        options = comfy_engine.generation_options()
+
+    assert options["unet_models"] == ["model-a.safetensors", "model-b.safetensors"]
+    assert options["checkpoints"] == ["checkpoint-a.safetensors"]
+    assert options["vae_models"] == ["ae.safetensors"]
+    assert options["clip_models"] == ["qwen.safetensors"]
+    assert options["loras"] == ["detail.safetensors"]
+    assert options["samplers"] == ["res_multistep", "euler"]
+    assert options["schedulers"] == ["simple", "normal"]
+
+
+def test_template_metadata_exposes_runtime_defaults(tmp_path, monkeypatch):
+    workflow_dir = tmp_path / "workflows"
+    workflow_dir.mkdir()
+    (workflow_dir / "runtime.json").write_text(json.dumps({
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": "{{UNET_MODEL}}"}}
+    }), encoding="utf-8")
+    (workflow_dir / "runtime.meta.json").write_text(json.dumps({
+        "name": "Runtime model",
+        "defaults": {"UNET_MODEL": "default.safetensors", "STEPS": 8},
+        "model_control": {"kind": "unet", "slot": "UNET_MODEL"},
+    }), encoding="utf-8")
+    monkeypatch.setenv("COMFYUI_WORKFLOW_DIR", str(workflow_dir))
+
+    row = comfy_engine.list_templates()[0]
+    assert row["defaults"]["UNET_MODEL"] == "default.safetensors"
+    assert row["model_control"] == {"kind": "unet", "slot": "UNET_MODEL"}
