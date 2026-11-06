@@ -1,0 +1,50 @@
+/* Facebook Page history: explicit, read-only batches and real date filters. */
+(()=>{
+ const $=id=>document.getElementById(id);
+ const c=()=>window.contentOS;
+ let busy=false;
+ const cursorKey=profileId=>'contentOsFacebookHistoryCursor:'+profileId;
+ async function sync(){
+   if(busy||!c()?.state.profileId)return;
+   const button=$('facebookHistorySync'),status=$('facebookHistoryStatus');
+   const profileId=c().state.profileId,api=c().api;
+   let cursor='';
+   try{cursor=sessionStorage.getItem(cursorKey(profileId))||'';}catch(_){}
+   busy=true;button.disabled=true;
+   let received=0,created=0,updated=0,pages=0,hasMore=false;
+   try{
+     for(let page=0;page<10;page++){
+       const query=cursor?'?after='+encodeURIComponent(cursor):'';
+       const data=await api('/api/facebook/'+encodeURIComponent(profileId)+'/history/sync'+query,{method:'POST'});
+       pages++;received+=data.received||0;created+=data.created||0;updated+=data.updated||0;
+       cursor=data.next_cursor||'';hasMore=!!cursor;
+       status.textContent='Pobrano '+received+' wpisów w '+pages+' partiach. Nowe: '+created+', odświeżone: '+updated+'.';
+       if(!cursor||c().state.profileId!==profileId)break;
+     }
+     try{
+       if(hasMore)sessionStorage.setItem(cursorKey(profileId),cursor);
+       else sessionStorage.removeItem(cursorKey(profileId));
+     }catch(_){}
+     if(c().state.profileId===profileId){
+       await c().refresh();
+       const range=Number($('facebookAnalyticsRange')?.value||90);
+       c().state.analytics=await api('/api/analytics/'+encodeURIComponent(profileId)+'?days='+range);
+       window.renderAnalyticsDashboard?.();
+       status.textContent+=' '+(hasMore?'Pozostały kolejne wpisy. Kliknij ponownie, aby kontynuować.':'Wszystkie udostępnione strony historii zostały pobrane.');
+     }
+   }catch(err){
+     status.textContent='Import przerwany: '+(err.message||'błąd')+'. Pobrane wpisy pozostają zapisane.';
+   }finally{busy=false;button.disabled=false;}
+ }
+ async function selectRange(){
+   if(!c()?.state.profileId)return;
+   const profileId=c().state.profileId;
+   const days=Number($('facebookAnalyticsRange')?.value||90);
+   try{
+     c().state.analytics=await c().api('/api/analytics/'+encodeURIComponent(profileId)+'?days='+days);
+     if(c().state.profileId===profileId)window.renderAnalyticsDashboard?.();
+   }catch(e){c().toast('Nie udało się pobrać analityki: '+(e.message||'błąd'));}
+ }
+ $('facebookHistorySync')?.addEventListener('click',sync);
+ $('facebookAnalyticsRange')?.addEventListener('change',selectRange);
+})();
