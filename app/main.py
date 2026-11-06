@@ -1011,6 +1011,19 @@ def comfy_templates(
     return {"templates": comfy_engine.list_templates()}
 
 
+@app.get("/api/profiles/{profile_id}/comfy/options")
+def comfy_generation_options(
+    profile_id: str,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_profile(db, context, profile_id)
+    try:
+        return comfy_engine.generation_options()
+    except Exception as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
 @app.post("/api/profiles/{profile_id}/comfy/generate")
 def comfy_generate(
     profile_id: str,
