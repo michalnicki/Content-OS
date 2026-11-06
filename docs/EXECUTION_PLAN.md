@@ -42,7 +42,7 @@ Acceptance criteria:
 Provider hierarchy:
 - owned Instagram/Facebook performance: primary account-specific evidence;
 - verified calendar/events: time-sensitive editorial context;
-- Google Trends via approved/available provider (currently SerpAPI where configured; official API gated);
+- Google Trends via approved/available provider (currently SerpAPI where configured; official API gated): seedless Trending Now for current discovery, time-series for tracked topics, and related rising queries for adjacent discovery;
 - Reddit Data API only with approved access;
 - Brave Search explicit trend/breaking classifications plus Brave News Search when configured;
 - GDELT news momentum as public no-key fallback;
