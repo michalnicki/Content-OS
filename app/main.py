@@ -39,7 +39,7 @@ from .services.integrations import all_statuses, test_one
 from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center, brand_kit
 from .providers import is_fake_provider
 from .providers.base import ProviderAdapterError
-from .research import collect_research, provider_statuses
+from .research import assess_trends, collect_research, provider_statuses
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -1453,6 +1453,15 @@ def research_collect(profile_id: str, topics: list[str] = Query(default=[]), reg
             base += [x.strip() for x in profile.description.split(",") if x.strip()][:8]
         topics = [x for x in base if x]
     return collect_research(db, profile_id, topics, region, limit_per_provider)
+
+@app.get("/api/research/{profile_id}/trends")
+def research_trends(profile_id: str, window_days: int = Query(30, ge=1, le=120),
+                    region: str | None = None, limit: int = Query(50, ge=1, le=200),
+                    db: Session = Depends(get_db)):
+    if not db.get(Profile, profile_id):
+        raise HTTPException(404, "Profile not found")
+    return assess_trends(db, profile_id, window_days=window_days, region=region, limit=limit)
+
 
 @app.get("/api/research/{profile_id}/signals")
 def research_signals(profile_id: str, source: str | None = None,
