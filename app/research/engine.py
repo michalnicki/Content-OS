@@ -7,6 +7,8 @@ from .calendar_events import CalendarEventsProvider
 from .reddit_api import RedditProvider
 from .google_trends import GoogleTrendsProvider
 from .tiktok_research import TikTokResearchProvider
+from .tiktok_business_discovery import TikTokBusinessDiscoveryProvider
+from .brave_web_trends import BraveWebTrendProvider
 from .meta_performance import MetaPerformanceProvider
 from .brave_news import BraveNewsProvider
 from .brave_reddit import BraveRedditProvider
@@ -19,6 +21,7 @@ PROVIDERS=[
     CalendarEventsProvider(),
     MetaPerformanceProvider(),
     GdeltNewsProvider(),
+    BraveWebTrendProvider(),
     BraveNewsProvider(),
     BraveRedditProvider(),
     BraveTikTokProvider(),
@@ -26,6 +29,7 @@ PROVIDERS=[
     SerpApiDiscoveryProvider(),
     RedditProvider(),
     GoogleTrendsProvider(),
+    TikTokBusinessDiscoveryProvider(),
     TikTokResearchProvider(),
 ]
 
