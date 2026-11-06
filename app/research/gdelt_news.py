@@ -11,14 +11,36 @@ from .base import Signal
 class GdeltNewsProvider:
     key = "gdelt_news"
 
+    _SOURCE_COUNTRIES = {
+        "PL": "poland",
+        "US": "unitedstates",
+        "GB": "unitedkingdom",
+        "DE": "germany",
+        "FR": "france",
+        "ES": "spain",
+        "IT": "italy",
+        "SE": "sweden",
+        "NO": "norway",
+        "DK": "denmark",
+        "NL": "netherlands",
+        "CZ": "czechrepublic",
+        "SK": "slovakia",
+    }
+
+    def _query(self, topic: str, region: str) -> tuple[str, bool]:
+        country = self._SOURCE_COUNTRIES.get(str(region or "").upper())
+        if country:
+            return f'"{topic}" sourcecountry:{country}', True
+        return f'"{topic}"', False
+
     def available(self) -> bool:
         return True
 
-    def _timeline(self, topic: str) -> tuple[float, dict]:
+    def _timeline(self, topic: str, region: str = "") -> tuple[float, dict]:
         r = httpx.get(
             "https://api.gdeltproject.org/api/v2/doc/doc",
             params={
-                "query": f'"{topic}"',
+                "query": self._query(topic, region)[0],
                 "mode": "timelinevolraw",
                 "format": "json",
                 "timespan": "14d",
@@ -48,11 +70,11 @@ class GdeltNewsProvider:
         momentum = ((late + 1.0) / (early + 1.0) - 1.0) * 100.0
         return max(-100.0, min(300.0, momentum)), data
 
-    def _articles(self, topic: str, limit: int = 5) -> list[dict]:
+    def _articles(self, topic: str, limit: int = 5, region: str = "") -> list[dict]:
         r = httpx.get(
             "https://api.gdeltproject.org/api/v2/doc/doc",
             params={
-                "query": f'"{topic}"',
+                "query": self._query(topic, region)[0],
                 "mode": "artlist",
                 "format": "json",
                 "timespan": "7d",
@@ -100,8 +122,8 @@ class GdeltNewsProvider:
         with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="gdelt") as pool:
             future_meta = {}
             for topic in selected:
-                future_meta[pool.submit(self._timeline, topic)] = ("timeline", topic)
-                future_meta[pool.submit(self._articles, topic, 5)] = ("articles", topic)
+                future_meta[pool.submit(self._timeline, topic, region)] = ("timeline", topic)
+                future_meta[pool.submit(self._articles, topic, 5, region)] = ("articles", topic)
 
             for future in as_completed(future_meta):
                 kind, topic = future_meta[future]
@@ -120,6 +142,7 @@ class GdeltNewsProvider:
                 continue
             momentum, raw = timelines.get(topic, (0.0, {}))
             articles = articles_by_topic.get(topic, [])
+            query, region_limited = self._query(topic, region)
             confidence = min(0.9, 0.45 + 0.08 * len(articles))
             if topic not in timelines:
                 confidence = min(confidence, 0.55)
@@ -135,7 +158,7 @@ class GdeltNewsProvider:
                         f"połowami ostatnich 14 dni; {len(articles)} przykładowych artykułów."
                     ),
                     source_url=top_url or "https://www.gdeltproject.org/",
-                    region=region,
+                    region=region if region_limited else "",
                     score=round(score, 2),
                     confidence=confidence,
                     observed_at=datetime.utcnow(),
@@ -144,6 +167,8 @@ class GdeltNewsProvider:
                         "articles": articles,
                         "timeline_available": topic in timelines,
                         "article_sample_available": topic in articles_by_topic,
+                        "query": query,
+                        "region_limited": region_limited,
                     },
                 )
             )
