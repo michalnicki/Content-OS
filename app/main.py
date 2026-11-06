@@ -36,7 +36,7 @@ from .services import workspace_scope
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center, brand_kit, manual_copy, facebook_history
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center, brand_kit, manual_copy, facebook_history, meta_scheduling
 from .providers import is_fake_provider
 from .providers.base import ProviderAdapterError
 from .research import assess_trends, collect_research, provider_statuses
@@ -380,7 +380,9 @@ def serialize_post(post: Post) -> PostOut:
         id=post.id, profile_id=post.profile_id, campaign_id=post.campaign_id, title=post.title, format=post.format,
         category=post.category, content_tier=post.content_tier, caption=post.caption, platforms=platforms,
         status=post.status, publish_at=post.publish_at, published_at=post.published_at,
-        created_at=post.created_at, assets=[AssetOut.model_validate(a) for a in assets]
+        created_at=post.created_at, assets=[AssetOut.model_validate(a) for a in assets],
+        meta_scheduled=post.status == PipelineStatus.SCHEDULED.value
+            and str(post.external_id or "").startswith("meta-scheduled:"),
     )
 
 @app.post("/api/profiles", response_model=ProfileOut, status_code=201)
@@ -740,6 +742,27 @@ def publish_post_now(
             db.add(current);db.commit()
         raise HTTPException(502, f"Publishing error: {exc}")
 
+@app.post("/api/posts/{post_id}/facebook/schedule")
+def schedule_post_on_facebook(
+    post_id: int,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    """Explicit Meta-native scheduling, never just a local SCHEDULED status."""
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    post = db.scalar(select(Post).join(Profile).where(
+        Post.id == post_id, Profile.workspace_id == context.workspace_id,
+    ).options(selectinload(Post.asset_links).selectinload(PostAsset.asset)))
+    if not post:
+        raise HTTPException(404, "Post not found")
+    try:
+        return meta_scheduling.schedule_page(db, post)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(502, str(exc))
+
+
 @app.post("/api/posts/{post_id}/publish-now")
 def publish_scheduled_post_now(
     post_id: int,
@@ -756,6 +779,11 @@ def publish_scheduled_post_now(
     policy = db.get(ProfilePolicy, post.profile_id)
     if not policy or not policy.publishing_enabled:
         raise HTTPException(409, "Publikowanie jest wyłączone dla tego profilu.")
+    if meta_scheduling.scheduled_attempt(db, post):
+        try:
+            return meta_scheduling.publish_remote_now(db, post)
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc))
     attempts = db.scalars(select(PublicationAttempt).where(PublicationAttempt.post_id == post_id)).all()
     blocked = [a for a in attempts if a.status in {
         "REMOTE_CALL_STARTED", "UNKNOWN", "SUCCEEDED", "STAGING"
@@ -794,6 +822,11 @@ def cancel_local_post(
                            PipelineStatus.APPROVED.value, PipelineStatus.SCHEDULED.value,
                            PipelineStatus.ERROR.value}:
         raise HTTPException(409, f"Nie można anulować posta ze statusem {post.status}.")
+    if meta_scheduling.scheduled_attempt(db, post):
+        try:
+            return meta_scheduling.remove_remote(db, post)
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc))
     attempts = db.scalars(select(PublicationAttempt).where(PublicationAttempt.post_id == post_id)).all()
     if any(a.status in {"REMOTE_CALL_STARTED", "UNKNOWN", "SUCCEEDED", "STAGING"} for a in attempts):
         raise HTTPException(409, "Post ma próbę publikacji wymagającą wyjaśnienia; nie można bezpiecznie anulować.")
@@ -821,6 +854,13 @@ def reschedule_local_post(
         raise HTTPException(404, "Post not found")
     if post.status not in {PipelineStatus.SCHEDULED.value, PipelineStatus.APPROVED.value}:
         raise HTTPException(409, "Można przenosić tylko zaplanowane lub zatwierdzone posty.")
+    if meta_scheduling.scheduled_attempt(db, post):
+        try:
+            return meta_scheduling.change_remote(db, post, payload.scheduled_for)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc))
     attempts = db.scalars(select(PublicationAttempt).where(PublicationAttempt.post_id == post_id)).all()
     if any(a.status in {"REMOTE_CALL_STARTED", "UNKNOWN", "SUCCEEDED", "STAGING"} for a in attempts):
         raise HTTPException(409, "Nie można przenieść posta z rozpoczętą/niepewną publikacją.")
