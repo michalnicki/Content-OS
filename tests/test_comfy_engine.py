@@ -343,3 +343,28 @@ def test_custom_inputs_cannot_override_current_generation_prompt(tmp_path, monke
     with pytest.raises(ValueError, match="Reserved"):
         comfy_engine.render_template("protected", positive_prompt="Alps",
                                      inputs={"POSITIVE_PROMPT": "rap cover"})
+
+
+def test_manual_generation_gpu_caps_are_enforced_after_workflow_render(tmp_path, monkeypatch):
+    import pytest
+    folder = tmp_path / "workflows"
+    folder.mkdir()
+    (folder / "bounded.json").write_text(json.dumps({
+        "prompt": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{POSITIVE_PROMPT}}"}},
+        "latent": {"class_type": "EmptySD3LatentImage", "inputs": {
+            "width": "{{WIDTH}}", "height": "{{HEIGHT}}", "batch_size": "{{BATCH_SIZE}}"
+        }},
+    }), encoding="utf-8")
+    monkeypatch.setenv("COMFYUI_WORKFLOW_DIR", str(folder))
+    with patch("app.services.comfy_engine.comfyui_api.queue_prompt") as queue:
+        with pytest.raises(ValueError, match="1536"):
+            comfy_engine.submit(
+                "bounded", positive_prompt="Alpy", width=4096, height=4096,
+                inputs={"BATCH_SIZE": 1}, manual_limits=True,
+            )
+        with pytest.raises(ValueError, match="2 obrazy"):
+            comfy_engine.submit(
+                "bounded", positive_prompt="Alpy", width=1024, height=1024,
+                inputs={"BATCH_SIZE": 4}, manual_limits=True,
+            )
+        queue.assert_not_called()

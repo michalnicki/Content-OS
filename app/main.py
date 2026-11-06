@@ -410,6 +410,7 @@ def list_posts(profile_id: str | None = None, status: str | None = None, limit: 
 
 @app.post("/api/posts", response_model=PostOut)
 def create_post(payload: PostCreate, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     if not workspace_scope.get_profile(db, context, payload.profile_id):
         raise HTTPException(404, "Profile not found")
     if payload.campaign_id is not None:
@@ -425,9 +426,11 @@ def create_post(payload: PostCreate, db: Session = Depends(get_db), context: Ten
     db.add(post)
     db.flush()
     for position, asset_id in enumerate(payload.asset_ids):
-        asset = db.get(Asset, asset_id)
-        if asset and asset.profile_id == payload.profile_id:
-            db.add(PostAsset(post_id=post.id, asset_id=asset_id, position=position))
+        asset = workspace_scope.get_asset(db, context, asset_id)
+        if not asset or asset.profile_id != payload.profile_id:
+            db.rollback()
+            raise HTTPException(404, f"Asset {asset_id} not found in this profile")
+        db.add(PostAsset(post_id=post.id, asset_id=asset_id, position=position))
     db.commit()
     post = db.scalar(select(Post).where(Post.id == post.id).options(
         selectinload(Post.asset_links).selectinload(PostAsset.asset)
@@ -683,12 +686,17 @@ def overview(profile_id: str, db: Session = Depends(get_db)):
     return OverviewOut(profile_id=profile_id, counts=counts, total_assets=total_assets, total_posts=total_posts, next_posts=next_posts)
 
 @app.post("/api/posts/{post_id}/publish")
-def publish_post_now(post_id: int, db: Session = Depends(get_db)):
-    post = db.scalar(select(Post).where(Post.id == post_id).options(
-        selectinload(Post.asset_links).selectinload(PostAsset.asset)
-    ))
+def publish_post_now(
+    post_id: int,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    post = workspace_scope.get_post(db, context, post_id)
     if not post:
         raise HTTPException(404, "Post not found")
+    if post.status != PipelineStatus.APPROVED.value:
+        raise HTTPException(409, "Post musi zostać zatwierdzony przed ręczną publikacją")
     policy=db.get(ProfilePolicy,post.profile_id)
     if not policy or not policy.publishing_enabled:
         raise HTTPException(409, "Publishing is disabled for this profile")
@@ -1055,6 +1063,7 @@ def comfy_generate(
             height=payload.height,
             inputs=payload.inputs,
             client_id=f"content-os-{context.workspace_id}-{profile_id}",
+            manual_limits=True,
         )
         generation_debug = result.pop("generation_debug")
         workspace_scope.record_audit(

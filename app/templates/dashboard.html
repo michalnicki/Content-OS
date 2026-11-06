@@ -8,22 +8,25 @@
   <link rel="stylesheet" href="/static/review.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/showcase.css?v=20261102-v2demo" />
+  <link rel="stylesheet" href="/static/first-use.css?v=1" />
 </head>
 <body>
   <div class="shell">
     <aside class="sidebar">
       <div class="brand">CONTENT <span>OS</span></div>
       <nav>
-        <button class="nav" data-view="command"><span class="nav-icon">⌂</span><span>Command Center</span></button>
-        <button class="nav" data-view="campaigns"><span class="nav-icon">◆</span><span>Campaigns</span></button>
         <button class="nav active" data-view="dashboard"><span class="nav-icon">◈</span><span>Review</span></button>
         <button class="nav" data-view="calendar"><span class="nav-icon">▦</span><span>Kalendarz</span></button>
         <button class="nav" data-view="library"><span class="nav-icon">▧</span><span>Biblioteka</span></button>
-        <button class="nav" data-view="creative"><span class="nav-icon">✦</span><span>Creative Studio</span></button>
-        <button class="nav" data-view="video"><span class="nav-icon">▶</span><span>Video Studio</span></button>
         <button class="nav" data-view="analytics"><span class="nav-icon">⌁</span><span>Analityka</span></button>
-        <button class="nav" data-view="ads"><span class="nav-icon">◎</span><span>Ads / Funnel</span></button>
+        <button class="nav" data-view="ads" title="Moduł w budowie, część funkcji wymaga integracji Ads"><span class="nav-icon">◎</span><span>Ads (beta)</span></button>
         <button class="nav" data-view="settings"><span class="nav-icon">⚙</span><span>System</span></button>
+        <details class="nav-experimental"><summary>Więcej · w budowie</summary>
+          <button class="nav" data-view="command"><span class="nav-icon">⌂</span><span>Command Center (demo)</span></button>
+          <button class="nav" data-view="campaigns"><span class="nav-icon">◆</span><span>Kampanie (beta)</span></button>
+          <button class="nav" data-view="creative"><span class="nav-icon">✦</span><span>Creative Studio (demo)</span></button>
+          <button class="nav" data-view="video"><span class="nav-icon">▶</span><span>Video Studio (demo)</span></button>
+        </details>
       </nav>
       <div class="sidebar-footer">
         <div class="sidebar-themes" id="sidebarThemePicker" aria-label="Motyw interfejsu">
@@ -51,6 +54,7 @@
           <p id="profileDescription">Ładowanie profilu…</p>
         </div>
         <div class="actions">
+          <button id="createPostBtn" class="button primary" type="button">＋ Utwórz post</button>
           <div class="profile-switcher"><select id="profileSelect" class="profile-select"></select><button id="newProfileBtn" class="button secondary" type="button">＋ Nowy profil</button></div>
           <div class="view-actions" data-for-view="dashboard">
             <button id="buildCalendarBtn" class="button primary">Uzupełnij kalendarz</button>
@@ -112,6 +116,7 @@
             <span><strong id="publishedCount">0</strong> opublikowane</span>
           </div>
         </div>
+        <div id="manualPostQueue" class="queue"></div>
         <div id="queue" class="queue"></div>
       </section>
 
@@ -150,6 +155,8 @@
           </div>
           <div class="library-count"><strong id="assetCount">0</strong><span>materiałów</span></div>
         </div>
+        <div class="library-first-actions"><button id="libraryGenerateBtn" class="button primary" type="button">✦ Generuj obraz</button><span>Nie masz zdjęć? Wygeneruj je tutaj i dodaj do Biblioteki.</span></div>
+        <div id="libraryGenerationMount"></div>
         <div class="library-tabs" id="libraryTabs">
           <button class="active" data-filter="all">Wszystkie</button>
           <button data-filter="ready">Gotowe</button>
@@ -195,7 +202,7 @@
         <div id="strategySummary" class="strategy-summary"></div>
         <div class="analytics-intelligence-grid">
           <article class="analytics-panel trend-radar-panel">
-            <div class="panel-head"><div><h3>Trendy teraz</h3><p>Deterministyczna ocena bieżących trendów na podstawie wielu źródeł.</p></div><div class="trend-radar-meta"><span id="trendRadarUpdated">brak aktualizacji</span><span id="trendRadarCount">0 trendów</span></div></div>
+            <div class="panel-head"><div><h3>Trendy teraz · Research</h3><p>Bieżące sygnały z researchu i źródła inspiracji dla treści.</p></div><div class="trend-radar-meta"><span id="trendRadarUpdated">brak aktualizacji</span><span id="trendRadarCount">0 trendów</span></div></div>
             <div id="trendRadar" class="trend-radar"></div>
           </article>
           <article class="analytics-panel strategy-impact-panel">
@@ -356,6 +363,7 @@
         <div id="systemHealthSummary" class="system-health-summary system-section advanced"></div>
         <div id="systemHealthWarnings" class="health-warnings system-section advanced"></div>
         <div id="publicationExceptions" class="publication-exceptions system-section overview"></div>
+        <div id="comfyGenerationRoot">
         <div class="section-head system-section connections"><div><h2>ComfyUI Generation Engine</h2><p>Lokalne GPU jako silnik generacji dla Library i Creative Studio.</p></div><button id="comfyTestBtn" class="button secondary">Testuj ComfyUI</button></div>
         <article id="comfyEngineCard" class="policy-card system-section connections">
           <div class="integration-head">
@@ -393,6 +401,7 @@
           <div id="comfyJobStatus" class="integration-detail">Wybierz workflow i wpisz prompt.</div>
           <div id="comfyPreview" class="comfy-preview" hidden></div>
         </article>
+        </div>
         <div class="section-head system-section connections"><div><h2>Połączenia</h2></div></div>
         <div id="integrationsGrid" class="integrations-grid system-section connections"></div>
       </section>
@@ -418,6 +427,25 @@
           <div id="assetDrawerContent"></div>
         </aside>
       </div>
+      <section id="postComposerDialog" class="post-composer-dialog" hidden aria-label="Utwórz post na Facebooku">
+        <div class="post-composer" role="dialog" aria-modal="true" aria-labelledby="postComposerTitle">
+          <div class="post-composer-head"><div><span class="eyebrow">FACEBOOK</span><h2 id="postComposerTitle">Utwórz post</h2></div><button id="postComposerClose" class="button secondary" type="button" aria-label="Zamknij">×</button></div>
+          <p id="postComposerDestination" class="post-composer-destination">Sprawdzam połączoną stronę Facebooka…</p>
+          <label>Tytuł roboczy (widoczny tylko w Content OS)<input id="postComposerName" type="text" maxlength="250" placeholder="np. Nowość w menu"></label>
+          <label>Treść posta<textarea id="postComposerCaption" rows="5" maxlength="10000" placeholder="Napisz post, który pojawi się na Facebooku…"></textarea></label>
+          <label>Zdjęcie z Biblioteki (opcjonalne)<select id="postComposerAsset"><option value="">Bez zdjęcia, post tekstowy</option></select></label>
+          <div id="postComposerPreview" class="post-composer-preview"></div>
+          <button id="postComposerGenerate" class="button secondary" type="button">✦ Wygeneruj nowy obraz w Bibliotece</button>
+          <label>Godzina publikacji (według strefy odbiorców, do planowania)<input id="postComposerDate" type="datetime-local"></label>
+          <p id="postComposerSchedulerStatus" class="post-composer-hint"></p>
+          <div class="post-composer-actions">
+            <button id="postComposerSave" class="button secondary" type="button">Zapisz do Review</button>
+            <button id="postComposerSchedule" class="button secondary" type="button">Zaplanuj</button>
+            <button id="postComposerPublish" class="button primary" type="button">Opublikuj teraz</button>
+          </div>
+          <p id="postComposerFeedback" class="post-composer-hint" role="status" aria-live="polite"></p>
+        </div>
+      </section>
       <div id="toast" class="toast"></div>
       <section id="onboardingModal" class="onboarding-modal" hidden aria-label="Konfiguracja Content OS">
         <div class="onboarding-dialog" role="dialog" aria-modal="true">
@@ -434,5 +462,6 @@
   <script src="/static/quality-library.js?v=20261031-ads1"></script>
   <script src="/static/visuals.js?v=20261106-trends-v1"></script>
   <script src="/static/onboarding.js?v=20261102-c3"></script>
+  <script src="/static/first-use.js?v=1"></script>
 </body>
 </html>

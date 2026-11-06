@@ -69,6 +69,9 @@ try:
         assert page.locator("#profileSelect").input_value() == "preview_demo"
         assert_rendered_image(page, "#activeReviewCard img")
         page.screenshot(path="artifacts/ui-desktop-review.png",full_page=True)
+        assert page.locator("#createPostBtn").is_visible()
+        # Showcase modules are intentionally behind an expandable experimental section.
+        page.locator(".nav-experimental > summary").click()
         page.locator("[data-view='command']").first.click()
         page.locator("#commandView").wait_for(state="visible")
         assert "Marketing OS Command Center" in page.locator("#commandView").inner_text()
@@ -88,6 +91,9 @@ try:
         lib_box=page.locator("#libraryView").bounding_box()
         assert lib_box and lib_box["width"]>900, lib_box
         assert_rendered_image(page, "#assetGrid img")
+        assert page.locator("#libraryGenerateBtn").is_visible()
+        page.locator("#libraryGenerateBtn").click()
+        page.locator("#libraryGenerationMount .quick-image-card").wait_for(state="visible")
         page.locator("[data-view='calendar']").first.click()
         page.locator("#calendarView").wait_for(state="visible")
         assert "Warm studio notes" in page.locator("#calendarView").inner_text()

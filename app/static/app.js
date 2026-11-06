@@ -37,8 +37,13 @@ async function init(){
     api('/api/onboarding/workspaces'), api('/api/profiles'), api('/api/ai/status')
   ]);
   state.workspaceId=state.profiles[0]?.workspace_id||state.workspaces[0]?.id||'';
+  let savedProfileId='';
+  try{savedProfileId=localStorage.getItem('contentOsActiveProfile')||'';}catch(_){}
   const previewProfile=state.profiles.find(profile=>profile.id==='preview_demo');
-  if(previewProfile) state.profileId=previewProfile.id;
+  if(state.profiles.some(profile=>profile.id===savedProfileId)) state.profileId=savedProfileId;
+  else if(previewProfile) state.profileId=previewProfile.id;
+  else state.profileId=state.profiles[0]?.id||'';
+  state.workspaceId=state.profiles.find(profile=>profile.id===state.profileId)?.workspace_id||state.workspaceId;
   const select=$('#profileSelect');
   select.innerHTML=state.profiles.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
   select.value=state.profileId;
@@ -46,6 +51,8 @@ async function init(){
     stopComfyPolling();
     clearComfyPreviewUrls();
     state.profileId=e.target.value; state.comfyPrompt=null;
+    state.workspaceId=state.profiles.find(p=>p.id===state.profileId)?.workspace_id||state.workspaceId;
+    try{localStorage.setItem('contentOsActiveProfile',state.profileId);}catch(_){}
     await refresh(); await loadChat(); await loadIntegrations(); await loadProfilePolicy(); await loadComfyEngine();
   });
   $('#scanBtn').addEventListener('click', scanFolder);
@@ -131,6 +138,7 @@ async function refresh(){
   $('#publishedCount').textContent=(overview.counts.PUBLISHED||0)+(overview.counts.ANALYZED||0);
   $('#assetCount').textContent=overview.total_assets;
   renderQueue(review);
+  window.renderManualPosts?.();
   renderContent();
   renderPipelineSessions();
   if(window.renderVisualCalendar) window.renderVisualCalendar(); else renderCalendar();
