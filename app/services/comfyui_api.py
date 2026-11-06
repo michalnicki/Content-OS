@@ -22,8 +22,27 @@ def status(test: bool = False) -> IntegrationStatus:
 
 def queue_prompt(workflow: dict[str, Any], client_id: str | None = None) -> dict[str, Any]:
     payload: dict[str, Any] = {"prompt": workflow}
-    if client_id: payload["client_id"] = client_id
-    r=httpx.post(f"{base_url()}/prompt",json=payload,timeout=30); r.raise_for_status(); return r.json()
+    if client_id:
+        payload["client_id"] = client_id
+    r = httpx.post(f"{base_url()}/prompt", json=payload, timeout=30)
+    if not r.is_success:
+        detail = r.text.strip()
+        try:
+            data = r.json()
+            if isinstance(data, dict):
+                error = data.get("error")
+                node_errors = data.get("node_errors")
+                parts = []
+                if error:
+                    parts.append(str(error))
+                if node_errors:
+                    parts.append(f"node_errors={node_errors}")
+                if parts:
+                    detail = " | ".join(parts)
+        except Exception:
+            pass
+        raise RuntimeError(f"ComfyUI /prompt HTTP {r.status_code}: {detail or r.reason_phrase}")
+    return r.json()
 
 
 def history(prompt_id: str) -> dict[str, Any]:
