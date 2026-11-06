@@ -78,8 +78,21 @@
     const resources=model.resources[row.id]||[];
     if(!resources.length)return '<div class="onboarding-resource-empty">Brak wykrytych zasobów lub provider nie wymaga wyboru.</div>';
     const selected=row.metadata?.selected_resource_id||'';
-    const cards=resources.map(r=>'<label class="onboarding-resource '+(selected===r.id?'selected':'')+'"><input type="radio" name="resource-'+row.id+'" value="'+esc(r.id)+'" data-type="'+esc(r.resource_type)+'" '+(selected===r.id?'checked':'')+'><span><strong>'+esc(r.label)+'</strong><small>'+esc(r.resource_type.replaceAll('_',' '))+'</small></span></label>').join('');
-    return '<div class="onboarding-resource-picker"><span>Wybierz, czego używa ten profil</span>'+cards+'<button class="button secondary" data-save-resource="'+row.id+'">Zapisz wybór</button></div>';
+    const search=resources.length>6
+      ? '<input class="onboarding-resource-search" data-resource-search="'+row.id+'" placeholder="Szukaj strony po nazwie lub kategorii">'
+      : '';
+    const cards=resources.map(r=>{
+      const haystack=(String(r.label||'')+' '+String(r.metadata?.category||'')+' '+String(r.resource_type||'')).toLowerCase();
+      return '<label class="onboarding-resource '+(selected===r.id?'selected':'')+'" data-resource-row="'+row.id+'" data-search="'+esc(haystack)+'"><input type="radio" name="resource-'+row.id+'" value="'+esc(r.id)+'" data-type="'+esc(r.resource_type)+'" '+(selected===r.id?'checked':'')+'><span><strong>'+esc(r.label)+'</strong><small>'+esc(r.metadata?.category||r.resource_type.replaceAll('_',' '))+'</small></span></label>';
+    }).join('');
+    return '<div class="onboarding-resource-picker"><span>Wybierz dokładnie stronę używaną przez ten profil</span>'+search+cards+'<button class="button secondary" data-save-resource="'+row.id+'">Zapisz wybór</button></div>';
+  }
+
+  function publishTargetReady(){
+    if(!model.capabilities.includes('publish'))return true;
+    const facebook=model.connections.find(row=>row.provider==='facebook'&&row.status==='connected'&&(row.capabilities||[]).includes('publish'));
+    if(!facebook)return false;
+    return !!facebook.metadata?.selected_resource_id;
   }
 
   function connectionCard(key,meta){
@@ -200,13 +213,26 @@
     document.querySelector('#brandSuggestBtn')?.addEventListener('click',suggestBrand);
     document.querySelectorAll('[data-connect-provider]').forEach(button=>button.addEventListener('click',()=>connect(button.dataset.connectProvider)));
     document.querySelectorAll('[data-save-resource]').forEach(button=>button.addEventListener('click',()=>saveResource(button.dataset.saveResource)));
+    document.querySelectorAll('[data-resource-search]').forEach(input=>input.addEventListener('input',()=>{
+      const q=String(input.value||'').trim().toLowerCase();
+      document.querySelectorAll('[data-resource-row="'+input.dataset.resourceSearch+'"]').forEach(row=>{
+        row.hidden=!!q&&!String(row.dataset.search||'').includes(q);
+      });
+    }));
     document.querySelector('[data-onboarding-back]')?.addEventListener('click',()=>{if(model.step===3)readBrandForm();model.step=Math.max(1,model.step-1);render();});
     document.querySelector('[data-onboarding-next]')?.addEventListener('click',async()=>{
       if(model.step===1)return selectWorkspace();
       if(model.step===2)return selectOrCreateProfile();
       if(model.step===3)return saveBrand();
       if(model.step===4){model.capabilities=[...document.querySelectorAll('.onboarding-capability input:checked')].map(input=>input.value);if(!model.capabilities.length){c().toast('Wybierz przynajmniej jedną funkcję');return;}model.step=5;await refreshConnections();return render();}
-      if(model.step===5){model.step=6;await refreshConnections();return render();}
+      if(model.step===5){
+        await refreshConnections();
+        if(!publishTargetReady()){
+          c().toast('Wybierz i zapisz konkretną stronę Facebook dla publikacji');
+          return render();
+        }
+        model.step=6;return render();
+      }
       return finish();
     });
   }
