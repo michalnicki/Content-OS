@@ -135,3 +135,24 @@ def test_no_single_selector_collection_methods():
     app_js=(root/"app"/"static"/"app.js").read_text(encoding="utf-8")
     bad=re.findall(r"(?<!\$)\$\([^;\n]+\)\.(?:forEach|filter|map)",app_js)
     assert bad==[], bad
+
+
+def test_trend_engine_endpoint_and_ui_binding():
+    from pathlib import Path
+    with TestClient(app) as client:
+        response=client.get('/api/research/michal/trends?window_days=30&limit=12')
+        assert response.status_code==200
+        body=response.json()
+        assert body['profile_id']=='michal'
+        assert 'items' in body
+        assert 'generated_at' in body
+
+    root=Path(__file__).resolve().parents[1]
+    app_js=(root/'app'/'static'/'app.js').read_text(encoding='utf-8')
+    visuals=(root/'app'/'static'/'visuals.js').read_text(encoding='utf-8')
+    html=(root/'app'/'templates'/'dashboard.html').read_text(encoding='utf-8')
+    assert '/api/research/${state.profileId}/trends?window_days=30&limit=12' in app_js
+    assert 'state.trends=trends' in app_js
+    assert "const trends=(state.trends?.items||[]).slice(0,8)" in visuals
+    assert 'Trendy teraz' in html
+    assert 'Trend Radar AI' not in html
