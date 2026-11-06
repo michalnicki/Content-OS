@@ -155,3 +155,27 @@ def test_evidence_list_uses_latest_row_per_source():
     assert len(item["evidence"]) == 2
     assert {row["source"] for row in item["evidence"]} == {"brave_news", "brave_tiktok"}
     assert next(row for row in item["evidence"] if row["source"] == "brave_news")["id"] == newest_news.id
+
+
+def test_same_day_evidence_does_not_decay_confirmation():
+    db = _db()
+    now = datetime.utcnow()
+    observed = now - timedelta(minutes=30)
+    _signal(db, "brave_news", "AI video", 55, 0.65, observed, signal_type="news_momentum")
+    _signal(db, "brave_reddit", "AI video", 60, 0.52, observed, signal_type="community_discovery")
+    _signal(db, "brave_tiktok", "AI video", 50, 0.48, observed, signal_type="short_video_discovery")
+
+    item = assess_trends(db, "trend_profile", window_days=7)["items"][0]
+
+    assert item["confidence"] == 0.55
+    assert item["confirmed"] is True
+
+
+def test_freshness_starts_decaying_after_one_day():
+    db = _db()
+    now = datetime.utcnow()
+    row = _signal(db, "brave_news", "Older topic", 80, 0.8, now - timedelta(days=2), signal_type="news_momentum")
+
+    from app.research.trend_assessor import _freshness
+
+    assert 0.90 < _freshness(row, now) < 1.0
