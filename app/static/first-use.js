@@ -199,21 +199,24 @@
         return '<article class="post-card first-use-post-card">'+
           (image?'<img src="/api/assets/'+image.id+'/preview" alt="" loading="lazy">':'')+
           '<div><strong>'+escape(p.title||'Post')+'</strong><p>'+escape(p.caption||'')+'</p>'+
-          '<small>'+escape(p.status)+(p.publish_at?' · '+escape(p.publish_at):'')+'</small></div>'+
+          '<small>'+escape(p.status==='SCHEDULED'?(p.meta_scheduled?'Zaplanowany na Facebooku':'Zaplanowany lokalnie'):p.status)+(p.publish_at?' · '+escape(p.publish_at):'')+'</small></div>'+
           '<div class="post-composer-actions">'+
           (p.status==='WAITING_FOR_HUMAN'?'<button class="button secondary" data-manual-approve="'+p.id+'">Zatwierdź</button>':'')+
-          (p.status==='APPROVED'?'<button class="button primary" data-manual-publish="'+p.id+'">Opublikuj</button>':'')+
+          (['APPROVED','SCHEDULED'].includes(p.status)?'<button class="button primary" data-manual-publish="'+p.id+'">Opublikuj teraz</button>':'')+
+          (['WAITING_FOR_HUMAN','APPROVED','SCHEDULED','ERROR'].includes(p.status)?'<button class="button secondary" data-manual-cancel="'+p.id+'">Usuń z planu</button>':'')+
           '</div></article>';
       }).join(''):'';
   }
   async function handlePostCardClick(e){
     const approve=e.target.closest('[data-manual-approve]');
     const publish=e.target.closest('[data-manual-publish]');
-    if(!approve&&!publish)return;
-    const id=Number((approve||publish).dataset[approve?'manualApprove':'manualPublish']);
+    const cancel=e.target.closest('[data-manual-cancel]');
+    if(!approve&&!publish&&!cancel)return;
+    const action=approve?'manualApprove':publish?'manualPublish':'manualCancel';
+    const id=Number((approve||publish||cancel).dataset[action]);
     const post=c().state.posts.find(x=>x.id===id);
     if(!post||post.profile_id!==c().state.profileId)return;
-    const button=approve||publish;
+    const button=approve||publish||cancel;
     button.disabled=true;
     try{
       // Do not trust an old card: another user or scheduler may have changed
@@ -222,17 +225,20 @@
       if(current.profile_id!==c().state.profileId){
         throw new Error('Wybrany profil zmienił się. Odśwież Review.');
       }
-      const required=approve?'WAITING_FOR_HUMAN':'APPROVED';
-      if(current.status!==required){
+      const allowed=approve?['WAITING_FOR_HUMAN']:publish?['APPROVED','SCHEDULED']:['WAITING_FOR_HUMAN','APPROVED','SCHEDULED','ERROR'];
+      if(!allowed.includes(current.status)){
         throw new Error('Status posta #'+id+' zmienił się na '+current.status+'. Odśwież Review; nic nie zostało opublikowane przez ten przycisk.');
       }
-      if(publish&&!confirm('Opublikować post #'+id+' na stronie Facebook przypisanej do profilu '+c().state.profileId+'?'))return;
+      if(publish&&!confirm('Opublikować teraz post #'+id+' na Facebooku?'))return;
+      if(cancel&&!confirm('Usunąć post #'+id+' z planu? Jeśli był zaplanowany w Meta, usuniemy też termin w Facebooku.'))return;
       if(approve)await c().api('/api/posts/'+id+'/status',{method:'PATCH',body:JSON.stringify({status:'APPROVED'})});
+      else if(cancel)await c().api('/api/posts/'+id+'/cancel',{method:'POST'});
       else{
-        const result=await c().api('/api/posts/'+id+'/publish',{method:'POST'});
+        const endpoint=current.status==='SCHEDULED'?'/publish-now':'/publish';
+        const result=await c().api('/api/posts/'+id+endpoint,{method:'POST'});
         if(!result.ok)throw new Error('Publikacja nie została potwierdzona. Sprawdź status przed ponowieniem.');
       }
-      c().toast(approve?'Post zatwierdzony':'Post opublikowany');
+      c().toast(approve?'Post zatwierdzony':cancel?'Usunięto z planu':'Post opublikowany');
     }catch(err){c().toast(err.message||'Operacja nie powiodła się');}
     finally{
       await c().refresh().catch(()=>{});
