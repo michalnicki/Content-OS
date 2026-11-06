@@ -106,6 +106,7 @@ window.openCalendarDetail=function(kind,id){
   const actions=canManage?'<div class="calendar-manage-post"><label>Termin i godzina <input type="datetime-local" id="calendarPostDate" value="'+esc(timeValue)+'"></label>'+
     '<div class="calendar-manage-actions">'+
     (['SCHEDULED','APPROVED'].includes(post.status)?'<button class="button secondary" data-calendar-action="reschedule">Zmień termin</button><button class="button primary" data-calendar-action="publish">Opublikuj teraz</button>':'')+
+    (post.status==='SCHEDULED'&&!post.meta_scheduled?'<button class="button secondary" data-calendar-action="meta">Zaplanuj też na Facebooku</button>':'')+
     '<button class="button danger" data-calendar-action="cancel">Usuń z planu</button></div>'+
     '<p id="calendarPostActionStatus" role="status">'+(post.meta_scheduled?'Post jest zaplanowany na Facebooku. Zmiana terminu i usunięcie aktualizują Meta Planner.':'Plan lokalny Content OS, nie widnieje jeszcze w terminarzu Meta.')+'</p></div>':'';
   root.innerHTML=preview+'<div class="asset-detail-body"><div class="asset-detail-title"><div><span class="eyebrow">'+esc(item.platform||'CONTENT OS')+'</span><h3>'+esc(item.theme||'Post')+'</h3></div><span class="asset-state '+statusClass(item.status)+'">'+esc(item.status||'')+'</span></div>'+
@@ -120,22 +121,28 @@ window.openCalendarDetail=function(kind,id){
       if(!current||current.profile_id!==state.profileId){toast('Zmieniono profil, odśwież kalendarz');return;}
       if(action==='cancel'&&!confirm('Usunąć ten post z planu Content OS? Materiał i copy pozostaną w historii.'))return;
       if(action==='publish'&&!confirm('Opublikować teraz na Facebooku? To jest rzeczywiste działanie.'))return;
+      if(action==='meta'&&!confirm('Przenieść ten lokalnie zaplanowany post do terminarza Meta Business Suite?'))return;
       const at=document.getElementById('calendarPostDate')?.value;
       if(action==='reschedule'&&!at){status.textContent='Wybierz datę i godzinę.';return;}
+      if(action==='meta'&&at!==String(post.publish_at||'').slice(0,16)){
+        status.textContent='Najpierw kliknij „Zmień termin”, żeby zapisać wybraną godzinę.';
+        return;
+      }
       button.disabled=true;
       try{
         const fresh=await api('/api/posts/'+post.id);
         if(fresh.profile_id!==state.profileId)throw new Error('Nieprawidłowy profil.');
-        const endpoint=action==='reschedule'?'/reschedule':action==='publish'?'/publish-now':'/cancel';
+        const endpoint=action==='reschedule'?'/reschedule':action==='publish'?'/publish-now':action==='meta'?'/facebook/schedule':'/cancel';
         const method=action==='reschedule'?'PATCH':'POST';
         const response=await api('/api/posts/'+post.id+endpoint,{
           method,
           ...(action==='reschedule'?{body:JSON.stringify({scheduled_for:at})}:{})
         });
         if(action==='publish'&&!response.ok)throw new Error('Facebook nie potwierdził publikacji. Sprawdź stan i próby wysyłki przed ponowieniem.');
+        if(action==='meta'&&!response.meta_scheduled)throw new Error('Facebook nie potwierdził zaplanowania.');
         window.closeCalendarDetail();
         await refresh();
-        toast(action==='cancel'?'Usunięto z planu':action==='publish'?'Opublikowano':'Termin zmieniony');
+        toast(action==='cancel'?'Usunięto z planu':action==='publish'?'Opublikowano':action==='meta'?'Post w terminarzu Meta':'Termin zmieniony');
       }catch(err){status.textContent=err.message||'Nie udało się wykonać działania';await refresh().catch(()=>{});}
       finally{button.disabled=false;}
     }));
