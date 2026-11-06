@@ -333,3 +333,10 @@ Models will keep changing. Content OS should improve when better models appear w
 8. Treat performance learning as evidence/hypothesis updates before considering custom training.
 9. Only train task-specific models after enough high-quality proprietary labels exist.
 10. Human Review and policy boundaries remain independent from model confidence.
+
+
+## Communication governance
+
+Brand communication is governed by the binding rules in `docs/COMMUNICATION_DNA.md`.
+
+Communication DNA is not prompt-only context. HARD brand rules must be validated deterministically where possible, soft style must pass Brand Fit evaluation, and violating outputs must be corrected or blocked before becoming acceptable Review candidates.
