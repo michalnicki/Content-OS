@@ -548,3 +548,35 @@ html,body{width:100%;min-width:0}
 
 .comfy-inline-toggle{display:inline-flex;align-items:center;gap:8px;padding:8px 10px;color:var(--muted);font-size:12px}
 .comfy-inline-toggle input{width:auto}
+
+
+/* Research Intelligence v1: assessed trend states */
+.trend-radar-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.trend-radar-meta span{font-size:8px;color:#74808c}
+.trend-card.breakout{border-color:#4b2f45;background:linear-gradient(180deg,rgba(244,114,182,.06),#11161b)}
+.trend-card.trending{border-color:#3a4328;background:linear-gradient(180deg,var(--accent-faint),#11161b)}
+.trend-card.rising{border-color:#314255;background:linear-gradient(180deg,rgba(96,165,250,.05),#11161b)}
+.trend-card.cooling{border-color:#463430;background:linear-gradient(180deg,rgba(251,146,60,.045),#11161b)}
+.trend-card.watch{border-color:#3a3425}
+.trend-card.not_trending{opacity:.72}
+.trend-status{display:inline-flex;align-items:center;width:max-content;padding:4px 7px;border-radius:999px;font-size:8px;font-weight:800;letter-spacing:.04em;background:#1b2229;color:#a6b0ba}
+.trend-status.breakout{background:#2b1725;color:#f9a8d4}
+.trend-status.trending{background:#1d2816;color:var(--accent)}
+.trend-status.rising{background:#172437;color:#93c5fd}
+.trend-status.cooling{background:#2c1d18;color:#fdba74}
+.trend-status.watch{background:#282313;color:#efd979}
+.trend-score{font-size:10px;font-weight:800;color:#e6ebef}
+.trend-detail-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.trend-detail-title-row h2{min-width:0}
+.trend-evidence-list{display:grid;gap:7px;margin-top:7px}
+.trend-evidence-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #222a32}
+.trend-evidence-row:last-child{border-bottom:0}
+.trend-evidence-row>div{display:grid;gap:3px}
+.trend-evidence-row strong{font-size:10px}
+.trend-evidence-row span,.trend-evidence-row a{font-size:8px;color:#7f8a96}
+.trend-evidence-row a{color:var(--accent);text-decoration:none}
+@media(max-width:650px){
+  .trend-radar{grid-template-columns:1fr}
+  .trend-detail-title-row{display:grid}
+  .trend-evidence-row{display:grid}
+}
