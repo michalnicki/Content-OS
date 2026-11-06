@@ -1,6 +1,6 @@
 from __future__ import annotations
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 import asyncio
 import base64
 import hmac
@@ -22,13 +22,13 @@ from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, SessionLocal, engine, get_db
 from .ingest import scan_profile_folder
-from .models import Asset, AuditEvent, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy, ReferenceItem
+from .models import Asset, AuditEvent, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy, ReferenceItem, ReviewOption
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
     OnboardingProfileCreate, OnboardingWorkspaceCreate, OverviewOut, PostCreate, PostOut,
     PostUpdate, ProfileCreate, ProfileOut, ProfileUpdate, WorkspaceOut,
     ProviderConnectRequest, ProviderConnectionOut, ProviderConnectStartOut, ProviderReconnectRequest,
-    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate, AdPolicyUpdate, AdRecommendationDecision, AdCreativeCreate, AdPerformanceCreate, CampaignCreate, CampaignOut, CampaignUpdate, ComfyGenerateRequest, ComfyCollectRequest, BrandKitUpdate, BrandKitOut, BrandSuggestionRequest, ProviderResourceSelectRequest
+    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate, AdPolicyUpdate, AdRecommendationDecision, AdCreativeCreate, AdPerformanceCreate, CampaignCreate, CampaignOut, CampaignUpdate, ComfyGenerateRequest, ComfyCollectRequest, BrandKitUpdate, BrandKitOut, BrandSuggestionRequest, ProviderResourceSelectRequest, LibraryReviewCreate
 )
 from .seed import seed
 from .services.tenancy import TenantAccessDenied, TenantContext, configured_fake_identity, resolve_context
@@ -509,6 +509,150 @@ def ingest_scan(profile_id: str, db: Session = Depends(get_db)):
     if not profile:
         raise HTTPException(404, "Profile not found")
     return scan_profile_folder(db, profile)
+
+@app.post("/api/profiles/{profile_id}/review/from-assets")
+def create_review_from_assets(
+    profile_id: str,
+    payload: LibraryReviewCreate,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_profile(db, context, profile_id)
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+
+    assets = []
+    seen = set()
+    for asset_id in payload.asset_ids:
+        if asset_id in seen:
+            continue
+        seen.add(asset_id)
+        asset = workspace_scope.get_asset(db, context, asset_id)
+        if not asset or asset.profile_id != profile_id:
+            raise HTTPException(404, f"Asset {asset_id} not found in this profile")
+        assets.append(asset)
+    if not assets:
+        raise HTTPException(422, "Wybierz co najmniej jeden asset")
+
+    platform = (payload.platform or "").strip().lower()
+    if not platform:
+        publish_connections = []
+        for row in provider_connections.list_connections(db, context, profile_id=profile_id):
+            data = provider_connections.serialize(row)
+            if data.get("status") != "connected":
+                continue
+            if "publish" not in (data.get("capabilities") or []):
+                continue
+            if not data.get("external_account_id"):
+                continue
+            publish_connections.append(data)
+        if not publish_connections:
+            raise HTTPException(409, "Brak podłączonego konta z uprawnieniem publish dla tego profilu")
+        preferred = next((x for x in publish_connections if x.get("provider") == "facebook"), publish_connections[0])
+        platform = str(preferred.get("provider") or "").strip().lower()
+
+    if platform not in {"facebook", "instagram", "tiktok"}:
+        raise HTTPException(422, f"Nieobsługiwana platforma publikacji: {platform}")
+
+    media_types = {asset.media_type for asset in assets}
+    if "video" in media_types:
+        post_format = "reel"
+    elif len(assets) > 1:
+        post_format = "carousel"
+    else:
+        post_format = "photo"
+
+    scheduled_for = payload.scheduled_for or (datetime.utcnow() + timedelta(days=1))
+    session = ContentSession(
+        profile_id=profile_id,
+        kind="library_review",
+        status="REVIEW_READY",
+        goal=payload.theme.strip(),
+        context_json=json.dumps({
+            "source": "library_selection",
+            "asset_ids": [asset.id for asset in assets],
+            "platform": platform,
+        }, ensure_ascii=False),
+    )
+    db.add(session)
+    db.flush()
+
+    slot = EditorialSlot(
+        session_id=session.id,
+        profile_id=profile_id,
+        slot_key=f"library-{uuid.uuid4().hex[:12]}",
+        status="COPY_PENDING",
+        scheduled_for=scheduled_for,
+        theme=payload.theme.strip(),
+        lane="manual",
+        format=post_format,
+        platform=platform,
+        objective=payload.objective.strip() or "reach",
+        content_tier="STANDARD",
+        rationale="Wybrano ręcznie z Biblioteki do Review.",
+        media_query="",
+        creative_brief_json=json.dumps({
+            "source": "library_selection",
+            "asset_ids": [asset.id for asset in assets],
+        }, ensure_ascii=False),
+    )
+    db.add(slot)
+    db.flush()
+
+    option = ReviewOption(
+        slot_id=slot.id,
+        profile_id=profile_id,
+        option_no=1,
+        status="COPY_PENDING",
+        asset_ids_json=json.dumps([asset.id for asset in assets]),
+        caption="",
+        rationale="Materiały wybrane ręcznie z Biblioteki.",
+        score=1.0,
+    )
+    db.add(option)
+    db.commit()
+
+    copy_error = ""
+    try:
+        copy_result = copy_agent.write_slot_copy(db, slot)
+    except Exception as exc:
+        db.rollback()
+        option = db.get(ReviewOption, option.id)
+        slot = db.get(EditorialSlot, slot.id)
+        if option:
+            option.status = "READY"
+            option.caption = ""
+            db.add(option)
+        if slot:
+            slot.status = "WAITING_FOR_HUMAN"
+            db.add(slot)
+        db.commit()
+        copy_result = {"slot_id": slot.id if slot else None, "updated": 0}
+        copy_error = str(exc)
+
+    workspace_scope.record_audit(
+        db, context,
+        action="review.created_from_library",
+        entity_type="editorial_slot",
+        entity_id=str(slot.id),
+        detail={
+            "profile_id": profile_id,
+            "asset_ids": [asset.id for asset in assets],
+            "platform": platform,
+            "format": post_format,
+        },
+    )
+    db.commit()
+    return {
+        "session_id": session.id,
+        "slot_id": slot.id,
+        "option_id": option.id,
+        "platform": platform,
+        "format": post_format,
+        "copy": copy_result,
+        "copy_error": copy_error,
+        "status": slot.status,
+    }
+
 
 @app.get("/api/overview/{profile_id}", response_model=OverviewOut)
 def overview(profile_id: str, db: Session = Depends(get_db)):
