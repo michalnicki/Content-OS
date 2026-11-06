@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Content OS</title>
   <link rel="stylesheet" href="/static/styles.css?v=20261031-ads1" />
+  <link rel="stylesheet" href="/static/facebook-history.css?v=1" />
   <link rel="stylesheet" href="/static/review.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/showcase.css?v=20261102-v2demo" />
@@ -190,6 +191,11 @@
         <div class="analytics-hero">
           <div><span class="eyebrow">PERFORMANCE + STRATEGY</span><h2>Analityka</h2><p>Nie tylko wyniki. Tak Content OS interpretuje dane i zmienia strategię.</p></div>
           <div id="analyticsInsight" class="analytics-insight"></div>
+        </div>
+        <div class="facebook-history-toolbar">
+          <label>Zakres analizy <select id="facebookAnalyticsRange"><option value="7">7 dni</option><option value="30">30 dni</option><option value="90" selected>90 dni</option><option value="180">6 miesięcy</option><option value="365">Rok</option><option value="36500">Cała dostępna historia</option></select></label>
+          <button id="facebookHistorySync" class="button secondary" type="button">Pobierz historię Facebooka</button>
+          <span id="facebookHistoryStatus" role="status" aria-live="polite">Import jest ręczny i wyłącznie do odczytu.</span>
         </div>
         <div id="analyticsKpis" class="stats analytics-kpis"></div>
         <section id="businessAnalyticsPanel" class="analytics-panel business-analytics-panel" hidden>
@@ -469,5 +475,6 @@
   <script src="/static/visuals.js?v=20261106-trends-v1"></script>
   <script src="/static/onboarding.js?v=20261102-c3"></script>
   <script src="/static/first-use.js?v=1"></script>
+  <script src="/static/facebook-history-ui.js?v=1"></script>
 </body>
 </html>
