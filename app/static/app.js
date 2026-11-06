@@ -1,6 +1,6 @@
 const initialNow=new Date();
 const initialMonth=`${initialNow.getFullYear()}-${String(initialNow.getMonth()+1).padStart(2,'0')}-01`;
-const state = { workspaces: [], workspaceId: '', profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], providerConnections: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null, comfyTemplates: [], comfyPrompt: null, comfyStatus: null, comfyPreviewUrl: null };
+const state = { workspaces: [], workspaceId: '', profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], providerConnections: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null, comfyTemplates: [], comfyPrompt: null, comfyStatus: null, comfyPreviewUrls: [] };
 let comfyPollTimer=null;
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -44,7 +44,7 @@ async function init(){
   select.value=state.profileId;
   select.addEventListener('change', async e=>{
     stopComfyPolling();
-    if(state.comfyPreviewUrl){URL.revokeObjectURL(state.comfyPreviewUrl);state.comfyPreviewUrl=null;}
+    clearComfyPreviewUrls();
     state.profileId=e.target.value; state.comfyPrompt=null;
     await refresh(); await loadChat(); await loadIntegrations(); await loadProfilePolicy(); await loadComfyEngine();
   });
@@ -73,8 +73,8 @@ async function init(){
   $('#adsPolicySaveBtn')?.addEventListener('click',saveAdsPolicy);
   $('#comfyTestBtn')?.addEventListener('click',testComfyEngine);
   $('#comfyGenerateBtn')?.addEventListener('click',generateComfyAsset);
-  $('#comfyCheckBtn')?.addEventListener('click',checkComfyPrompt);
   $('#comfyCollectBtn')?.addEventListener('click',collectComfyPrompt);
+  $('#comfySizePreset')?.addEventListener('change',applyComfySizePreset);
   renderAIStatus();
   if(state.profileId){
     await refresh();
@@ -550,13 +550,12 @@ function renderComfyEngine(){
       (outputs?' · '+outputs+' outputów':'')+(assets?' · '+assets+' assetów w Library':'');
   }
   const preview=$('#comfyPreview');
-  if(preview&&!state.comfyPreviewUrl){
+  if(preview&&!(state.comfyPreviewUrls||[]).length){
     preview.hidden=true;
     preview.innerHTML='';
   }
-  const hasPrompt=!!state.comfyPrompt?.prompt_id;
-  if($('#comfyCheckBtn'))$('#comfyCheckBtn').disabled=!hasPrompt;
-  if($('#comfyCollectBtn'))$('#comfyCollectBtn').disabled=!hasPrompt;
+  const hasOutputs=(state.comfyPrompt?.outputs||[]).length>0;
+  if($('#comfyCollectBtn'))$('#comfyCollectBtn').disabled=!hasOutputs;
 }
 
 async function testComfyEngine(){
@@ -567,6 +566,21 @@ async function testComfyEngine(){
     toast(state.comfyStatus.connected?'ComfyUI działa':'ComfyUI offline: '+(state.comfyStatus.detail||'brak połączenia'));
   }catch(e){toast(e.message||'Nie udało się połączyć z ComfyUI');}
   finally{if(btn)btn.disabled=false;}
+}
+
+function applyComfySizePreset(){
+  const value=$('#comfySizePreset')?.value||'custom';
+  if(value==='custom')return;
+  const [width,height]=value.split('x').map(Number);
+  if($('#comfyWidth'))$('#comfyWidth').value=String(width);
+  if($('#comfyHeight'))$('#comfyHeight').value=String(height);
+}
+
+function clearComfyPreviewUrls(){
+  for(const url of (state.comfyPreviewUrls||[])) URL.revokeObjectURL(url);
+  state.comfyPreviewUrls=[];
+  const root=$('#comfyPreview');
+  if(root){root.hidden=true;root.innerHTML='';}
 }
 
 async function generateComfyAsset(){
@@ -581,12 +595,13 @@ async function generateComfyAsset(){
     negative_prompt:$('#comfyNegativePrompt')?.value.trim()||'',
     seed:seedValue===''?null:Number(seedValue),
     width:Number($('#comfyWidth')?.value||1080),
-    height:Number($('#comfyHeight')?.value||1350),
-    filename_prefix:'content_os/'+state.profileId
+    height:Number($('#comfyHeight')?.value||1024),
+    filename_prefix:'content_os/'+state.profileId,
+    inputs:{BATCH_SIZE:Number($('#comfyBatchSize')?.value||1)}
   };
   const btn=$('#comfyGenerateBtn');if(btn){btn.disabled=true;btn.textContent='Wysyłam do ComfyUI…';}
   try{
-    if(state.comfyPreviewUrl){URL.revokeObjectURL(state.comfyPreviewUrl);state.comfyPreviewUrl=null;}
+    clearComfyPreviewUrls();
     state.comfyPrompt=await api('/api/profiles/'+encodeURIComponent(state.profileId)+'/comfy/generate',{method:'POST',body:JSON.stringify(body)});
     renderComfyEngine();
     startComfyPolling();
@@ -600,20 +615,36 @@ async function loadComfyPreview(){
   const id=state.comfyPrompt?.prompt_id;
   const outputs=state.comfyPrompt?.outputs||[];
   if(!root||!id||!outputs.length){
-    if(root){root.hidden=true;root.innerHTML='';}
+    clearComfyPreviewUrls();
     return;
   }
-  if(state.comfyPreviewUrl){URL.revokeObjectURL(state.comfyPreviewUrl);state.comfyPreviewUrl=null;}
+  clearComfyPreviewUrls();
   const workspaceHeaders=state.workspaceId?{'X-Workspace-ID':state.workspaceId}:{};
-  const res=await fetch('/api/profiles/'+encodeURIComponent(state.profileId)+'/comfy/prompts/'+encodeURIComponent(id)+'/outputs/0',{headers:workspaceHeaders});
-  if(!res.ok) throw new Error(await res.text());
-  const blob=await res.blob();
-  state.comfyPreviewUrl=URL.createObjectURL(blob);
-  const info=outputs[0]||{};
-  const kind=String(info.kind||'images');
-  root.innerHTML=kind==='videos'
-    ? '<video class="comfy-preview-media" controls src="'+state.comfyPreviewUrl+'"></video>'
-    : '<img class="comfy-preview-media" src="'+state.comfyPreviewUrl+'" alt="Wynik generowania ComfyUI">';
+  const items=await Promise.all(outputs.map(async (info,index)=>{
+    const res=await fetch('/api/profiles/'+encodeURIComponent(state.profileId)+'/comfy/prompts/'+encodeURIComponent(id)+'/outputs/'+index,{headers:workspaceHeaders});
+    if(!res.ok) throw new Error(await res.text());
+    const blob=await res.blob();
+    const url=URL.createObjectURL(blob);
+    state.comfyPreviewUrls.push(url);
+    return {url,kind:String(info.kind||'images'),index};
+  }));
+  root.innerHTML='';
+  const grid=document.createElement('div');
+  grid.className='comfy-preview-grid';
+  for(const item of items){
+    const frame=document.createElement('figure');
+    frame.className='comfy-preview-item';
+    const media=item.kind==='videos'?document.createElement('video'):document.createElement('img');
+    media.className='comfy-preview-media';
+    media.src=item.url;
+    if(item.kind==='videos')media.controls=true;
+    else media.alt='Wariant '+(item.index+1)+' z ComfyUI';
+    const caption=document.createElement('figcaption');
+    caption.textContent='Wariant '+(item.index+1);
+    frame.append(media,caption);
+    grid.appendChild(frame);
+  }
+  root.appendChild(grid);
   root.hidden=false;
 }
 

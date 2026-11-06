@@ -363,15 +363,24 @@
           </div>
           <div class="policy-grid">
             <label><span>Workflow</span><select id="comfyTemplateSelect"><option value="">Brak workflowów</option></select></label>
-            <label><span>Seed</span><input id="comfySeed" type="number" placeholder="-1 / losowy"></label>
-            <label><span>Szerokość</span><input id="comfyWidth" type="number" min="64" max="8192" value="1080"></label>
-            <label><span>Wysokość</span><input id="comfyHeight" type="number" min="64" max="8192" value="1350"></label>
+            <label><span>Format</span><select id="comfySizePreset">
+              <option value="1024x1024">Square 1:1 · 1024×1024</option>
+              <option value="1024x1280">Post 4:5 · 1024×1280</option>
+              <option value="864x1536">Story / Reel 9:16 · 864×1536</option>
+              <option value="1280x720">Landscape 16:9 · 1280×720</option>
+              <option value="custom">Własny rozmiar</option>
+            </select></label>
+            <label><span>Warianty</span><select id="comfyBatchSize">
+              <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+            </select></label>
+            <label><span>Seed</span><input id="comfySeed" type="number" placeholder="losowy"></label>
+            <label><span>Szerokość</span><input id="comfyWidth" type="number" min="64" max="8192" step="8" value="1024"></label>
+            <label><span>Wysokość</span><input id="comfyHeight" type="number" min="64" max="8192" step="8" value="1024"></label>
           </div>
           <label class="comfy-prompt-field"><span>Prompt</span><textarea id="comfyPositivePrompt" rows="4" placeholder="Opisz asset, który ma wygenerować ComfyUI"></textarea></label>
           <label class="comfy-prompt-field"><span>Negative prompt</span><textarea id="comfyNegativePrompt" rows="2" placeholder="Opcjonalnie"></textarea></label>
           <div class="integration-actions">
             <button id="comfyGenerateBtn" class="button primary">Generuj w ComfyUI</button>
-            <button id="comfyCheckBtn" class="button secondary" disabled>Sprawdź wynik</button>
             <button id="comfyCollectBtn" class="button secondary" disabled>Zbierz do Library</button>
           </div>
           <div id="comfyJobStatus" class="integration-detail">Wybierz workflow i wpisz prompt.</div>
@@ -411,7 +420,7 @@
       </section>
     </main>
   </div>
-  <script src="/static/app.js?v=20261102-v2demo"></script>
+  <script src="/static/app.js?v=20261106-comfy-v2"></script>
   <script src="/static/showcase.js?v=20261102-v2demo"></script>
   <script src="/static/review.js?v=20261031-ads1"></script>
   <script src="/static/drive-library.js?v=20261031-ads1"></script>
