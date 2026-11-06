@@ -41,7 +41,7 @@ window.renderVisualCalendar=function(){
       html+='<div class="calendar-item-thumb">'+thumb+'</div><div class="calendar-item-copy">';
       html+='<span class="calendar-item-time">'+new Intl.DateTimeFormat('pl-PL',{hour:'2-digit',minute:'2-digit'}).format(new Date(item.at))+'</span>';
       html+='<strong>'+esc(item.theme||'Post')+'</strong>';
-      html+='<small>'+esc(item.format||'')+' · '+esc(item.status||'')+'</small></div></button>';
+      html+='<small>'+esc(item.format||'')+' · '+esc(item.meta_scheduled?'Zaplanowany w Meta':(item.status==='SCHEDULED'?'Plan lokalny':item.status||''))+'</small></div></button>';
     }
     if(items.length>5)html+='<div class="calendar-more">+'+(items.length-5)+' więcej</div>';
     html+='</div></div>';
@@ -107,7 +107,7 @@ window.openCalendarDetail=function(kind,id){
     '<div class="calendar-manage-actions">'+
     (['SCHEDULED','APPROVED'].includes(post.status)?'<button class="button secondary" data-calendar-action="reschedule">Zmień termin</button><button class="button primary" data-calendar-action="publish">Opublikuj teraz</button>':'')+
     '<button class="button danger" data-calendar-action="cancel">Usuń z planu</button></div>'+
-    '<p id="calendarPostActionStatus" role="status">Plan Content OS. To nie oznacza jeszcze wpisu w terminarzu Meta.</p></div>':'';
+    '<p id="calendarPostActionStatus" role="status">'+(post.meta_scheduled?'Post jest zaplanowany na Facebooku. Zmiana terminu i usunięcie aktualizują Meta Planner.':'Plan lokalny Content OS, nie widnieje jeszcze w terminarzu Meta.')+'</p></div>':'';
   root.innerHTML=preview+'<div class="asset-detail-body"><div class="asset-detail-title"><div><span class="eyebrow">'+esc(item.platform||'CONTENT OS')+'</span><h3>'+esc(item.theme||'Post')+'</h3></div><span class="asset-state '+statusClass(item.status)+'">'+esc(item.status||'')+'</span></div>'+
   '<div class="asset-detail-kpis"><article><span>Termin</span><strong>'+esc(new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(item.at)))+'</strong></article><article><span>Format</span><strong>'+esc(item.format||'—')+'</strong></article><article><span>Cel</span><strong>'+esc(item.objective||'—')+'</strong></article></div>'+
   copy+'<div class="calendar-detail-section"><span>Stan pipeline</span><p>'+esc(item.status||'')+'</p></div>'+
