@@ -553,6 +553,9 @@ def create_review_from_assets(
     if platform not in {"facebook", "instagram", "tiktok"}:
         raise HTTPException(422, f"Nieobsługiwana platforma publikacji: {platform}")
 
+    if platform == "facebook" and len(assets) > 1:
+        raise HTTPException(422, "Facebook publish obsługuje obecnie jeden asset. Wybierz jeden obraz do pierwszego posta.")
+
     media_types = {asset.media_type for asset in assets}
     if "video" in media_types:
         post_format = "reel"
