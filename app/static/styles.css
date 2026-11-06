@@ -540,3 +540,8 @@ html,body{width:100%;min-width:0}
 
 .comfy-preview{margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#0d1014}
 .comfy-preview-media{display:block;max-width:min(100%,720px);max-height:720px;width:auto;height:auto;border-radius:9px;object-fit:contain}
+
+.comfy-preview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.comfy-preview-item{margin:0;min-width:0}
+.comfy-preview-item figcaption{margin-top:7px;color:var(--muted);font-size:11px;text-align:center}
+.comfy-preview-grid .comfy-preview-media{width:100%;max-width:none;max-height:640px}
