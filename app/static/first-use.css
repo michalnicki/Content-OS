@@ -54,3 +54,9 @@
 .post-copy-option:hover,.post-copy-option.selected{border-color:var(--accent)}
 .post-copy-option strong{font-size:12px}
 .post-copy-option span{white-space:pre-wrap;font-size:12px;color:var(--muted)}
+
+.calendar-manage-post{border-top:1px solid var(--line);padding:14px 0 4px;display:grid;gap:12px}
+.calendar-manage-post label{font-size:12px;color:var(--muted);display:grid;gap:8px}
+.calendar-manage-post input[type=datetime-local]{width:100%;max-width:350px;background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:10px;border-radius:9px;font:inherit}
+.calendar-manage-actions{display:flex;gap:9px;flex-wrap:wrap}
+.calendar-manage-post [role=status]{font-size:12px;color:var(--muted);line-height:1.5}
