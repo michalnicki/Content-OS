@@ -177,3 +177,58 @@ def test_meta_schedule_ambiguity_never_auto_retries():
             if policy is not None and previous is not None:
                 policy.publishing_enabled=previous
             db.commit()
+
+
+def test_direct_facebook_photo_upload_does_not_require_cloudflare_r2(tmp_path):
+    from app.services import publisher
+    image = tmp_path / "carbonara.jpg"
+    image.write_bytes(b"fake-jpeg-content")
+    with patch("app.services.publisher.r2_api.upload") as r2, \
+         patch("app.services.publisher.meta_api.publish_facebook_local_photo",
+               return_value={"post_id": "selected_page_post99"}) as upload:
+        urls = publisher.prepare_media_urls("cooking", "facebook", [str(image)])
+        response = publisher.publish_prepared(
+            "cooking", "facebook", "photo", "Carbonara", [str(image)], urls
+        )
+    assert urls == []
+    assert response["result"]["post_id"] == "selected_page_post99"
+    upload.assert_called_once_with(str(image), "Carbonara", profile_id="cooking")
+    r2.assert_not_called()
+
+
+def test_facebook_photo_is_uploaded_from_file_to_selected_page(tmp_path):
+    image = tmp_path / "carbonara.jpg"
+    image.write_bytes(b"fake-jpeg-content")
+    class Response:
+        is_success = True
+        def json(self): return {"id": "photo1", "post_id": "page_post1"}
+    with patch("app.services.meta_api._publish_cfg", return_value={
+             "page_id": "selected_page", "access_token": "SECRET"
+         }), patch("app.services.meta_api.httpx.post", return_value=Response()) as post:
+        result = meta_api.publish_facebook_local_photo(str(image), "Pasta", profile_id="cooking")
+    assert result["post_id"] == "page_post1"
+    args, kwargs = post.call_args
+    assert args[0].endswith("/selected_page/photos")
+    assert kwargs["data"]["published"] == "true"
+    assert kwargs["data"]["caption"] == "Pasta"
+    assert kwargs["files"]["source"][0] == "carbonara.jpg"
+
+
+def test_meta_schedule_with_local_photo_creates_feed_post(tmp_path):
+    image = tmp_path / "carbonara.jpg"
+    image.write_bytes(b"test-jpeg-data")
+    epoch = 1800000000
+    with patch("app.services.meta_api._publish_cfg", return_value={"page_id": "page"}), \
+         patch("app.services.meta_api.upload_facebook_photo_file",
+               return_value={"id": "media_local"}) as photo, \
+         patch("app.services.meta_api._request", side_effect=[
+             {"id": "page_post"},
+             {"id": "page_post", "is_published": False, "scheduled_publish_time": epoch},
+         ]) as request:
+        result = meta_api.schedule_facebook_page_post(
+            "Pasta", epoch, profile_id="cooking", image_path=str(image)
+        )
+    assert result["remote_post_id"] == "page_post"
+    photo.assert_called_once_with(str(image), profile_id="cooking", published=False)
+    assert "media_local" in request.call_args_list[0].kwargs["params"]["attached_media"]
+    assert request.call_args_list[0].kwargs["params"]["published"] == "false"
