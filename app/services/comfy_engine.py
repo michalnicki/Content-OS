@@ -97,6 +97,8 @@ def list_templates() -> list[dict[str, Any]]:
                 "category": str(meta.get("category") or "image"),
                 "valid": True,
                 "slots": _tokens(workflow),
+                "defaults": meta.get("defaults") if isinstance(meta.get("defaults"), dict) else {},
+                "model_control": meta.get("model_control") if isinstance(meta.get("model_control"), dict) else {},
             })
 
     legacy = Path(os.getenv("COMFYUI_MODEL_WORKFLOW_FILE", ROOT / "workflows" / "modelka_api.json"))
@@ -113,6 +115,32 @@ def list_templates() -> list[dict[str, Any]]:
         except Exception:
             pass
     return rows
+
+
+def _choice_list(payload: dict[str, Any], node_class: str, input_name: str) -> list[str]:
+    node = payload.get(node_class)
+    if not isinstance(node, dict):
+        return []
+    inputs = node.get("input")
+    required = inputs.get("required") if isinstance(inputs, dict) else None
+    spec = required.get(input_name) if isinstance(required, dict) else None
+    if not isinstance(spec, list) or not spec:
+        return []
+    values = spec[0]
+    return [str(x) for x in values] if isinstance(values, list) else []
+
+
+def generation_options() -> dict[str, Any]:
+    payload = comfyui_api.object_info()
+    return {
+        "unet_models": _choice_list(payload, "UNETLoader", "unet_name"),
+        "checkpoints": _choice_list(payload, "CheckpointLoaderSimple", "ckpt_name"),
+        "vae_models": _choice_list(payload, "VAELoader", "vae_name"),
+        "clip_models": _choice_list(payload, "CLIPLoader", "clip_name"),
+        "loras": _choice_list(payload, "LoraLoader", "lora_name"),
+        "samplers": _choice_list(payload, "KSampler", "sampler_name"),
+        "schedulers": _choice_list(payload, "KSampler", "scheduler"),
+    }
 
 
 def _replace(value: Any, mapping: dict[str, Any]) -> Any:
