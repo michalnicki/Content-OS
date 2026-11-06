@@ -361,7 +361,7 @@ class AdPerformanceCreate(BaseModel):
 
 
 class ComfyGenerateRequest(BaseModel):
-    template_id: str = Field(min_length=1, max_length=80, pattern=r"^[a-zA-Z0-9_-]+$")
+    template_id: str = Field(min_length=1, max_length=80, pattern=r"^[a-zA-Z0-9 _().-]+$")
     positive_prompt: str = Field(default="", max_length=20000)
     negative_prompt: str = Field(default="", max_length=10000)
     seed: int | None = None
