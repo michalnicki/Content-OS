@@ -217,6 +217,7 @@ def submit(
     height: int | None = None,
     inputs: dict[str, str | int | float | bool] | None = None,
     client_id: str | None = None,
+    manual_limits: bool = False,
 ) -> dict[str, Any]:
     workflow = render_template(
         template_id,
@@ -228,6 +229,21 @@ def submit(
         height=height,
         inputs=inputs,
     )
+    if manual_limits:
+        # Local GPU guardrails are enforced on the actual rendered graph.
+        # The browser is not a trust boundary (custom API requests are possible).
+        for node in workflow.values():
+            if not isinstance(node, dict) or not isinstance(node.get("inputs"), dict):
+                continue
+            node_inputs = node["inputs"]
+            dimensions = [node_inputs.get("width"), node_inputs.get("height")]
+            if all(isinstance(n, (int, float)) and not isinstance(n, bool) for n in dimensions):
+                w, h = dimensions
+                if w > 1536 or h > 1536 or w * h > 1600000:
+                    raise ValueError("Limit ręcznej generacji: maks. 1536 px na bok i 1,6 MP.")
+            batch = node_inputs.get("batch_size")
+            if batch is not None and (isinstance(batch, bool) or not isinstance(batch, int) or batch < 1 or batch > 2):
+                raise ValueError("Limit ręcznej generacji: maksymalnie 2 obrazy na zadanie.")
     # Keep a local snapshot of exactly what was submitted, rather than assuming
     # the requested text was rendered unchanged by the workflow.
     template = _load(_template_path(template_id))
