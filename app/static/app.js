@@ -1,6 +1,6 @@
 const initialNow=new Date();
 const initialMonth=`${initialNow.getFullYear()}-${String(initialNow.getMonth()+1).padStart(2,'0')}-01`;
-const state = { workspaces: [], workspaceId: '', profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], providerConnections: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null, comfyTemplates: [], comfyPrompt: null, comfyStatus: null, comfyPreviewUrls: [] };
+const state = { workspaces: [], workspaceId: '', profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], providerConnections: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null, comfyTemplates: [], comfyOptions: {}, comfyPrompt: null, comfyStatus: null, comfyPreviewUrls: [] };
 let comfyPollTimer=null;
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -76,6 +76,7 @@ async function init(){
   $('#comfyGenerateBtn')?.addEventListener('click',generateComfyAsset);
   $('#comfyCollectBtn')?.addEventListener('click',collectComfyPrompt);
   $('#comfySizePreset')?.addEventListener('change',applyComfySizePreset);
+  $('#comfyTemplateSelect')?.addEventListener('change',renderComfyEngine);
   renderAIStatus();
   if(state.profileId){
     await refresh();
@@ -537,8 +538,12 @@ init().catch(e=>{console.error(e);toast('Nie udało się załadować dashboardu'
 async function loadComfyEngine(){
   if(!state.profileId)return;
   try{
-    const data=await api('/api/profiles/'+encodeURIComponent(state.profileId)+'/comfy/templates');
+    const [data,options]=await Promise.all([
+      api('/api/profiles/'+encodeURIComponent(state.profileId)+'/comfy/templates'),
+      api('/api/profiles/'+encodeURIComponent(state.profileId)+'/comfy/options').catch(()=>({}))
+    ]);
     state.comfyTemplates=data.templates||[];
+    state.comfyOptions=options||{};
     renderComfyEngine();
   }catch(e){
     console.error(e);
@@ -555,6 +560,31 @@ function renderComfyEngine(){
       ? state.comfyTemplates.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+(t.valid===false?' · BŁĄD':'')+'</option>').join('')
       : '<option value="">Brak workflowów w workflows/comfyui</option>';
     if(current&&state.comfyTemplates.some(t=>t.id===current))select.value=current;
+  }
+  const selectedTemplate=state.comfyTemplates.find(t=>t.id===select?.value)||state.comfyTemplates[0]||{};
+  const defaults=selectedTemplate.defaults||{};
+  const modelSelect=$('#comfyModelSelect');
+  if(modelSelect){
+    const models=state.comfyOptions.unet_models||[];
+    const current=modelSelect.value||defaults.UNET_MODEL||'';
+    modelSelect.innerHTML=models.length
+      ? models.map(name=>'<option value="'+esc(name)+'">'+esc(name)+'</option>').join('')
+      : '<option value="'+esc(defaults.UNET_MODEL||'')+'">'+esc(defaults.UNET_MODEL||'Domyślny z workflow')+'</option>';
+    if(current&&[...modelSelect.options].some(o=>o.value===current))modelSelect.value=current;
+  }
+  const sampler=$('#comfySampler');
+  if(sampler){
+    const values=state.comfyOptions.samplers||[];
+    const current=sampler.value||defaults.SAMPLER||'res_multistep';
+    if(values.length)sampler.innerHTML=values.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');
+    if([...sampler.options].some(o=>o.value===current))sampler.value=current;
+  }
+  const scheduler=$('#comfyScheduler');
+  if(scheduler){
+    const values=state.comfyOptions.schedulers||[];
+    const current=scheduler.value||defaults.SCHEDULER||'simple';
+    if(values.length)scheduler.innerHTML=values.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');
+    if([...scheduler.options].some(o=>o.value===current))scheduler.value=current;
   }
   const integration=(state.integrations||[]).find(x=>x.key==='comfyui');
   const status=$('#comfyEngineStatus');
@@ -624,7 +654,16 @@ async function generateComfyAsset(){
     width:Number($('#comfyWidth')?.value||1080),
     height:Number($('#comfyHeight')?.value||1024),
     filename_prefix:'content_os/'+state.profileId,
-    inputs:{BATCH_SIZE:Number($('#comfyBatchSize')?.value||1)}
+    inputs:{
+      BATCH_SIZE:Number($('#comfyBatchSize')?.value||1),
+      UNET_MODEL:$('#comfyModelSelect')?.value||'',
+      CLIP_MODEL:(state.comfyTemplates.find(t=>t.id===template)?.defaults||{}).CLIP_MODEL||'qwen_3_4b.safetensors',
+      VAE_MODEL:(state.comfyTemplates.find(t=>t.id===template)?.defaults||{}).VAE_MODEL||'ae.safetensors',
+      STEPS:Number($('#comfySteps')?.value||8),
+      CFG:Number($('#comfyCfg')?.value||1),
+      SAMPLER:$('#comfySampler')?.value||'res_multistep',
+      SCHEDULER:$('#comfyScheduler')?.value||'simple'
+    }
   };
   const btn=$('#comfyGenerateBtn');if(btn){btn.disabled=true;btn.textContent='Wysyłam do ComfyUI…';}
   try{
@@ -699,7 +738,11 @@ async function pollComfyPrompt(){
     const status=String(state.comfyPrompt.status||'pending').toLowerCase();
     if(outputs.length){
       await loadComfyPreview();
-      toast('Generowanie zakończone');
+      if($('#comfyAutoCollect')?.checked){
+        try{await collectComfyPrompt(true);}catch(_){}
+      }else{
+        toast('Generowanie zakończone');
+      }
       return;
     }
     if(status==='completed_no_outputs'||status.includes('error')||status.includes('fail')){
@@ -723,7 +766,7 @@ async function checkComfyPrompt(){
   }catch(e){toast(e.message||'Nie udało się sprawdzić joba');}
 }
 
-async function collectComfyPrompt(){
+async function collectComfyPrompt(silent=false){
   const id=state.comfyPrompt?.prompt_id;if(!id)return;
   const template=$('#comfyTemplateSelect')?.value||'';
   const btn=$('#comfyCollectBtn');if(btn)btn.disabled=true;
@@ -733,10 +776,10 @@ async function collectComfyPrompt(){
     });
     renderComfyEngine();
     if((state.comfyPrompt.registered_assets||[]).length){
-      toast('Asset dodany do Library');
+      if(!silent)toast('Asset dodany do Library');
       await refresh();
-    }else toast('ComfyUI jeszcze nie zwróciło outputu');
-  }catch(e){toast(e.message||'Nie udało się zebrać outputu');}
+    }else if(!silent)toast('ComfyUI jeszcze nie zwróciło outputu');
+  }catch(e){if(!silent)toast(e.message||'Nie udało się zebrać outputu');else throw e;}
   finally{if(btn)btn.disabled=false;}
 }
 
