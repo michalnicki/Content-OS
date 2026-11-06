@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/static/review.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/showcase.css?v=20261102-v2demo" />
+  <link rel="stylesheet" href="/static/first-use.css?v=1" />
 </head>
 <body>
   <div class="shell">
@@ -51,6 +52,7 @@
           <p id="profileDescription">Ładowanie profilu…</p>
         </div>
         <div class="actions">
+          <button id="createPostBtn" class="button primary" type="button">＋ Utwórz post</button>
           <div class="profile-switcher"><select id="profileSelect" class="profile-select"></select><button id="newProfileBtn" class="button secondary" type="button">＋ Nowy profil</button></div>
           <div class="view-actions" data-for-view="dashboard">
             <button id="buildCalendarBtn" class="button primary">Uzupełnij kalendarz</button>
@@ -150,6 +152,8 @@
           </div>
           <div class="library-count"><strong id="assetCount">0</strong><span>materiałów</span></div>
         </div>
+        <div class="library-first-actions"><button id="libraryGenerateBtn" class="button primary" type="button">✦ Generuj obraz</button><span>Nie masz zdjęć? Wygeneruj je tutaj i dodaj do Biblioteki.</span></div>
+        <div id="libraryGenerationMount"></div>
         <div class="library-tabs" id="libraryTabs">
           <button class="active" data-filter="all">Wszystkie</button>
           <button data-filter="ready">Gotowe</button>
@@ -356,6 +360,7 @@
         <div id="systemHealthSummary" class="system-health-summary system-section advanced"></div>
         <div id="systemHealthWarnings" class="health-warnings system-section advanced"></div>
         <div id="publicationExceptions" class="publication-exceptions system-section overview"></div>
+        <div id="comfyGenerationRoot">
         <div class="section-head system-section connections"><div><h2>ComfyUI Generation Engine</h2><p>Lokalne GPU jako silnik generacji dla Library i Creative Studio.</p></div><button id="comfyTestBtn" class="button secondary">Testuj ComfyUI</button></div>
         <article id="comfyEngineCard" class="policy-card system-section connections">
           <div class="integration-head">
@@ -393,6 +398,7 @@
           <div id="comfyJobStatus" class="integration-detail">Wybierz workflow i wpisz prompt.</div>
           <div id="comfyPreview" class="comfy-preview" hidden></div>
         </article>
+        </div>
         <div class="section-head system-section connections"><div><h2>Połączenia</h2></div></div>
         <div id="integrationsGrid" class="integrations-grid system-section connections"></div>
       </section>
@@ -418,6 +424,24 @@
           <div id="assetDrawerContent"></div>
         </aside>
       </div>
+      <section id="postComposerDialog" class="post-composer-dialog" hidden aria-label="Utwórz post na Facebooku">
+        <div class="post-composer" role="dialog" aria-modal="true" aria-labelledby="postComposerTitle">
+          <div class="post-composer-head"><div><span class="eyebrow">FACEBOOK</span><h2 id="postComposerTitle">Utwórz post</h2></div><button id="postComposerClose" class="button secondary" type="button" aria-label="Zamknij">×</button></div>
+          <p id="postComposerDestination" class="post-composer-destination">Sprawdzam połączoną stronę Facebooka…</p>
+          <label>Tytuł roboczy (widoczny tylko w Content OS)<input id="postComposerName" type="text" maxlength="250" placeholder="np. Nowość w menu"></label>
+          <label>Treść posta<textarea id="postComposerCaption" rows="5" maxlength="10000" placeholder="Napisz post, który pojawi się na Facebooku…"></textarea></label>
+          <label>Zdjęcie z Biblioteki (opcjonalne)<select id="postComposerAsset"><option value="">Bez zdjęcia, post tekstowy</option></select></label>
+          <button id="postComposerGenerate" class="button secondary" type="button">✦ Wygeneruj nowy obraz w Bibliotece</button>
+          <label>Godzina publikacji (według strefy odbiorców, do planowania)<input id="postComposerDate" type="datetime-local"></label>
+          <p id="postComposerSchedulerStatus" class="post-composer-hint"></p>
+          <div class="post-composer-actions">
+            <button id="postComposerSave" class="button secondary" type="button">Zapisz do Review</button>
+            <button id="postComposerSchedule" class="button secondary" type="button">Zaplanuj</button>
+            <button id="postComposerPublish" class="button primary" type="button">Opublikuj teraz</button>
+          </div>
+          <p id="postComposerFeedback" class="post-composer-hint" role="status" aria-live="polite"></p>
+        </div>
+      </section>
       <div id="toast" class="toast"></div>
       <section id="onboardingModal" class="onboarding-modal" hidden aria-label="Konfiguracja Content OS">
         <div class="onboarding-dialog" role="dialog" aria-modal="true">
@@ -434,5 +458,6 @@
   <script src="/static/quality-library.js?v=20261031-ads1"></script>
   <script src="/static/visuals.js?v=20261106-trends-v1"></script>
   <script src="/static/onboarding.js?v=20261102-c3"></script>
+  <script src="/static/first-use.js?v=1"></script>
 </body>
 </html>
