@@ -727,6 +727,100 @@ def publish_post_now(
             db.add(current);db.commit()
         raise HTTPException(502, f"Publishing error: {exc}")
 
+@app.post("/api/posts/{post_id}/publish-now")
+def publish_scheduled_post_now(
+    post_id: int,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    """Explicit immediate publish for scheduled local posts, never ambiguous retries."""
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    post = workspace_scope.get_post(db, context, post_id)
+    if not post:
+        raise HTTPException(404, "Post not found")
+    if post.status not in {PipelineStatus.SCHEDULED.value, PipelineStatus.APPROVED.value}:
+        raise HTTPException(409, f"Post #{post_id} ma status {post.status}; nie można go teraz opublikować.")
+    policy = db.get(ProfilePolicy, post.profile_id)
+    if not policy or not policy.publishing_enabled:
+        raise HTTPException(409, "Publikowanie jest wyłączone dla tego profilu.")
+    attempts = db.scalars(select(PublicationAttempt).where(PublicationAttempt.post_id == post_id)).all()
+    blocked = [a for a in attempts if a.status in {
+        "REMOTE_CALL_STARTED", "UNKNOWN", "SUCCEEDED", "STAGING"
+    }]
+    if blocked:
+        raise HTTPException(409, "Post ma rozpoczętą lub niejednoznaczną próbę publikacji. Sprawdź próby wysyłki przed kolejnym działaniem.")
+    for attempt in attempts:
+        if attempt.status in {"STAGING_RETRY", "FAILED"}:
+            attempt.status = "STAGED" if attempt.staged_urls_json and attempt.staged_urls_json != "[]" else "PENDING"
+            attempt.not_before = None
+            attempt.error = ""
+            db.add(attempt)
+    post.status = PipelineStatus.APPROVED.value
+    db.add(post)
+    db.commit()
+    try:
+        result = publication_service.publish_post(db, post)
+        return {"ok": result.get("status") == PipelineStatus.PUBLISHED.value, **result}
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(502, f"Nie udało się opublikować: {exc}") from exc
+
+
+@app.post("/api/posts/{post_id}/cancel")
+def cancel_local_post(
+    post_id: int,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    """Cancel local scheduling without deleting media or a remotely published post."""
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    post = workspace_scope.get_post(db, context, post_id)
+    if not post:
+        raise HTTPException(404, "Post not found")
+    if post.status not in {PipelineStatus.WAITING_FOR_HUMAN.value,
+                           PipelineStatus.APPROVED.value, PipelineStatus.SCHEDULED.value,
+                           PipelineStatus.ERROR.value}:
+        raise HTTPException(409, f"Nie można anulować posta ze statusem {post.status}.")
+    attempts = db.scalars(select(PublicationAttempt).where(PublicationAttempt.post_id == post_id)).all()
+    if any(a.status in {"REMOTE_CALL_STARTED", "UNKNOWN", "SUCCEEDED", "STAGING"} for a in attempts):
+        raise HTTPException(409, "Post ma próbę publikacji wymagającą wyjaśnienia; nie można bezpiecznie anulować.")
+    for attempt in attempts:
+        attempt.status = "CANCELLED"
+        attempt.not_before = None
+        db.add(attempt)
+    post.status = PipelineStatus.REJECTED.value
+    post.publish_at = None
+    db.add(post)
+    db.commit()
+    return {"post_id": post.id, "status": post.status, "cancelled": True}
+
+
+@app.patch("/api/posts/{post_id}/reschedule")
+def reschedule_local_post(
+    post_id: int,
+    payload: SlotScheduleUpdate,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    post = workspace_scope.get_post(db, context, post_id)
+    if not post:
+        raise HTTPException(404, "Post not found")
+    if post.status not in {PipelineStatus.SCHEDULED.value, PipelineStatus.APPROVED.value}:
+        raise HTTPException(409, "Można przenosić tylko zaplanowane lub zatwierdzone posty.")
+    attempts = db.scalars(select(PublicationAttempt).where(PublicationAttempt.post_id == post_id)).all()
+    if any(a.status in {"REMOTE_CALL_STARTED", "UNKNOWN", "SUCCEEDED", "STAGING"} for a in attempts):
+        raise HTTPException(409, "Nie można przenieść posta z rozpoczętą/niepewną publikacją.")
+    policy = db.get(ProfilePolicy, post.profile_id)
+    from .services.time_utils import local_now
+    if payload.scheduled_for <= local_now((policy.audience_timezone or policy.timezone) if policy else None):
+        raise HTTPException(422, "Wybierz przyszłą godzinę publikacji.")
+    post.publish_at = payload.scheduled_for
+    post.status = PipelineStatus.SCHEDULED.value
+    db.commit()
+    return {"post_id": post.id, "status": post.status, "publish_at": post.publish_at}
+
+
 @app.get("/api/meta/{profile_id}/overview")
 def meta_overview(profile_id: str):
     result = {"instagram": None, "facebook": None, "errors": []}
