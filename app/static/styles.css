@@ -537,3 +537,6 @@ html,body{width:100%;min-width:0}
   .profile-switcher{width:100%}
   .profile-switcher .profile-select{flex:1;min-width:0}
 }
+
+.comfy-preview{margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#0d1014}
+.comfy-preview-media{display:block;max-width:min(100%,720px);max-height:720px;width:auto;height:auto;border-radius:9px;object-fit:contain}
