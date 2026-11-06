@@ -31,6 +31,13 @@ def _load_json(value:str,default):
     except Exception:return default
 
 def publish_post(db:Session,post:Post)->dict:
+    from . import distribution_service
+    if distribution_service.facebook(post):
+        row = distribution_service.get(db, post)
+        return distribution_service.operate(db, post,
+            "PUBLISH_NOW" if row and row.state == "REMOTE_SCHEDULED" else "PUBLISH")
+    if "facebook" in _platforms(post):
+        raise ValueError("Facebook requires its own reviewed destination post")
     platforms=_platforms(post)
     if not platforms:
         raise RuntimeError("Post nie ma platform publikacji")
@@ -150,6 +157,8 @@ def resolve_unknown(db:Session,attempt_id:int,action:str,external_id:str="")->di
         raise RuntimeError("Publication attempt is not UNKNOWN")
     post=db.get(Post,row.post_id)
     action=action.strip().lower()
+    if row.platform == "facebook":
+        raise ValueError("Facebook ambiguity requires distribution reconciliation; blind retries are disabled")
     if action=="retry":
         row.status="STAGED" if _load_json(row.staged_urls_json,[]) else "PENDING"
         row.error=""
@@ -181,6 +190,8 @@ def resolve_unknown(db:Session,attempt_id:int,action:str,external_id:str="")->di
 
 
 def recover_interrupted(db:Session)->dict:
+    from . import distribution_service
+    distribution_service.recover_interrupted(db)
     posts=db.scalars(select(Post).where(Post.status==PipelineStatus.PUBLISHING.value)).all()
     recovered=[];unknown=[]
     for post in posts:

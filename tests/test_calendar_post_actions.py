@@ -33,7 +33,7 @@ def clean_post(post_id):
         db.commit()
 
 
-def test_scheduled_post_can_be_rescheduled_and_cancelled_without_external_write():
+def test_approved_facebook_never_silently_schedules_locally_and_cancel_preserves_approval():
     post_id = None
     with TestClient(app) as client:
         try:
@@ -43,13 +43,12 @@ def test_scheduled_post_can_be_rescheduled_and_cancelled_without_external_write(
             future = (local_now() + timedelta(days=3)).replace(second=0, microsecond=0).isoformat()
             changed = client.patch(f"/api/posts/{post_id}/reschedule",
                 json={"scheduled_for": future})
-            assert changed.status_code == 200, changed.text
-            assert changed.json()["status"] == "SCHEDULED"
+            assert changed.status_code == 409, changed.text
             cancelled = client.post(f"/api/posts/{post_id}/cancel")
             assert cancelled.status_code == 200, cancelled.text
-            assert cancelled.json()["status"] == "REJECTED"
+            assert cancelled.json()["status"] == "APPROVED"
             assert client.get(f"/api/posts/{post_id}").json()["publish_at"] is None
-            assert client.post(f"/api/posts/{post_id}/publish-now").status_code == 409
+            assert client.get(f"/api/posts/{post_id}").json()["review_state"] == "APPROVED"
         finally:
             if post_id:
                 clean_post(post_id)

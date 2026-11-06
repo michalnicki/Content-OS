@@ -36,7 +36,7 @@ from .services import workspace_scope
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center, brand_kit, manual_copy, facebook_history, meta_scheduling
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center, brand_kit, manual_copy, facebook_history, meta_scheduling, distribution_service, prompt_agent
 from .providers import is_fake_provider
 from .providers.base import ProviderAdapterError
 from .research import assess_trends, collect_research, provider_statuses
@@ -381,8 +381,9 @@ def serialize_post(post: Post) -> PostOut:
         category=post.category, content_tier=post.content_tier, caption=post.caption, platforms=platforms,
         status=post.status, publish_at=post.publish_at, published_at=post.published_at,
         created_at=post.created_at, assets=[AssetOut.model_validate(a) for a in assets],
-        meta_scheduled=post.status == PipelineStatus.SCHEDULED.value
-            and str(post.external_id or "").startswith("meta-scheduled:"),
+        review_state=post.review_state,
+        distributions=[distribution_service.serialize(x) for x in post.distributions],
+        meta_scheduled=any(x.state == "REMOTE_SCHEDULED" for x in post.distributions),
     )
 
 @app.post("/api/profiles", response_model=ProfileOut, status_code=201)
@@ -463,17 +464,58 @@ def create_post(payload: PostCreate, db: Session = Depends(get_db), context: Ten
             db.rollback()
             raise HTTPException(404, f"Asset {asset_id} not found in this profile")
         db.add(PostAsset(post_id=post.id, asset_id=asset_id, position=position))
+    if distribution_service.facebook(post):
+        distribution_service.ensure(db, post)
     db.commit()
     post = db.scalar(select(Post).where(Post.id == post.id).options(
         selectinload(Post.asset_links).selectinload(PostAsset.asset)
     ))
     return serialize_post(post)
 
+@app.post("/api/posts/{post_id}/duplicate", response_model=PostOut)
+def duplicate_post(post_id: int, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    source = workspace_scope.get_post(db, context, post_id)
+    if not source:
+        raise HTTPException(404, "Post not found")
+    clone = Post(profile_id=source.profile_id, campaign_id=source.campaign_id, title=source.title,
+                 caption=source.caption, format=source.format, category=source.category,
+                 content_tier=source.content_tier, platforms=source.platforms,
+                 status="WAITING_FOR_HUMAN", review_state="IN_REVIEW")
+    db.add(clone)
+    db.flush()
+    for link in source.asset_links:
+        db.add(PostAsset(post_id=clone.id, asset_id=link.asset_id, position=link.position))
+    db.commit()
+    return serialize_post(clone)
+
+
+@app.post("/api/posts/{post_id}/archive")
+def archive_post(post_id: int, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    post = workspace_scope.get_post(db, context, post_id)
+    if not post:
+        raise HTTPException(404, "Post not found")
+    row = distribution_service.get(db, post)
+    if row and row.state in {"REMOTE_SCHEDULED", "UNKNOWN", "PUBLISHING"}:
+        raise HTTPException(409, "Anuluj lub synchronizuj publikację przed archiwizacją.")
+    post.review_state, post.status = "ARCHIVED", "ARCHIVED"
+    db.commit()
+    return {"post_id": post.id, "status": post.status}
+
+
 @app.patch("/api/posts/{post_id}", response_model=PostOut)
 def update_post(post_id: int, payload: PostUpdate, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
     post = workspace_scope.get_post(db, context, post_id)
     if not post:
         raise HTTPException(404, "Post not found")
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    row = distribution_service.get(db, post)
+    if row and (row.remote_id or row.state in distribution_service.BLOCKED or row.state == "PUBLISHED"):
+        raise HTTPException(409, "Ten post ma historię Meta. Zduplikuj go do edycji; termin zmień w Kalendarzu.")
+    if payload.publish_at is not None and post.review_state == "APPROVED":
+        raise HTTPException(409, "Użyj zmiany terminu w Kalendarzu.")
+    post.review_state, post.status = "IN_REVIEW", "WAITING_FOR_HUMAN"
     if payload.title is not None:
         post.title = payload.title.strip()
     if payload.category is not None:
@@ -494,20 +536,34 @@ def update_post(post_id: int, payload: PostUpdate, db: Session = Depends(get_db)
 
 @app.patch("/api/posts/{post_id}/status", response_model=PostOut)
 def update_status(post_id: int, payload: StatusUpdate, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
-    allowed = {s.value for s in PipelineStatus}
-    if payload.status not in allowed:
-        raise HTTPException(400, f"Invalid status. Allowed: {sorted(allowed)}")
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    if payload.status not in {"APPROVED", "WAITING_FOR_HUMAN", "REJECTED", "SCHEDULED"}:
+        raise HTTPException(409, "Provider state is read-only; use publication actions or reconciliation")
     post = workspace_scope.get_post(db, context, post_id)
     if not post:
         raise HTTPException(404, "Post not found")
-    post.status = payload.status
-    if payload.status == PipelineStatus.PUBLISHED.value and not post.published_at:
-        post.published_at = datetime.utcnow()
+    row = distribution_service.get(db, post)
+    if row and (row.remote_id or row.state in distribution_service.BLOCKED):
+        raise HTTPException(409, "Najpierw anuluj lub synchronizuj obiekt Meta.")
+    post.review_state = {"APPROVED": "APPROVED", "SCHEDULED": "APPROVED",
+                         "REJECTED": "REJECTED", "WAITING_FOR_HUMAN": "IN_REVIEW"}[payload.status]
+    post.status = "APPROVED" if post.review_state == "APPROVED" else payload.status
+    if distribution_service.facebook(post):
+        row = distribution_service.ensure(db, post)
+        row.state = "LOCAL_PLANNED" if post.publish_at else "UNSCHEDULED"
     db.commit()
-    post = db.scalar(select(Post).where(Post.id == post_id).options(
-        selectinload(Post.asset_links).selectinload(PostAsset.asset)
-    ))
+    if post.review_state == "APPROVED" and post.publish_at and distribution_service.facebook(post):
+        try:
+            distribution_service.schedule(db, post)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc)) from exc
+    elif payload.status == "SCHEDULED" and not distribution_service.facebook(post):
+        post.status = "SCHEDULED"
+        db.commit()
     return serialize_post(post)
+
 
 @app.get("/api/assets", response_model=list[AssetOut])
 def list_assets(profile_id: str | None = None, limit: int = Query(200, ge=1, le=1000), db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
@@ -747,6 +803,18 @@ def publish_post_now(
             db.add(current);db.commit()
         raise HTTPException(502, f"Publishing error: {exc}")
 
+@app.post("/api/posts/{post_id}/reconcile")
+def reconcile_post(post_id: int, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    post = workspace_scope.get_post(db, context, post_id)
+    if not post:
+        raise HTTPException(404, "Post not found")
+    try:
+        return distribution_service.reconcile(db, post)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @app.post("/api/posts/{post_id}/facebook/schedule")
 def schedule_post_on_facebook(
     post_id: int,
@@ -838,7 +906,12 @@ def cancel_local_post(
         attempt.status = "CANCELLED"
         attempt.not_before = None
         db.add(attempt)
-    post.status = PipelineStatus.REJECTED.value
+    if distribution_service.facebook(post):
+        try:
+            return distribution_service.cancel_local(db, post)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+    post.status = PipelineStatus.APPROVED.value if post.review_state == "APPROVED" else PipelineStatus.WAITING_FOR_HUMAN.value
     post.publish_at = None
     db.add(post)
     db.commit()
@@ -856,7 +929,7 @@ def reschedule_local_post(
     post = workspace_scope.get_post(db, context, post_id)
     if not post:
         raise HTTPException(404, "Post not found")
-    if post.status not in {PipelineStatus.SCHEDULED.value, PipelineStatus.APPROVED.value}:
+    if post.status not in {PipelineStatus.SCHEDULED.value, PipelineStatus.APPROVED.value, PipelineStatus.WAITING_FOR_HUMAN.value}:
         raise HTTPException(409, "Można przenosić tylko zaplanowane lub zatwierdzone posty.")
     if meta_scheduling.scheduled_attempt(db, post):
         try:
@@ -868,12 +941,28 @@ def reschedule_local_post(
     attempts = db.scalars(select(PublicationAttempt).where(PublicationAttempt.post_id == post_id)).all()
     if any(a.status in {"REMOTE_CALL_STARTED", "UNKNOWN", "SUCCEEDED", "STAGING"} for a in attempts):
         raise HTTPException(409, "Nie można przenieść posta z rozpoczętą/niepewną publikacją.")
+    if distribution_service.facebook(post) and post.review_state == "APPROVED":
+        try:
+            return distribution_service.schedule(db, post, payload.scheduled_for)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc)) from exc
     policy = db.get(ProfilePolicy, post.profile_id)
     from .services.time_utils import local_now
-    if payload.scheduled_for <= local_now((policy.audience_timezone or policy.timezone) if policy else None):
+    from zoneinfo import ZoneInfo
+    zone = (policy.audience_timezone or policy.timezone) if policy else "Europe/Warsaw"
+    at = payload.scheduled_for
+    if at.tzinfo is not None:
+        at = at.astimezone(ZoneInfo(zone)).replace(tzinfo=None)
+    if at <= local_now(zone):
         raise HTTPException(422, "Wybierz przyszłą godzinę publikacji.")
-    post.publish_at = payload.scheduled_for
-    post.status = PipelineStatus.SCHEDULED.value
+    post.publish_at = at
+    if post.review_state == "APPROVED":
+        post.status = PipelineStatus.SCHEDULED.value
+    if distribution_service.facebook(post):
+        row = distribution_service.ensure(db, post)
+        row.state, row.intended_at = "LOCAL_PLANNED", post.publish_at
     db.commit()
     return {"post_id": post.id, "status": post.status, "publish_at": post.publish_at}
 
@@ -1228,23 +1317,13 @@ def comfy_generate(
     workspace_scope.require_profile(db, context, profile_id)
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     try:
-        result = comfy_engine.submit(
-            payload.template_id,
-            positive_prompt=payload.positive_prompt,
-            negative_prompt=payload.negative_prompt,
-            seed=payload.seed,
-            filename_prefix=payload.filename_prefix,
-            width=payload.width,
-            height=payload.height,
-            inputs=payload.inputs,
-            client_id=f"content-os-{context.workspace_id}-{profile_id}",
-            manual_limits=True,
-        )
+        result = prompt_agent.generate_manual(db, profile_id, payload.user_brief.strip(), payload.format,
+            client_id=f"content-os-{context.workspace_id}-{profile_id}")
         generation_debug = result.pop("generation_debug")
         workspace_scope.record_audit(
             db, context, action="comfy.generation_queued",
             entity_type=f"comfy_prompt:{profile_id}", entity_id=result["prompt_id"],
-            detail={"profile_id": profile_id, "template_id": payload.template_id, **generation_debug},
+            detail={"profile_id": profile_id, "template_id": result["template_id"], **generation_debug},
         )
         db.commit()
         return result

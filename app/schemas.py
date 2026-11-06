@@ -209,6 +209,8 @@ class PostOut(BaseModel):
     created_at: datetime
     assets: list[AssetOut] = Field(default_factory=list)
     meta_scheduled: bool = False
+    review_state: str = "IN_REVIEW"
+    distributions: list[dict] = Field(default_factory=list)
 
 class StatusUpdate(BaseModel):
     status: str
@@ -375,14 +377,9 @@ class AdPerformanceCreate(BaseModel):
 
 
 class ComfyGenerateRequest(BaseModel):
-    template_id: str = Field(min_length=1, max_length=80, pattern=r"^[a-zA-Z0-9 _().-]+$")
-    positive_prompt: str = Field(default="", max_length=20000)
-    negative_prompt: str = Field(default="", max_length=10000)
-    seed: int | None = None
-    filename_prefix: str = Field(default="content_os", min_length=1, max_length=250)
-    width: int | None = Field(default=None, ge=64, le=8192)
-    height: int | None = Field(default=None, ge=64, le=8192)
-    inputs: dict[str, str | int | float | bool] = Field(default_factory=dict)
+    model_config = {"extra": "forbid"}
+    user_brief: str = Field(min_length=3, max_length=4000)
+    format: Literal["post", "square", "story", "landscape"] = "post"
 
 class ComfyCollectRequest(BaseModel):
     template_id: str = Field(default="", max_length=80)
