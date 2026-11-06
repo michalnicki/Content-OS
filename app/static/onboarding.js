@@ -239,17 +239,27 @@
   window.openOnboarding=async(options={})=>{
     let restored=null;
     try{
-      if(!options.newProfile){
+      if(!options.newProfile&&!options.profileId){
         const raw=sessionStorage.getItem('contentOsOnboardingResume');
         if(raw){restored=JSON.parse(raw);sessionStorage.removeItem('contentOsOnboardingResume');}
       }
     }catch(_){}
-    model=restored||{step:options.newProfile?2:1,workspaceId:c().state.workspaceId,profileId:'',profileType:'brand',profileName:'',profileDescription:'',capabilities:['analytics','publish'],connections:[],resources:{},brand:initialBrand()};
+    const selectedProfileId=!options.newProfile&&!restored?String(options.profileId||''):'';
+    model=restored||{step:selectedProfileId?5:(options.newProfile?2:1),workspaceId:c().state.workspaceId,profileId:selectedProfileId,profileType:'brand',profileName:'',profileDescription:'',capabilities:['analytics','publish'],connections:[],resources:{},brand:initialBrand()};
     try{
       c().state.workspaces=await c().api('/api/onboarding/workspaces');
       if(!model.workspaceId)model.workspaceId=c().state.workspaces[0]?.id||'';
       if(model.workspaceId)c().state.workspaceId=model.workspaceId;
       c().state.profiles=await c().api('/api/profiles');
+      if(selectedProfileId){
+        const profile=c().state.profiles.find(row=>row.id===selectedProfileId);
+        if(!profile){c().toast('Nie znaleziono wybranego profilu');return;}
+        model.workspaceId=profile.workspace_id;
+        c().state.workspaceId=profile.workspace_id;
+        model.profileName=profile.name||'';
+        model.profileDescription=profile.description||'';
+        try{model.brand=await c().api('/api/profiles/'+encodeURIComponent(selectedProfileId)+'/brand-kit');}catch(_){}
+      }
       if(model.step===5)await refreshConnections();
     }catch(error){c().toast(error.message||'Nie udało się wczytać workspace');return;}
     modal().hidden=false;render();

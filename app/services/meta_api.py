@@ -94,6 +94,6 @@ def publish_facebook_text(message: str, profile_id: str | None = None) -> dict[s
     return _request("POST",f"{page}/feed",profile_id=profile_id,publish=True,params={"message":message})
 
 def publish_facebook_photo(image_url: str, caption: str = "", profile_id: str | None = None) -> dict[str, Any]:
-    page=cfg(profile_id)["page_id"]
+    page=_publish_cfg(profile_id)["page_id"]
     if not page: raise RuntimeError("Brak META_PAGE_ID")
     return _request("POST",f"{page}/photos",profile_id=profile_id,publish=True,params={"url":image_url,"caption":caption,"published":"true"})
