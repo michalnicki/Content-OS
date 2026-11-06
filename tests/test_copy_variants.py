@@ -15,7 +15,8 @@ def make_db():
     return sessionmaker(bind=engine, future=True)()
 
 
-def test_copy_agent_uses_brand_voice_platform_and_multiple_variants():
+def test_copy_agent_uses_brand_voice_platform_and_multiple_variants(monkeypatch):
+    monkeypatch.setenv("CONTENT_OS_PLANNER_MODEL", "content-os-planner")
     db = make_db()
     db.add(Profile(id="brand", name="Brand", profile_type="brand", description="Premium automotive", tone_prompt="Direct"))
     db.add(ProfilePolicy(profile_id="brand", primary_platform="facebook", language="pl", region="PL"))
