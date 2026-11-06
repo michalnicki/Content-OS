@@ -100,20 +100,41 @@ class MetaFacebookProvider(ProviderAdapter):
         token=str(secret.get("user_access_token") or "")
         if not token:
             raise ProviderAdapterError("Meta authorization secret is unavailable")
-        r=httpx.get(
-            self._base()+"/me/accounts",
+        # A Meta user can manage many more Pages than fit in one response.
+        # Follow the opaque Graph cursor, never an untrusted paging.next URL.
+        pages=[]
+        seen_ids=set()
+        seen_cursors=set()
+        after=None
+        for _ in range(100):
             params={
                 "fields":"id,name,category,access_token",
                 "limit":"100",
                 "access_token":token,
-            },
-            timeout=45,
-        )
-        try:data=r.json()
-        except Exception:data={"raw":r.text}
-        if not r.is_success:
-            raise ProviderAdapterError(str((data.get("error") or {}).get("message") or data))
-        return list(data.get("data") or [])
+            }
+            if after:
+                params["after"]=after
+            try:
+                r=httpx.get(self._base()+"/me/accounts",params=params,timeout=45)
+                data=r.json()
+            except (httpx.HTTPError, ValueError) as exc:
+                raise ProviderAdapterError("Could not retrieve Facebook Pages") from exc
+            if not r.is_success or not isinstance(data,dict):
+                detail=(data.get("error") or {}).get("message") if isinstance(data,dict) else ""
+                raise ProviderAdapterError(str(detail or "Meta Pages request failed"))
+            for page in data.get("data") or []:
+                if not isinstance(page,dict):
+                    continue
+                page_id=str(page.get("id") or "")
+                if page_id and page_id not in seen_ids:
+                    pages.append(page)
+                    seen_ids.add(page_id)
+            cursor=str(((data.get("paging") or {}).get("cursors") or {}).get("after") or "")
+            if not cursor or cursor in seen_cursors or not data.get("data"):
+                return pages
+            seen_cursors.add(cursor)
+            after=cursor
+        raise ProviderAdapterError("Facebook Pages pagination exceeded safe limit")
 
     def list_resources(self,*,token_reference:str)->list[ProviderResource]:
         rows=[]
