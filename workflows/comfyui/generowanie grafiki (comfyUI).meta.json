@@ -1,0 +1,19 @@
+{
+  "name": "Generowanie grafiki · generic",
+  "description": "Generic Z-Image / diffusion image workflow with runtime model and sampler controls.",
+  "category": "image",
+  "defaults": {
+    "UNET_MODEL": "z_image_turbo_bf16.safetensors",
+    "CLIP_MODEL": "qwen_3_4b.safetensors",
+    "VAE_MODEL": "ae.safetensors",
+    "STEPS": 8,
+    "CFG": 1,
+    "SAMPLER": "res_multistep",
+    "SCHEDULER": "simple",
+    "BATCH_SIZE": 1
+  },
+  "model_control": {
+    "kind": "unet",
+    "slot": "UNET_MODEL"
+  }
+}
