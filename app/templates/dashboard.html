@@ -376,7 +376,7 @@
             <div><span class="eyebrow">LOCAL GENERATION WORKER</span><h3>Generuj asset przez ComfyUI</h3></div>
             <span id="comfyEngineStatus" class="integration-state">Nie sprawdzono</span>
           </div>
-          <div class="policy-grid">
+          <div class="policy-grid" hidden inert>
             <label><span>Workflow</span><select id="comfyTemplateSelect"><option value="">Brak workflowów</option></select></label>
             <label><span>Format</span><select id="comfySizePreset">
               <option value="1024x1024">Square 1:1 · 1024×1024</option>
@@ -397,14 +397,14 @@
             <label><span>Szerokość</span><input id="comfyWidth" type="number" min="64" max="8192" step="8" value="1024"></label>
             <label><span>Wysokość</span><input id="comfyHeight" type="number" min="64" max="8192" step="8" value="1024"></label>
           </div>
-          <label class="comfy-prompt-field"><span>Prompt</span><textarea id="comfyPositivePrompt" rows="4" placeholder="Opisz asset, który ma wygenerować ComfyUI"></textarea></label>
-          <label class="comfy-prompt-field"><span>Negative prompt</span><textarea id="comfyNegativePrompt" rows="2" placeholder="Opcjonalnie"></textarea></label>
+          <label class="comfy-prompt-field"><span>Brief obrazu</span><textarea id="comfyPositivePrompt" rows="4" placeholder="Opisz pomysł; lokalny asystent przygotuje instrukcje obrazu"></textarea></label>
+          <label class="comfy-prompt-field" hidden inert><span>Negative prompt</span><textarea id="comfyNegativePrompt" rows="2" placeholder="Opcjonalnie"></textarea></label>
           <div class="integration-actions">
             <button id="comfyGenerateBtn" class="button primary">Generuj w ComfyUI</button>
             <button id="comfyCollectBtn" class="button secondary" disabled>Zbierz do Library</button>
             <label class="comfy-inline-toggle"><input id="comfyAutoCollect" type="checkbox" checked> Auto → Library</label>
           </div>
-          <div id="comfyJobStatus" class="integration-detail">Wybierz workflow i wpisz prompt.</div>
+          <div id="comfyJobStatus" class="integration-detail">Opisz obraz. Lokalny Prompt Agent przygotuje generację.</div>
           <div id="comfyPreview" class="comfy-preview" hidden></div>
         </article>
         </div>

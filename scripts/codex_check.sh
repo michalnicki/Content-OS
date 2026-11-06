@@ -9,7 +9,7 @@ export CONTENT_OS_FAKE_PROVIDER_ENABLED="true"
 
 python -m compileall -q app
 
-for file in app/static/app.js app/static/review.js app/static/visuals.js app/static/drive-library.js app/static/quality-library.js; do
+for file in app/static/app.js app/static/review.js app/static/visuals.js app/static/drive-library.js app/static/quality-library.js app/static/first-use.js; do
   node --check "$file"
 done
 

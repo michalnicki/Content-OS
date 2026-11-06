@@ -8,6 +8,12 @@ function monthLabel(value){
   const d=new Date(value+'T12:00:00');
   return new Intl.DateTimeFormat('pl-PL',{month:'long',year:'numeric'}).format(d);
 }
+function dailyStateLabel(value){
+  return ({IN_REVIEW:'Do oceny',WAITING_FOR_HUMAN:'Do oceny',APPROVED:'Zatwierdzony',
+    LOCAL_PLANNED:'Plan lokalny',UNSCHEDULED:'Bez terminu',REMOTE_SCHEDULED:'Zaplanowany na Facebooku',
+    SCHEDULED:'Zaplanowany',PUBLISHED:'Opublikowany',UNKNOWN:'Wymaga synchronizacji',PUBLISH_UNKNOWN:'Wymaga synchronizacji',
+    PUBLISHING:'Operacja w toku',REJECTED:'Odrzucony',ARCHIVED:'W archiwum',CANCELLED:'Usunięty z planu'})[value]||value||'';
+}
 function statusClass(s=''){
   s=String(s).toLowerCase();
   if(s.includes('published'))return 'published';
@@ -77,41 +83,56 @@ function bindCalendarDragDrop(root){
     day.addEventListener('drop',async e=>{
       e.preventDefault();day.classList.remove('drag-over');
       if(!payload)return;
-      const oldClock=sameClockOnDate(payload.at,day.dataset.date).slice(11,16);
-      const clock=prompt('Godzina publikacji na '+day.dataset.date+' (HH:MM):',oldClock);
-      if(clock===null)return;
-      if(!/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(clock.trim())){toast('Godzina musi mieć format HH:MM');return;}
-      const nextAt=day.dataset.date+'T'+clock.trim()+':00';
-      try{
-        if(payload.kind==='slot'){
-          await api('/api/slots/'+payload.id+'/schedule',{method:'PATCH',body:JSON.stringify({scheduled_for:nextAt})});
-        }else if(payload.kind==='post'){
-          await api('/api/posts/'+payload.id+'/reschedule',{method:'PATCH',body:JSON.stringify({scheduled_for:nextAt})});
-        }else{return;}
-        toast('Termin i godzina zmienione');
-        await refresh();
-      }catch(err){toast(err.message||'Nie udało się zmienić terminu');}
+      const moved={...payload};
+      const nextAt=sameClockOnDate(moved.at,day.dataset.date).slice(0,16);
+      window.openCalendarDetail(moved.kind,moved.id);
+      const picker=document.getElementById('calendarPostDate');
+      if(picker){picker.value=nextAt;picker.focus();}
+
     });
   });
 }
+window.openDailyPost=async function(id){
+  try{
+    const post=await api('/api/posts/'+id);
+    if(post.profile_id!==state.profileId)return;
+    state.posts=state.posts.filter(p=>p.id!==id).concat([post]);
+    if(!state.calendar)state.calendar={items:[]};
+    state.calendar.items=state.calendar.items.filter(x=>!(x.kind==='post'&&x.id===id));
+    state.calendar.items.push({kind:'post',id,post_id:id,at:post.publish_at||post.created_at,
+      theme:post.title||'Post',platform:'facebook',format:post.format,status:post.status});
+    window.openCalendarDetail('post',id);
+  }catch(err){toast(err.message);}
+};
 window.openCalendarDetail=function(kind,id){
   const item=(state.calendar?.items||[]).find(x=>x.kind===kind&&Number(x.id)===Number(id)); if(!item)return;
   const post=item.post_id?state.posts.find(p=>p.id===item.post_id):null;
   const assets=post?.assets||[];
-  const preview=assets.length?'<div class="calendar-detail-media">'+assets.map(a=>'<img src="/api/assets/'+a.id+'/preview" alt="'+esc(a.filename)+'">').join('')+'</div>':'<div class="calendar-detail-empty">Materiał jest jeszcze w produkcji albo nie został przypisany.</div>';
+  const preview=assets.length?'<div class="calendar-detail-media">'+assets.map(a=>'<img src="/api/assets/'+a.id+'/preview" alt="'+esc(a.filename)+'">').join('')+'</div>':'<div class="calendar-detail-empty">'+(post?.format==='text'?'Post tekstowy':'Materiał jest jeszcze w produkcji albo nie został przypisany.')+'</div>';
   const copy=post?.caption?'<div class="calendar-detail-section"><span>Copy</span><p>'+esc(post.caption)+'</p></div>':'';
   const root=document.getElementById('calendarDrawerContent'); if(!root)return;
-  const canManage=!!post&&['SCHEDULED','APPROVED','WAITING_FOR_HUMAN','ERROR'].includes(post.status);
-  const timeValue=String(item.at||'').slice(0,16);
+  const canManage=!!post;
+  const distribution=post?.distributions?.find(x=>x.platform==='facebook');
+  const blocked=['UNKNOWN','PUBLISHING','PUBLISHED'].includes(distribution?.state);
+  const syncText=distribution?.error||(post?.meta_scheduled?'Zaplanowany na Facebooku':'Plan lokalny / treść oczekująca na publikację');
+  const timeValue=String(post?(post.publish_at||''):(item.at||'')).slice(0,16);
   const actions=canManage?'<div class="calendar-manage-post"><label>Termin i godzina <input type="datetime-local" id="calendarPostDate" value="'+esc(timeValue)+'"></label>'+
     '<div class="calendar-manage-actions">'+
-    (['SCHEDULED','APPROVED'].includes(post.status)?'<button class="button secondary" data-calendar-action="reschedule">Zmień termin</button><button class="button primary" data-calendar-action="publish">Opublikuj teraz</button>':'')+
-    (post.status==='SCHEDULED'&&!post.meta_scheduled?'<button class="button secondary" data-calendar-action="meta">Zaplanuj też na Facebooku</button>':'')+
-    '<button class="button danger" data-calendar-action="cancel">Usuń z planu</button></div>'+
-    '<p id="calendarPostActionStatus" role="status">'+(post.meta_scheduled?'Post jest zaplanowany na Facebooku. Zmiana terminu i usunięcie aktualizują Meta Planner.':'Plan lokalny Content OS, nie widnieje jeszcze w terminarzu Meta.')+'</p></div>':'';
-  root.innerHTML=preview+'<div class="asset-detail-body"><div class="asset-detail-title"><div><span class="eyebrow">'+esc(item.platform||'CONTENT OS')+'</span><h3>'+esc(item.theme||'Post')+'</h3></div><span class="asset-state '+statusClass(item.status)+'">'+esc(item.status||'')+'</span></div>'+
-  '<div class="asset-detail-kpis"><article><span>Termin</span><strong>'+esc(new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(item.at)))+'</strong></article><article><span>Format</span><strong>'+esc(item.format||'—')+'</strong></article><article><span>Cel</span><strong>'+esc(item.objective||'—')+'</strong></article></div>'+
-  copy+'<div class="calendar-detail-section"><span>Stan pipeline</span><p>'+esc(item.status||'')+'</p></div>'+
+    (!blocked&&post.status==='WAITING_FOR_HUMAN'?'<button class="button secondary" data-calendar-action="reschedule">Zapisz plan lokalny</button>':'')+
+    (!blocked&&['SCHEDULED','APPROVED'].includes(post.status)?'<button class="button secondary" data-calendar-action="reschedule">Zaplanuj / zmień termin</button><button class="button primary" data-calendar-action="publish">Opublikuj teraz</button>':'')+
+    (!blocked?'<button class="button danger" data-calendar-action="cancel">Usuń z planu</button>':'')+
+    (distribution?.remote_id||distribution?.state==='UNKNOWN'?'<button class="button secondary" data-calendar-action="reconcile">Synchronizuj z Meta</button>':'')+
+    (!blocked&&!distribution?.remote_id?'<button class="button secondary" data-calendar-action="save">Zapisz treść do Review</button><button class="button secondary" data-calendar-action="reject">Odrzuć</button>':'')+
+    '<button class="button secondary" data-calendar-action="duplicate">Duplikuj do Review</button>'+
+    (!['REMOTE_SCHEDULED','UNKNOWN','PUBLISHING'].includes(distribution?.state)?'<button class="button secondary" data-calendar-action="archive">Archiwizuj</button>':'')+
+    '</div>'+(!blocked&&!distribution?.remote_id?'<label>Treść<textarea id="dailyPostCopy" rows="5">'+esc(post.caption||'')+'</textarea></label>':'')+'<p id="calendarPostActionStatus" role="status">'+esc(syncText)+'</p>'+
+    (distribution?.reconciled_at?'<p>Ostatnia synchronizacja: '+esc(fmtDate(distribution.reconciled_at+'Z'))+'</p>':'')+
+    (String(distribution?.permalink||'').startsWith('https://')?'<a href="'+esc(distribution.permalink)+'" target="_blank" rel="noopener noreferrer">Otwórz na Facebooku ↗</a>':'')+
+    (distribution?.account_id?'<p>Strona: '+esc(distribution.account_id)+' · '+esc(dailyStateLabel(distribution.state))+'</p>':'')+'</div>':(item.kind==='slot'?'<div class="calendar-manage-post"><label>Termin planu lokalnego<input type="datetime-local" id="calendarPostDate" value="'+esc(timeValue)+'"></label><button class="button secondary" id="calendarSlotSave">Zapisz termin</button><p id="calendarSlotStatus" role="status"></p></div>':'');
+
+  root.innerHTML=preview+'<div class="asset-detail-body"><div class="asset-detail-title"><div><span class="eyebrow">'+esc(item.platform||'CONTENT OS')+'</span><h3>'+esc(item.theme||'Post')+'</h3></div><span class="asset-state '+statusClass(item.status)+'">'+esc(dailyStateLabel(item.status))+'</span></div>'+
+  '<div class="asset-detail-kpis"><article><span>Termin</span><strong>'+esc(post&&!post.publish_at?'Bez terminu':new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(item.at)))+'</strong></article><article><span>Format</span><strong>'+esc(item.format||'—')+'</strong></article><article><span>Cel</span><strong>'+esc(item.objective||'—')+'</strong></article></div>'+
+  copy+'<div class="calendar-detail-section"><span>Stan treści</span><p>'+esc(dailyStateLabel(post?.review_state||item.status))+'</p></div>'+
   (item.lane?'<div class="calendar-detail-section"><span>Strategia</span><p>Lane: '+esc(item.lane)+'</p></div>':'')+
   actions+'</div>';
   if(canManage){
@@ -121,32 +142,40 @@ window.openCalendarDetail=function(kind,id){
       if(!current||current.profile_id!==state.profileId){toast('Zmieniono profil, odśwież kalendarz');return;}
       if(action==='cancel'&&!confirm('Usunąć ten post z planu Content OS? Materiał i copy pozostaną w historii.'))return;
       if(action==='publish'&&!confirm('Opublikować teraz na Facebooku? To jest rzeczywiste działanie.'))return;
-      if(action==='meta'&&!confirm('Przenieść ten lokalnie zaplanowany post do terminarza Meta Business Suite?'))return;
       const at=document.getElementById('calendarPostDate')?.value;
       if(action==='reschedule'&&!at){status.textContent='Wybierz datę i godzinę.';return;}
-      if(action==='meta'&&at!==String(post.publish_at||'').slice(0,16)){
-        status.textContent='Najpierw kliknij „Zmień termin”, żeby zapisać wybraną godzinę.';
-        return;
-      }
       button.disabled=true;
       try{
         const fresh=await api('/api/posts/'+post.id);
         if(fresh.profile_id!==state.profileId)throw new Error('Nieprawidłowy profil.');
-        const endpoint=action==='reschedule'?'/reschedule':action==='publish'?'/publish-now':action==='meta'?'/facebook/schedule':'/cancel';
+        if(['save','reject','duplicate','archive'].includes(action)){
+          if(action==='save')await api('/api/posts/'+post.id,{method:'PATCH',body:JSON.stringify({caption:document.getElementById('dailyPostCopy').value})});
+          else if(action==='reject')await api('/api/posts/'+post.id+'/status',{method:'PATCH',body:JSON.stringify({status:'REJECTED'})});
+          else await api('/api/posts/'+post.id+'/'+action,{method:'POST'});
+          window.closeCalendarDetail();await refresh();toast('Zapisano');return;
+        }
+        const endpoint=action==='reschedule'?'/reschedule':action==='publish'?'/publish-now':action==='reconcile'?'/reconcile':'/cancel';
         const method=action==='reschedule'?'PATCH':'POST';
         const response=await api('/api/posts/'+post.id+endpoint,{
           method,
           ...(action==='reschedule'?{body:JSON.stringify({scheduled_for:at})}:{})
         });
         if(action==='publish'&&!response.ok)throw new Error('Facebook nie potwierdził publikacji. Sprawdź stan i próby wysyłki przed ponowieniem.');
-        if(action==='meta'&&!response.meta_scheduled)throw new Error('Facebook nie potwierdził zaplanowania.');
         window.closeCalendarDetail();
         await refresh();
-        toast(action==='cancel'?'Usunięto z planu':action==='publish'?'Opublikowano':action==='meta'?'Post w terminarzu Meta':'Termin zmieniony');
+        toast(action==='reconcile'?(response.ok?'Stan Meta odświeżony':'Meta wymaga wyjaśnienia'):action==='cancel'?'Usunięto z planu':action==='publish'?'Opublikowano':'Termin zmieniony');
       }catch(err){status.textContent=err.message||'Nie udało się wykonać działania';await refresh().catch(()=>{});}
       finally{button.disabled=false;}
     }));
   }
+  root.querySelector('#calendarSlotSave')?.addEventListener('click',async()=>{
+    const button=root.querySelector('#calendarSlotSave');button.disabled=true;
+    try{
+      await api('/api/slots/'+item.id+'/schedule',{method:'PATCH',body:JSON.stringify({scheduled_for:document.getElementById('calendarPostDate').value})});
+      window.closeCalendarDetail();await refresh();
+    }catch(err){root.querySelector('#calendarSlotStatus').textContent=err.message;}
+    finally{button.disabled=false;}
+  });
   document.getElementById('calendarModal')?.classList.add('open');
   document.getElementById('calendarModal')?.setAttribute('aria-hidden','false');
 };

@@ -161,7 +161,7 @@
       }
       if(mode==='schedule'){
         composerFeedback('Zapisuję termin bezpośrednio na Facebooku i weryfikuję jego potwierdzenie…');
-        const scheduled=await c().api('/api/posts/'+post.id+'/facebook/schedule',{method:'POST'});
+        const scheduled=await c().api('/api/posts/'+post.id+'/status',{method:'PATCH',body:JSON.stringify({status:'APPROVED'})});
         if(!scheduled.meta_scheduled)throw new Error('Meta nie potwierdziło zaplanowania. Sprawdź szczegóły posta.');
       }
       if(mode==='publish'){
@@ -193,7 +193,7 @@
     const rows=(c().state.posts||[]).filter(p=>p.platforms?.includes('facebook')&&
       ['WAITING_FOR_HUMAN','APPROVED','SCHEDULED','PUBLISH_UNKNOWN','ERROR'].includes(p.status));
     root.innerHTML=rows.length?
-      '<div class="section-head"><div><h2>Twoje posty na Facebooka</h2><p>Zapisane ręcznie. Decyzję o publikacji podejmujesz osobno.</p></div></div>'+
+      '<div class="section-head"><div><h2>Posty do obsługi</h2><p>Treść, zatwierdzenie i stan publikacji w jednym miejscu.</p></div></div>'+
       rows.slice(0,20).map(p=>{
         const image=p.assets?.find(a=>a.media_type==='image');
         return '<article class="post-card first-use-post-card">'+
@@ -201,6 +201,7 @@
           '<div><strong>'+escape(p.title||'Post')+'</strong><p>'+escape(p.caption||'')+'</p>'+
           '<small>'+escape(p.status==='SCHEDULED'?(p.meta_scheduled?'Zaplanowany na Facebooku':'Zaplanowany lokalnie'):p.status)+(p.publish_at?' · '+escape(p.publish_at):'')+'</small></div>'+
           '<div class="post-composer-actions">'+
+          '<button class="button secondary" data-manual-manage="'+p.id+'">Szczegóły / edycja</button>'+
           (p.status==='WAITING_FOR_HUMAN'?'<button class="button secondary" data-manual-approve="'+p.id+'">Zatwierdź</button>':'')+
           (['APPROVED','SCHEDULED'].includes(p.status)?'<button class="button primary" data-manual-publish="'+p.id+'">Opublikuj teraz</button>':'')+
           (['WAITING_FOR_HUMAN','APPROVED','SCHEDULED','ERROR'].includes(p.status)?'<button class="button secondary" data-manual-cancel="'+p.id+'">Usuń z planu</button>':'')+
@@ -208,6 +209,8 @@
       }).join(''):'';
   }
   async function handlePostCardClick(e){
+    const manage=e.target.closest('[data-manual-manage]');
+    if(manage){window.openDailyPost(Number(manage.dataset.manualManage));return;}
     const approve=e.target.closest('[data-manual-approve]');
     const publish=e.target.closest('[data-manual-publish]');
     const cancel=e.target.closest('[data-manual-cancel]');
@@ -261,17 +264,10 @@
     const root=$('libraryGenerationMount'),state=c()?.state;
     if(!root||!state)return;
     if(root.dataset.ready==='true')return;
-    const templates=(state.comfyTemplates||[]).filter(t=>t.valid!==false);
-    if(!templates.length){
-      root.innerHTML='<div class="quick-image-card"><strong>Generator nie jest skonfigurowany</strong><p>Dodaj aktywny workflow ComfyUI w System → Integracje.</p></div>';return;
-    }
     root.dataset.ready='true';
-    const modelNames=state.comfyOptions?.unet_models||[];
-    root.innerHTML='<div class="quick-image-card"><div class="section-head"><div><h2>Wygeneruj zdjęcie</h2><p>Opisz obraz. Zaawansowane parametry są dostępne w System.</p></div><button class="button secondary" type="button" id="quickImageClose">Zamknij</button></div>'+
-      (templates.length>1?'<label>Silnik<select id="quickImageTemplate">'+templates.map(t=>'<option value="'+escape(t.id)+'">'+escape(t.name)+'</option>').join('')+'</select></label>':'')+
-      '<label>Opis obrazu<textarea id="quickImagePrompt" rows="4" placeholder="Np. Fotorealistyczny kadr Alp zimą, miękkie światło"></textarea></label>'+
-      '<div class="quick-image-options"><label>Format<select id="quickImageFormat"><option value="post">Post 4:5</option><option value="square">Kwadrat 1:1</option><option value="story">Relacja 9:16</option><option value="landscape">Poziomy 16:9</option></select></label>'+
-      (modelNames.length>1?'<label>Model<select id="quickImageModel">'+modelNames.map(x=>'<option value="'+escape(x)+'" '+(x===(templates[0]?.defaults||{}).UNET_MODEL?'selected':'')+'>'+escape(x)+'</option>').join('')+'</select></label>':'')+'</div>'+
+    root.innerHTML='<div class="quick-image-card"><div class="section-head"><div><h2>Wygeneruj zdjęcie</h2><p>Opisz pomysł. Lokalny asystent uwzględni profil i markę, a następnie przygotuje obraz.</p></div><button class="button secondary" type="button" id="quickImageClose">Zamknij</button></div>'+
+      '<label>Brief obrazu<textarea id="quickImagePrompt" rows="4" placeholder="Np. Carbonara na drewnianym stole, ciepłe światło, bez napisów"></textarea></label>'+
+      '<label>Format<select id="quickImageFormat"><option value="post">Post 4:5</option><option value="square">Kwadrat 1:1</option><option value="story">Relacja 9:16</option><option value="landscape">Poziomy 16:9</option></select></label>'+
       '<div class="integration-actions"><button id="quickImageGenerate" class="button primary" type="button">Generuj obraz</button>'+
       '<button id="quickImageReturn" class="button secondary" type="button" '+(resumePost?'':'hidden')+'>Wróć do posta</button>'+
       '<span id="quickImageStatus" role="status">Gotowe do generacji</span></div></div>';
@@ -281,25 +277,18 @@
   }
   async function generateImage(){
     if(generatorBusy)return;
-    const state=c()?.state,templateId=$('quickImageTemplate')?.value||(state.comfyTemplates||[]).find(x=>x.valid!==false)?.id;
-    const selected=(state.comfyTemplates||[]).find(x=>x.id===templateId);
-    const prompt=$('quickImagePrompt')?.value.trim();
-    if(!templateId||!prompt){$('quickImageStatus').textContent='Podaj opis obrazu.';return;}
-    const [width,height]=allowedSizes[$('quickImageFormat').value]||allowedSizes.post;
-    const defaults=selected?.defaults||{};
-    const model=$('quickImageModel')?.value||defaults.UNET_MODEL||'';
+    const state=c()?.state;
+    const prompt=$('quickImagePrompt').value.trim();
+    if(!prompt){$('quickImageStatus').textContent='Podaj brief obrazu.';return;}
     generatorBusy=true;
     const btn=$('quickImageGenerate'),status=$('quickImageStatus');
     btn.disabled=true;
-    status.textContent='Wysyłam do lokalnego ComfyUI…';
+    status.textContent='Asystent przygotowuje obraz z briefu…';
     const profileId=state.profileId,api=c().api;
     try{
       const queued=await api('/api/profiles/'+encodeURIComponent(profileId)+'/comfy/generate',{
         method:'POST',body:JSON.stringify({
-          template_id:templateId,positive_prompt:prompt,negative_prompt:'',seed:null,
-          width,height,filename_prefix:'content_os/'+profileId,
-          inputs:{BATCH_SIZE:1,UNET_MODEL:model,CLIP_MODEL:defaults.CLIP_MODEL||'qwen_3_4b.safetensors',VAE_MODEL:defaults.VAE_MODEL||'ae.safetensors',
-            STEPS:defaults.STEPS||8,CFG:defaults.CFG??1,SAMPLER:defaults.SAMPLER||'res_multistep',SCHEDULER:defaults.SCHEDULER||'simple'}
+          user_brief:prompt,format:$('quickImageFormat').value
         })
       });
       $('quickImagePrompt').value='';
@@ -310,7 +299,7 @@
         status.textContent='Generowanie: '+(result.status||'w kolejce')+'…';
         if(result.outputs?.length){
           const collected=await api('/api/profiles/'+encodeURIComponent(profileId)+'/comfy/prompts/'+encodeURIComponent(queued.prompt_id)+'/collect',{
-            method:'POST',body:JSON.stringify({template_id:templateId})
+            method:'POST',body:JSON.stringify({template_id:queued.template_id})
           });
           await c().refresh();
           lastGeneratedAssetId=collected.registered_assets?.[0]?.id||null;
