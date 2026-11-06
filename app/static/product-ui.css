@@ -147,3 +147,9 @@ body{overflow-x:hidden}
   .ads-rec-actions{justify-content:stretch}
   .ads-rec-actions .button{flex:1}
 }
+
+/* An account may expose hundreds of Facebook Pages; keep the picker usable. */
+.onboarding-resource-list{max-height:330px;overflow-y:auto;overscroll-behavior:contain;display:grid;gap:7px;padding:3px 5px 3px 1px}
+.onboarding-resource-list [hidden]{display:none!important}
+.onboarding-resource-picker>span{display:block;margin-bottom:8px;font-size:12px}
+.onboarding-resource-search{width:100%;margin-bottom:10px}
