@@ -86,6 +86,8 @@ def build_strategy(db: Session, profile_id: str, horizon_days: int=30) -> dict:
     )).all()
     policy=db.get(ProfilePolicy,profile_id)
     primary_platform=profile_policy.effective_primary_platform(db,profile_id)
+    if not primary_platform:
+        primary_platform=(policy.primary_platform if policy else "instagram").strip().lower()
     perf_raw=db.scalars(select(PerformanceSnapshot).where(
         PerformanceSnapshot.profile_id==profile_id,
         PerformanceSnapshot.platform==primary_platform,
