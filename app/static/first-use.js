@@ -7,6 +7,8 @@
   const allowedSizes={'square':[1024,1024],'post':[1024,1280],'story':[864,1536],'landscape':[1280,720]};
   let busy=false;
   let generatorBusy=false;
+  let resumePost=false;
+  let lastGeneratedAssetId=null;
 
   function activeFacebook(){
     return (c()?.state.providerConnections||[]).find(x=>
@@ -33,6 +35,7 @@
     const assets=(state.assets||[]).filter(x=>x.media_type==='image');
     $('postComposerAsset').innerHTML='<option value="">Bez zdjęcia, post tekstowy</option>'+
       assets.map(x=>'<option value="'+x.id+'">'+escape(x.filename)+'</option>').join('');
+    updateImagePreview();
     composerFeedback('');
     $('postComposerSchedulerStatus').textContent='Planowanie sprawdza dostępność automatycznej publikacji. Zapis do Review nie publikuje posta.';
     dialog.hidden=false;
@@ -40,6 +43,28 @@
     updateScheduleAvailability();
   }
   function closeComposer(){if(!busy)$('postComposerDialog').hidden=true;}
+  function updateImagePreview(){
+    const id=Number($('postComposerAsset')?.value||0);
+    const preview=$('postComposerPreview');
+    if(!preview)return;
+    preview.innerHTML=id
+      ? '<img src="/api/assets/'+id+'/preview" alt="Podgląd zdjęcia do posta">'
+      : '<span>Post tekstowy, bez zdjęcia</span>';
+  }
+  function resumeComposer(){
+    const state=c()?.state;
+    const previouslySelected=Number($('postComposerAsset').value||0);
+    $('postComposerAsset').innerHTML='<option value="">Bez zdjęcia, post tekstowy</option>'+
+      (state.assets||[]).filter(a=>a.media_type==='image')
+        .map(a=>'<option value="'+a.id+'">'+escape(a.filename)+'</option>').join('');
+    const desired=lastGeneratedAssetId||previouslySelected;
+    if(desired&&[...$('postComposerAsset').options].some(o=>Number(o.value)===desired)){
+      $('postComposerAsset').value=String(desired);
+    }
+    updateImagePreview();
+    $('postComposerDialog').hidden=false;
+    $('postComposerCaption').focus();
+  }
   async function updateScheduleAvailability(){
     try{
       const [scheduler,policy]=await Promise.all([
@@ -48,12 +73,16 @@
       ]);
       const ready=!!scheduler.autopublish_enabled&&!!policy.publishing_enabled;
       $('postComposerSchedule').disabled=!ready;
-      $('postComposerSchedulerStatus').textContent=ready
-        ? 'Planowanie aktywne. Zaplanowany post zostanie wysłany po zatwierdzeniu tego działania.'
-        : 'Planowanie automatyczne jest wyłączone. Możesz zapisać post do Review, ale nie będzie automatycznie publikowany.';
+      $('postComposerPublish').disabled=!policy.publishing_enabled;
+      $('postComposerSchedulerStatus').textContent=!policy.publishing_enabled
+        ? 'Publikowanie dla tego profilu jest wyłączone w System → Polityka profilu. Nadal możesz zapisać post do Review.'
+        : ready
+          ? 'Planowanie automatyczne jest aktywne. Wybrana godzina dotyczy strefy czasowej odbiorców profilu.'
+          : 'Planowanie automatyczne jest wyłączone. Post możesz zapisać do Review lub opublikować ręcznie.';
     }catch(_){
       $('postComposerSchedule').disabled=true;
-      $('postComposerSchedulerStatus').textContent='Nie można potwierdzić dostępności planowania. Zapis do Review nadal działa.';
+      $('postComposerPublish').disabled=true;
+      $('postComposerSchedulerStatus').textContent='Nie można potwierdzić uprawnień do publikacji. Zapis do Review nadal działa.';
     }
   }
   async function savePost(mode){
@@ -99,6 +128,8 @@
         }
       }
       $('postComposerDialog').hidden=true;
+      resumePost=false;
+      lastGeneratedAssetId=null;
       c().toast(mode==='publish'?'Post opublikowany':mode==='schedule'?'Post zaplanowany':'Post zapisany do Review');
       await c().refresh();
       c().switchView(mode==='schedule'?'calendar':'dashboard');
@@ -127,7 +158,7 @@
           '<small>'+escape(p.status)+(p.publish_at?' · '+escape(p.publish_at):'')+'</small></div>'+
           '<div class="post-composer-actions">'+
           (p.status==='WAITING_FOR_HUMAN'?'<button class="button secondary" data-manual-approve="'+p.id+'">Zatwierdź</button>':'')+
-          (['APPROVED','ERROR'].includes(p.status)?'<button class="button primary" data-manual-publish="'+p.id+'">Opublikuj</button>':'')+
+          (p.status==='APPROVED'?'<button class="button primary" data-manual-publish="'+p.id+'">Opublikuj</button>':'')+
           '</div></article>';
       }).join(''):'';
   }
@@ -155,6 +186,7 @@
 
   function openImageGenerator(){
     if(!$('libraryGenerationMount'))return;
+    resumePost=!$('postComposerDialog').hidden;
     $('postComposerDialog').hidden=true;
     c().switchView('library');
     const mount=$('libraryGenerationMount');
@@ -177,9 +209,12 @@
       '<label>Opis obrazu<textarea id="quickImagePrompt" rows="4" placeholder="Np. Fotorealistyczny kadr Alp zimą, miękkie światło"></textarea></label>'+
       '<div class="quick-image-options"><label>Format<select id="quickImageFormat"><option value="post">Post 4:5</option><option value="square">Kwadrat 1:1</option><option value="story">Relacja 9:16</option><option value="landscape">Poziomy 16:9</option></select></label>'+
       (modelNames.length>1?'<label>Model<select id="quickImageModel">'+modelNames.map(x=>'<option value="'+escape(x)+'">'+escape(x)+'</option>').join('')+'</select></label>':'')+'</div>'+
-      '<div class="integration-actions"><button id="quickImageGenerate" class="button primary" type="button">Generuj obraz</button><span id="quickImageStatus" role="status">Gotowe do generacji</span></div></div>';
+      '<div class="integration-actions"><button id="quickImageGenerate" class="button primary" type="button">Generuj obraz</button>'+
+      '<button id="quickImageReturn" class="button secondary" type="button" '+(resumePost?'':'hidden')+'>Wróć do posta</button>'+
+      '<span id="quickImageStatus" role="status">Gotowe do generacji</span></div></div>';
     $('quickImageClose').addEventListener('click',()=>{root.hidden=true;root.dataset.ready='false';root.innerHTML='';});
     $('quickImageGenerate').addEventListener('click',generateImage);
+    $('quickImageReturn').addEventListener('click',resumeComposer);
   }
   async function generateImage(){
     if(generatorBusy)return;
@@ -215,6 +250,7 @@
             method:'POST',body:JSON.stringify({template_id:templateId})
           });
           await c().refresh();
+          lastGeneratedAssetId=collected.registered_assets?.[0]?.id||null;
           status.textContent='Gotowe. Zapisano '+(collected.registered_assets||[]).length+' plików do Biblioteki. Możesz je dodać do posta.';
           return;
         }
@@ -234,6 +270,7 @@
     $('postComposerSchedule')?.addEventListener('click',()=>savePost('schedule'));
     $('postComposerPublish')?.addEventListener('click',()=>savePost('publish'));
     $('postComposerGenerate')?.addEventListener('click',openImageGenerator);
+    $('postComposerAsset')?.addEventListener('change',updateImagePreview);
     $('libraryGenerateBtn')?.addEventListener('click',openImageGenerator);
     $('manualPostQueue')?.addEventListener('click',handlePostCardClick);
     $('postComposerDialog')?.addEventListener('click',event=>{if(event.target===$('postComposerDialog'))closeComposer();});
