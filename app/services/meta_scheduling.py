@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import PipelineStatus, Post, ProfilePolicy, PublicationAttempt
-from . import meta_api, publisher
+from . import meta_api, google_drive_api
 
 
 REMOTE_SCHEDULED = "REMOTE_SCHEDULED"
@@ -73,16 +73,21 @@ def schedule_page(db: Session, post: Post) -> dict:
     links = sorted(post.asset_links, key=lambda x: x.position)
     if len(links) > 1 or any(x.asset.media_type != "image" for x in links):
         raise ValueError("Planowanie Meta obsługuje obecnie tekst lub jedno zdjęcie.")
-    image_url = ""
+    image_path = ""
     if links:
-        # No Meta request has started; failure here keeps draft untouched.
-        image_url = publisher.prepare_media_urls(post.profile_id, "facebook", [links[0].asset.path])[0]
+        image_path = links[0].asset.path
+        if image_path.startswith("drive:"):
+            # Resolve Google Drive media before recording any remote Meta attempt.
+            image_path = str(google_drive_api.download_file(image_path[6:]))
+        from pathlib import Path
+        if not Path(image_path).is_file():
+            raise ValueError("Brak pliku zdjęcia do zaplanowanej publikacji.")
     attempt = existing or PublicationAttempt(
         post_id=post.id, profile_id=post.profile_id, platform="facebook",
     )
     attempt.status = REMOTE_MUTATING
     attempt.attempts = (attempt.attempts or 0) + 1
-    attempt.staged_urls_json = json.dumps([image_url] if image_url else [])
+    attempt.staged_urls_json = "[]"
     attempt.started_at = datetime.utcnow()
     attempt.not_before = None
     attempt.error = ""
@@ -90,7 +95,7 @@ def schedule_page(db: Session, post: Post) -> dict:
     db.commit()  # Persist ambiguity guard BEFORE external write.
     try:
         result = meta_api.schedule_facebook_page_post(
-            post.caption, epoch, profile_id=post.profile_id, image_url=image_url,
+            post.caption, epoch, profile_id=post.profile_id, image_path=image_path,
         )
     except Exception as exc:
         db.rollback()
