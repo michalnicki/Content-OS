@@ -53,7 +53,7 @@ async function init(){
   $('#buildCalendarBtn')?.addEventListener('click', buildCalendarNow);
   $('#chatSendBtn').addEventListener('click', sendChat);
   $('#chatClearBtn').addEventListener('click', clearChat);
-  $('#configureIntegrationsBtn')?.addEventListener('click',()=>window.openOnboarding?.());
+  $('#configureIntegrationsBtn')?.addEventListener('click',()=>window.openOnboarding?.({profileId:state.profileId}));
   $('#newProfileBtn')?.addEventListener('click',()=>window.openOnboarding?.({newProfile:true}));
   $('#policySaveBtn')?.addEventListener('click',saveProfilePolicy);
   $('#chatInput').addEventListener('keydown', e=>{
