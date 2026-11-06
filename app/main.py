@@ -424,6 +424,20 @@ def list_posts(profile_id: str | None = None, status: str | None = None, limit: 
         stmt = stmt.where(Post.status == status)
     return [serialize_post(p) for p in db.scalars(stmt).unique().all()]
 
+@app.get("/api/posts/{post_id}", response_model=PostOut)
+def get_post_detail(
+    post_id: int,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    # A fresh, workspace-scoped read before a potentially external publish call.
+    post = db.scalar(select(Post).join(Profile).where(
+        Post.id == post_id, Profile.workspace_id == context.workspace_id,
+    ).options(selectinload(Post.asset_links).selectinload(PostAsset.asset)))
+    if not post:
+        raise HTTPException(404, "Post not found")
+    return serialize_post(post)
+
 @app.post("/api/posts", response_model=PostOut)
 def create_post(payload: PostCreate, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
@@ -712,7 +726,11 @@ def publish_post_now(
     if not post:
         raise HTTPException(404, "Post not found")
     if post.status != PipelineStatus.APPROVED.value:
-        raise HTTPException(409, "Post musi zostać zatwierdzony przed ręczną publikacją")
+        raise HTTPException(
+            409,
+            f"Post #{post_id} ma obecnie status {post.status}. "
+            "Publikacja wymaga APPROVED. Odśwież Review i sprawdź bieżący stan posta.",
+        )
     policy=db.get(ProfilePolicy,post.profile_id)
     if not policy or not policy.publishing_enabled:
         raise HTTPException(409, "Publishing is disabled for this profile")
