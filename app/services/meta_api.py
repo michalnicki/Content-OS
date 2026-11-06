@@ -35,7 +35,7 @@ def _publish_cfg(profile_id: str | None = None):
     }
 
 def base():
-    v=cfg()["graph_version"]
+    v=os.getenv("META_GRAPH_VERSION", "").strip()
     return f"https://graph.facebook.com/{v}" if v else "https://graph.facebook.com"
 
 def _request(method: str, path: str, profile_id: str | None = None, publish: bool = False, **kwargs):
