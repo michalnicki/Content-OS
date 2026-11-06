@@ -73,9 +73,9 @@
   },
   "68": {
     "inputs": {
-      "width": 1024,
-      "height": 1024,
-      "batch_size": 1
+      "width": "{{WIDTH}}",
+      "height": "{{HEIGHT}}",
+      "batch_size": "{{BATCH_SIZE}}"
     },
     "class_type": "EmptySD3LatentImage",
     "_meta": {
