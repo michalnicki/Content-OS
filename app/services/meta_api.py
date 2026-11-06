@@ -97,3 +97,55 @@ def publish_facebook_photo(image_url: str, caption: str = "", profile_id: str | 
     page=_publish_cfg(profile_id)["page_id"]
     if not page: raise RuntimeError("Brak META_PAGE_ID")
     return _request("POST",f"{page}/photos",profile_id=profile_id,publish=True,params={"url":image_url,"caption":caption,"published":"true"})
+
+
+def test_facebook_profile(profile_id: str) -> dict[str, Any]:
+    """Read-only check of the selected Facebook Page, without legacy token fallback.
+
+    This probes the exact Page/token pair used by the publishing adapter.
+    Never return access tokens or raw provider responses to the browser.
+    """
+    result = {
+        "key": "meta",
+        "name": "Meta · Facebook",
+        "configured": False,
+        "connected": False,
+        "detail": "",
+        "capabilities": ["Facebook Page text/photo", "Odczyt strony"],
+    }
+    try:
+        account = _publish_cfg(profile_id)
+    except RuntimeError:
+        result["detail"] = (
+            "Brak aktywnego połączenia Facebook z prawem publikacji i wybraną stroną. "
+            "Sprawdź konfigurację tego profilu."
+        )
+        return result
+
+    page_id = account["page_id"]
+    if not page_id:
+        result["detail"] = "Nie wybrano docelowej strony Facebook."
+        return result
+    result["configured"] = True
+    try:
+        response = httpx.get(
+            f"{base()}/{page_id}",
+            params={"fields": "id,name", "access_token": account["access_token"]},
+            timeout=20,
+        )
+        if not response.is_success:
+            result["detail"] = (
+                f"Facebook nie potwierdził dostępu do wybranej strony (HTTP {response.status_code}). "
+                "Sprawdź uprawnienia lub połącz konto ponownie."
+            )
+            return result
+        data = response.json()
+        if not isinstance(data, dict) or str(data.get("id") or "") != page_id:
+            result["detail"] = "Facebook zwrócił inną stronę niż ta wybrana w Content OS."
+            return result
+    except (httpx.HTTPError, ValueError):
+        result["detail"] = "Nie udało się odczytać strony Facebook. Sprawdź połączenie i spróbuj ponownie."
+        return result
+    result["connected"] = True
+    result["detail"] = f"Połączenie potwierdzone: {str(data.get('name') or page_id)}."
+    return result

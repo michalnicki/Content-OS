@@ -981,7 +981,15 @@ def integrations_status():
     return all_statuses(test=False)
 
 @app.post("/api/integrations/{key}/test")
-def integration_test(key: str):
+def integration_test(
+    key: str,
+    profile_id: str | None = None,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    if key == "meta" and profile_id:
+        workspace_scope.require_profile(db, context, profile_id)
+        return meta_api.test_facebook_profile(profile_id)
     try:
         return test_one(key)
     except KeyError:
