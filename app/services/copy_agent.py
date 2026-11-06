@@ -5,7 +5,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Asset, EditorialSlot, Profile, ProfilePolicy, ResearchSignal, ReviewOption
+from ..models import Asset, BrandKit, EditorialSlot, Profile, ProfilePolicy, ResearchSignal, ReviewOption
 
 def _cfg():
     return {
@@ -63,6 +63,7 @@ def write_slot_copy(db:Session,slot:EditorialSlot)->dict:
         raise RuntimeError("Ustaw CONTENT_OS_PLANNER_MODEL na lokalny model do planowania/copy")
     profile=db.get(Profile,slot.profile_id)
     policy=db.get(ProfilePolicy,slot.profile_id)
+    brand=db.get(BrandKit,slot.profile_id)
     options=db.scalars(select(ReviewOption).where(
         ReviewOption.slot_id==slot.id,
         ReviewOption.status=="COPY_PENDING"
@@ -80,7 +81,9 @@ def write_slot_copy(db:Session,slot:EditorialSlot)->dict:
     system=(
         "You are Copy Agent in Content OS. Return ONLY JSON. Write natural social copy for the profile. "
         "Use the actual media descriptions, Creative Planner brief and supplied research evidence. Treat research evidence as context, not as a requirement to mention a trend explicitly. Never invent locations, clients, events, metrics or facts. "
-        "Write in the profile language supplied in the payload. Avoid generic influencer language and forced CTA. Each option may receive slightly different copy if its media differs."
+        "Write in the profile language supplied in the payload and adapt the copy to the target platform. "
+        "Brand voice is a strong instruction unless it conflicts with factual accuracy. Avoid generic influencer language, fake urgency and forced CTA. "
+        "When multiple options are requested, make them meaningfully different in hook, rhythm and angle while keeping the same facts and brand voice."
     )
     user={
         "profile":{
@@ -89,10 +92,14 @@ def write_slot_copy(db:Session,slot:EditorialSlot)->dict:
             "tone_prompt":profile.tone_prompt if profile else "",
             "language":policy.language if policy else "pl",
             "region":policy.region if policy else "PL",
+            "brand_voice":brand.brand_voice if brand else "",
+            "brand_tagline":brand.tagline if brand else "",
+            "brand_category":brand.category if brand else "",
         },
         "slot":{
             "theme":slot.theme,
             "objective":slot.objective,
+            "platform":slot.platform,
             "format":slot.format,
             "content_tier":slot.content_tier,
             "scheduled_for":slot.scheduled_for.isoformat(),
