@@ -250,6 +250,22 @@ def submit(
         if isinstance(node, dict) and isinstance(node.get("inputs"), dict)
         and isinstance(node["inputs"].get("seed"), int)
     ), seed)
+    workflow_prompt_nodes = [
+        {"node_id": node_id, "class_type": node.get("class_type"), "text": node["inputs"]["text"]}
+        for node_id, node in workflow.items()
+        if isinstance(node, dict) and node.get("class_type") == "CLIPTextEncode"
+        and isinstance(node.get("inputs"), dict)
+        and isinstance(node["inputs"].get("text"), str)
+    ]
+    template_fixed_prompt_nodes = [
+        node_id for node_id, node in template.items()
+        if isinstance(node, dict) and node.get("class_type") == "CLIPTextEncode"
+        and isinstance(node.get("inputs"), dict)
+        and isinstance(node["inputs"].get("text"), str)
+        and node["inputs"]["text"].strip()
+        and "{{POSITIVE_PROMPT}}" not in node["inputs"]["text"]
+        and "{{NEGATIVE_PROMPT}}" not in node["inputs"]["text"]
+    ]
     result = comfyui_api.queue_prompt(workflow, client_id=client_id)
     prompt_id = str(result.get("prompt_id") or "")
     if not prompt_id:
@@ -268,7 +284,10 @@ def submit(
             "additional_instructions_source": "workflow_template" if (
                 rendered_prompt("POSITIVE_PROMPT") != positive_prompt
                 or rendered_prompt("NEGATIVE_PROMPT") != negative_prompt
+                or template_fixed_prompt_nodes
             ) else "none",
+            "workflow_prompt_nodes": workflow_prompt_nodes,
+            "fixed_instruction_node_ids": template_fixed_prompt_nodes,
             "settings": {
                 "width": width, "height": height,
                 "inputs": {k: v for k, v in (inputs or {}).items()},
