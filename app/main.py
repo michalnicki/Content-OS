@@ -288,7 +288,9 @@ def suggest_manual_post_copy(
     workspace_scope.require_profile(db, context, profile_id)
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     try:
-        return manual_copy.suggest(db, profile_id, payload.topic, payload.existing_copy)
+        return manual_copy.suggest(
+            db, profile_id, payload.topic, payload.existing_copy, payload.asset_id
+        )
     except ValueError as exc:
         raise HTTPException(422, str(exc))
     except RuntimeError as exc:
