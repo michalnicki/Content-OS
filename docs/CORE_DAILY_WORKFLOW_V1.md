@@ -9,6 +9,24 @@ On 2026-11-06 Content OS successfully published its first real Facebook Page pos
 
 Until this milestone passes live E2E on the culinary Facebook profile, new Campaign/Ads/Video/Creative surface expansion is secondary.
 
+## Binding milestone-governance rule
+
+This milestone is the current planning authority.
+
+- Work that directly advances the acceptance criteria in this document has priority.
+- Ideas outside this milestone must be explicitly marked **OUTSIDE CURRENT MILESTONE**.
+- Do not convert an out-of-scope idea into a new milestone, implementation plan or immediate engineering task unless the user explicitly changes or approves the milestone.
+- Technical feasibility is not sufficient reason to expand scope.
+- While fundamental Core Daily Workflow issues remain unresolved, reliability, lifecycle correctness, provider truth, Review/Calendar usability and live E2E take precedence over new modules.
+- Valuable out-of-scope ideas may be noted for later, but the recommended next action must remain inside this milestone.
+- Do not be overly agreeable about feature expansion. Challenge scope expansion when it competes with unfinished milestone fundamentals.
+
+Examples:
+- "Generate 100 food images from trends" is potentially valuable, but while Core Daily Workflow v1 is unfinished it is **OUTSIDE CURRENT MILESTONE** and should wait.
+- A missing delete/reschedule/reconcile action in the current Facebook workflow is inside the milestone and should take precedence.
+
+The milestone may change only after explicit user approval.
+
 ## Product principle
 
 A normal operator should be able to complete:
