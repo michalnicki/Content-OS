@@ -22,15 +22,16 @@
   async function suggestCopy(){
     const profileId=c()?.state.profileId;
     const topic=$('postCopyTopic')?.value.trim()||$('postComposerName')?.value.trim();
+    const assetId=Number($('postComposerAsset')?.value||0);
     const status=$('postCopyStatus'),button=$('postCopySuggest');
-    if(!topic||topic.length<3){status.textContent='Podaj temat posta (min. 3 znaki).';return;}
+    if((!topic||topic.length<3)&&!assetId){status.textContent='Podaj temat albo wybierz zdjęcie. AI może napisać copy na podstawie tego, co widzi na obrazie.';return;}
     const existingCopy=$('postComposerCaption')?.value.trim()||'';
     button.disabled=true;
     status.textContent='Przygotowuję 3 propozycje dopasowane do tego profilu…';
     $('postCopySuggestions').hidden=true;
     try{
       const result=await c().api('/api/profiles/'+encodeURIComponent(profileId)+'/copy/suggest',{
-        method:'POST',body:JSON.stringify({topic,existing_copy:existingCopy})
+        method:'POST',body:JSON.stringify({topic,existing_copy:existingCopy,asset_id:assetId||null})
       });
       if(c().state.profileId!==profileId)throw new Error('Profil został zmieniony. Otwórz edytor ponownie.');
       const root=$('postCopySuggestions');
@@ -54,7 +55,7 @@
     }catch(e){status.textContent=e.message||'AI Copy jest niedostępne.';}
     finally{button.disabled=false;}
   }
-  function openComposer(){
+  function openComposer(options={}){
     const state=c()?.state;
     if(!state?.profileId){c()?.toast('Najpierw wybierz profil');return;}
     const connection=activeFacebook();
@@ -72,18 +73,27 @@
     $('postCopySuggestions').hidden=true;
     $('postCopySuggestions').innerHTML='';
     $('postCopyStatus').textContent='';
-    $('postComposerDate').value='';
+    $('postComposerDate').value=String(options.scheduledFor||'').slice(0,16);
     const assets=(state.assets||[]).filter(x=>x.media_type==='image');
     $('postComposerAsset').innerHTML='<option value="">Bez zdjęcia, post tekstowy</option>'+
       assets.map(x=>'<option value="'+x.id+'">'+escape(x.filename)+'</option>').join('');
+    if(options.assetId&&assets.some(x=>Number(x.id)===Number(options.assetId))){
+      $('postComposerAsset').value=String(options.assetId);
+    }
     updateImagePreview();
+    updateComposerActions();
     composerFeedback('');
     $('postComposerSchedulerStatus').textContent='Planowanie sprawdza dostępność automatycznej publikacji. Zapis do Review nie publikuje posta.';
     dialog.hidden=false;
-    $('postComposerCaption').focus();
+    (options.assetId?$('postCopyTopic'):$('postComposerCaption')).focus();
     updateScheduleAvailability();
   }
   function closeComposer(){if(!busy)$('postComposerDialog').hidden=true;}
+  function updateComposerActions(){
+    const scheduled=!!$('postComposerDate')?.value;
+    if($('postComposerPublish'))$('postComposerPublish').hidden=scheduled;
+    if($('postComposerSchedule'))$('postComposerSchedule').textContent=scheduled?'Zaplanuj na Facebooku':'Zaplanuj';
+  }
   function updateImagePreview(){
     const id=Number($('postComposerAsset')?.value||0);
     const preview=$('postComposerPreview');
@@ -103,6 +113,7 @@
       $('postComposerAsset').value=String(desired);
     }
     updateImagePreview();
+    updateComposerActions();
     $('postComposerDialog').hidden=false;
     $('postComposerCaption').focus();
   }
@@ -130,8 +141,8 @@
     const connection=activeFacebook();
     if(!connection){composerFeedback('Nie znaleziono aktywnej strony Facebook dla tego profilu.');return;}
     const caption=$('postComposerCaption').value.trim();
-    if(!caption){composerFeedback('Wpisz treść posta.');return;}
     const assetId=Number($('postComposerAsset').value||0);
+    if(!caption&&!assetId){composerFeedback('Dodaj tekst albo wybierz zdjęcie. Zdjęcie może zostać opublikowane bez copy.');return;}
     const localTime=$('postComposerDate').value;
     if(mode==='schedule'&&(!localTime||new Date(localTime)<=new Date())){
       composerFeedback('Wybierz przyszłą datę i godzinę publikacji.');return;
@@ -146,7 +157,7 @@
     try{
       const payload={
         profile_id:state.profileId,
-        title:$('postComposerName').value.trim()||caption.slice(0,70),
+        title:$('postComposerName').value.trim()||caption.slice(0,70)||(state.assets.find(x=>Number(x.id)===assetId)?.filename||'Post ze zdjęciem'),
         format:assetId?'photo':'text',
         caption,
         platforms:['facebook'],
@@ -319,16 +330,27 @@
     $('createPostBtn')?.addEventListener('click',openComposer);
     $('postComposerClose')?.addEventListener('click',closeComposer);
     $('postComposerSave')?.addEventListener('click',()=>savePost('review'));
-    $('postComposerSchedule')?.addEventListener('click',()=>savePost('schedule'));
+    $('postComposerSchedule')?.addEventListener('click',()=>{
+      const input=$('postComposerDate');
+      if(!input?.value){
+        composerFeedback('Wybierz datę i godzinę publikacji.');
+        try{input?.showPicker?.();}catch(_){}
+        input?.focus();
+        return;
+      }
+      savePost('schedule');
+    });
     $('postComposerPublish')?.addEventListener('click',()=>savePost('publish'));
     $('postComposerGenerate')?.addEventListener('click',openImageGenerator);
-    $('postComposerAsset')?.addEventListener('change',updateImagePreview);
+    $('postComposerAsset')?.addEventListener('change',()=>{updateImagePreview();$('postCopyStatus').textContent='';});
+    $('postComposerDate')?.addEventListener('change',()=>{updateComposerActions();composerFeedback('');});
     $('postCopySuggest')?.addEventListener('click',suggestCopy);
     $('libraryGenerateBtn')?.addEventListener('click',openImageGenerator);
     $('manualPostQueue')?.addEventListener('click',handlePostCardClick);
     $('postComposerDialog')?.addEventListener('click',event=>{if(event.target===$('postComposerDialog'))closeComposer();});
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('postComposerDialog')?.hidden)closeComposer();});
     window.renderManualPosts=renderManualPosts;
+    window.openPostComposer=openComposer;
     renderManualPosts();
   }
   init();
