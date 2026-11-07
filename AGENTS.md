@@ -41,6 +41,40 @@ Binding rules:
 
 This rule is intentionally repeated in the active milestone document and must be treated as a product-governance constraint, not a stylistic preference.
 
+### Mandatory two-step gate for out-of-milestone implementation
+
+An instruction such as "start building X", "implement X", "make a branch for X", "do the groundwork for X" or similar is **not sufficient authorization** when X is outside the currently active milestone.
+
+Before ANY implementation/tool write for out-of-milestone work, the assistant/agent MUST:
+
+1. stop;
+2. state explicitly: **OUTSIDE CURRENT MILESTONE**;
+3. name the currently active milestone and show where the requested work sits in the approved sequence;
+4. explain the concrete risk of starting early, especially unstable contracts, rework, wasted engineering time/tokens, duplicated architecture or invalidated migrations/models;
+5. ask for a separate explicit confirmation that the user intentionally wants to change/override the active milestone.
+
+Only after that second, explicit confirmation may implementation begin.
+
+Until the confirmation is received, the following are prohibited for out-of-milestone work:
+- creating branches;
+- creating or updating code files;
+- schema/model/migration changes;
+- creating implementation PRs;
+- writing tests for future implementation;
+- "safe groundwork", "foundations", "scaffolding", "low-dependency prep" or similar semantic workarounds;
+- merging future-milestone code into any branch.
+
+Allowed before confirmation:
+- discuss the idea;
+- compare it with the roadmap;
+- document it as FUTURE/PROPOSED;
+- identify dependencies and unknowns;
+- prepare a non-executable plan.
+
+If there is any doubt whether work belongs to the active milestone, default to **do not implement** and ask for milestone-change confirmation.
+
+This gate overrides ordinary "execute the user's latest request" behavior for project implementation tasks.
+
 ## Product priorities
 
 Near-term execution follows docs/EXECUTION_PLAN.md. Long-term commercial priorities are:
