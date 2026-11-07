@@ -251,3 +251,41 @@ def test_remote_publication_before_action_never_deletes_or_changes_published_obj
     assert service.get(db,obj).state=='PUBLISHED'
     assert all(method=='GET' for method, _, _ in remote[1][before:])
     assert 'page_post' in remote[0]
+
+
+def test_profile_reconcile_updates_remote_time_without_manual_button(db, remote):
+    obj = post(db)
+    service.schedule(db, obj)
+    row = service.get(db, obj)
+    original = row.confirmed_at
+    remote[0]['page_post']['scheduled_publish_time'] += 5400
+    summary = service.reconcile_profile(db, 'food')
+    db.refresh(obj); db.refresh(row)
+    assert summary['checked'] == 1
+    assert summary['problems'] == 0
+    assert row.confirmed_at != original
+    assert obj.publish_at == row.confirmed_at
+
+
+def test_publish_now_projects_actual_time_and_cancel_removes_calendar_entry(db, remote):
+    from app.services import calendar_service
+    first = post(db)
+    service.schedule(db, first)
+    planned = first.publish_at
+    service.operate(db, first, 'PUBLISH_NOW')
+    assert first.status == 'PUBLISHED'
+    assert first.publish_at != planned
+    assert first.published_at is not None
+    published_month = first.publish_at.date().isoformat()
+    calendar = calendar_service.build_calendar(db, 'food', published_month)
+    assert any(x.get('post_id') == first.id and x['status'] == 'PUBLISHED' for x in calendar['items'])
+
+    second = post(db)
+    service.schedule(db, second)
+    month = second.publish_at.date().isoformat()
+    assert any(x.get('post_id') == second.id for x in calendar_service.build_calendar(db, 'food', month)['items'])
+    service.operate(db, second, 'CANCEL')
+    assert second.review_state == 'APPROVED'
+    assert second.status == 'APPROVED'
+    assert second.publish_at is None
+    assert not any(x.get('post_id') == second.id for x in calendar_service.build_calendar(db, 'food', month)['items'])
