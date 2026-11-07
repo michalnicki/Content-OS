@@ -55,12 +55,18 @@
     }catch(e){status.textContent=e.message||'AI Copy jest niedostępne.';}
     finally{button.disabled=false;}
   }
-  function openComposer(options={}){
+  async function openComposer(options={}){
     const state=c()?.state;
     if(!state?.profileId){c()?.toast('Najpierw wybierz profil');return;}
-    const connection=activeFacebook();
+    let connection=activeFacebook();
     if(!connection){
-      c().toast('Najpierw podłącz i wybierz stronę Facebook w System → Integracje');
+      try{
+        await c().loadIntegrations();
+        connection=activeFacebook();
+      }catch(_){}
+    }
+    if(!connection){
+      c().toast('Nie znaleziono aktywnej strony Facebook dla tego profilu. Sprawdź połączenie w System → Integracje.');
       c().switchView('settings');
       document.querySelector('[data-system-target="connections"]')?.click();
       return;
