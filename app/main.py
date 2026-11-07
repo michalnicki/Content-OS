@@ -851,6 +851,9 @@ def schedule_post_on_facebook(
         raise HTTPException(404, "Post not found")
     try:
         if distribution_service.facebook(post):
+            row = distribution_service.get(db, post)
+            if row and (row.remote_id or row.state in {"REMOTE_SCHEDULED", "PUBLISHED"}):
+                raise ValueError("Post ma już obiekt Meta. Zmień termin przez kalendarz zamiast ponownie planować.")
             return distribution_service.schedule(db, post)
         return meta_scheduling.schedule_page(db, post)
     except ValueError as exc:
