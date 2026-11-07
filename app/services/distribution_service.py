@@ -287,6 +287,38 @@ def cancel_local(db, post):
     return {"post_id": post.id, "status": post.status, "cancelled": True}
 
 
+def reconcile_profile(db: Session, profile_id: str, limit: int = 100) -> dict:
+    """Refresh known remote Facebook distributions without requiring an operator button."""
+    rows = db.scalars(
+        select(PostDistribution).where(
+            PostDistribution.profile_id == profile_id,
+            PostDistribution.platform == "facebook",
+            PostDistribution.remote_id != "",
+            PostDistribution.state.in_(["REMOTE_SCHEDULED", "UNKNOWN"]),
+        ).order_by(PostDistribution.updated_at.asc()).limit(max(1, min(limit, 200)))
+    ).all()
+    checked = updated = problems = 0
+    results = []
+    for row in rows:
+        post = db.get(Post, row.post_id)
+        if not post:
+            continue
+        checked += 1
+        before = (row.state, row.confirmed_at, row.remote_id)
+        try:
+            result = reconcile(db, post)
+            after_row = get(db, post)
+            after = (after_row.state, after_row.confirmed_at, after_row.remote_id) if after_row else before
+            if after != before:
+                updated += 1
+            results.append({"post_id": post.id, "ok": bool(result.get("ok")), "state": result["distribution"]["state"]})
+        except Exception:
+            db.rollback()
+            problems += 1
+            results.append({"post_id": post.id, "ok": False, "state": "UNKNOWN"})
+    return {"profile_id": profile_id, "checked": checked, "updated": updated, "problems": problems, "items": results}
+
+
 def recover_interrupted(db):
     rows = db.scalars(select(PostDistribution).where(PostDistribution.state == "PUBLISHING")).all()
     for row in rows:
