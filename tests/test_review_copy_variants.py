@@ -18,11 +18,13 @@ def test_regenerate_copy_keeps_source_and_creates_new_variant_for_same_assets():
     )
 
     def get(model, identifier):
-        if model is ReviewOption and identifier == 7:
+        # ReviewOption construction is patched below, so key the mocked DB
+        # lookup by identifier instead of class identity.
+        if identifier == 7:
             return source
         if model is EditorialSlot and identifier == 11:
             return slot
-        if model is ReviewOption and identifier == 99:
+        if identifier == 99:
             return created
         return None
 
