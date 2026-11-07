@@ -1923,6 +1923,17 @@ def review_queue(profile_id:str, limit:int=Query(50,ge=1,le=200), db:Session=Dep
     if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
     return review_service.list_review_groups(db,profile_id,limit)
 
+@app.post("/api/review/options/{option_id}/regenerate-copy")
+def regenerate_review_copy(option_id:int, db:Session=Depends(get_db)):
+    try:
+        return review_service.regenerate_copy(db,option_id)
+    except ValueError as exc:
+        raise HTTPException(409,str(exc))
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(422,str(exc))
+
+
 @app.post("/api/review/options/{option_id}/approve")
 def approve_review_option(option_id:int, db:Session=Depends(get_db)):
     try:
