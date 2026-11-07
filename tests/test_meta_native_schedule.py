@@ -22,9 +22,11 @@ def test_text_scheduling_uses_published_false_and_reads_back_time():
     assert args == ("POST", "selected_page/feed")
     assert kwargs["profile_id"] == "cooking"
     assert kwargs["publish"] is True
-    assert kwargs["params"]["published"] == "false"
-    assert kwargs["params"]["scheduled_publish_time"] == str(epoch)
-    assert kwargs["params"]["message"] == "Pasta"
+    assert kwargs["params"] == {
+        "message": "Pasta",
+        "published": "false",
+        "scheduled_publish_time": "1800000000",
+    }
 
 
 def test_photo_schedule_first_uploads_unpublished_media_then_schedules_feed():
@@ -40,10 +42,19 @@ def test_photo_schedule_first_uploads_unpublished_media_then_schedules_feed():
         )
     assert result["remote_post_id"] == "page_post123"
     assert request.call_args_list[0].args == ("POST", "page/photos")
-    assert request.call_args_list[0].kwargs["params"]["published"] == "false"
-    assert request.call_args_list[1].args == ("POST", "page/feed")
-    assert "photo123" in request.call_args_list[1].kwargs["params"]["attached_media"]
-    assert request.call_args_list[1].kwargs["params"]["published"] == "false"
+    assert request.call_args_list[0].kwargs["params"] == {
+        "url": "https://example.test/image.jpg", "published": "false",
+    }
+    assert request.call_args_list[1] == call(
+        "POST", "page/feed", profile_id="cooking", publish=True,
+        params={
+            "message": "Pasta",
+            "published": "false",
+            "scheduled_publish_time": "1800000000",
+            "attached_media": '[{"media_fbid": "photo123"}]',
+            "unpublished_content_type": "SCHEDULED",
+        },
+    )
 
 
 def test_meta_does_not_claim_scheduled_without_readback_confirmation():
@@ -65,118 +76,82 @@ def test_remote_reschedule_requires_readback():
             meta_api.update_facebook_page_schedule("cooking", "post", 1800000000-1000)
 
 
-def test_schedule_route_is_idempotent_and_marks_remote_meta_only_after_confirmation():
-    from datetime import timedelta
+@pytest.fixture
+def native_client(monkeypatch):
     from fastapi.testclient import TestClient
-    from sqlalchemy import select
     from app.database import SessionLocal
     from app.main import app
-    from app.models import Post, ProfilePolicy, PublicationAttempt
-    from app.services.time_utils import local_now
-
-    post_id = None
-    original_policy = None
-    try:
+    from app.models import Post, ProfilePolicy
+    from app.services import account_config
+    objects = {}
+    created_ids = []
+    monkeypatch.setattr(account_config, 'provider_connection_account', lambda *a, **k: {
+        'connection_id': 91, 'page_id': 'page', 'access_token': 'test-only'})
+    def graph(method, path, **kwargs):
+        params = kwargs.get('params', {})
+        if path == 'page/feed':
+            objects['page_post1'] = {'id':'page_post1','is_published':False,
+                'scheduled_publish_time':int(params['scheduled_publish_time'])}
+            return {'id':'page_post1'}
+        if path == 'page/scheduled_posts': return {'data':list(objects.values())}
+        return objects[path]
+    monkeypatch.setattr(meta_api, '_request', graph)
+    with TestClient(app) as client:
         with SessionLocal() as db:
-            policy = db.get(ProfilePolicy, "michal")
-            if policy:
-                original_policy = policy.publishing_enabled
-                policy.publishing_enabled = True
-                db.commit()
-        with TestClient(app) as client:
-            # Lifespan may seed a policy; enable after application startup.
+            policy=db.get(ProfilePolicy,'michal'); previous=policy.publishing_enabled
+            policy.publishing_enabled=True; db.commit()
+        try:
+            yield client, created_ids
+        finally:
             with SessionLocal() as db:
-                policy = db.get(ProfilePolicy, "michal")
-                original_policy = policy.publishing_enabled
-                policy.publishing_enabled = True
+                for post_id in created_ids:
+                    row=db.get(Post,post_id)
+                    if row: db.delete(row)
+                db.get(ProfilePolicy,'michal').publishing_enabled=previous
                 db.commit()
-            at = (local_now() + timedelta(days=1)).replace(second=0, microsecond=0)
-            response = client.post("/api/posts", json={
-                "profile_id": "michal", "title": "Planner smoke",
-                "caption": "Test bez wysyłki", "format": "text",
-                "platforms": ["facebook"], "publish_at": at.isoformat(),
-            })
-            assert response.status_code == 200, response.text
-            post_id = response.json()["id"]
-            with patch("app.services.meta_scheduling.meta_api.schedule_facebook_page_post",
-                       return_value={"remote_post_id":"page_post1","scheduled_epoch":1800000000,
-                                     "page_id":"page"}) as publish:
-                scheduled=client.post(f"/api/posts/{post_id}/facebook/schedule")
-                repeated=client.post(f"/api/posts/{post_id}/facebook/schedule")
-            assert scheduled.status_code == 200, scheduled.text
-            assert scheduled.json()["meta_scheduled"] is True
-            assert repeated.status_code == 409
-            publish.assert_called_once()
-            detail=client.get(f"/api/posts/{post_id}")
-            assert detail.json()["meta_scheduled"] is True
-            with SessionLocal() as db:
-                attempts=db.scalars(select(PublicationAttempt).where(
-                    PublicationAttempt.post_id==post_id)).all()
-                assert len(attempts)==1
-                assert attempts[0].status=="REMOTE_SCHEDULED"
-    finally:
-        with SessionLocal() as db:
-            if post_id:
-                for attempt in db.scalars(select(PublicationAttempt).where(
-                    PublicationAttempt.post_id==post_id)).all():
-                    db.delete(attempt)
-                post=db.get(Post,post_id)
-                if post:db.delete(post)
-            policy=db.get(ProfilePolicy,"michal")
-            if policy is not None and original_policy is not None:
-                policy.publishing_enabled=original_policy
-            db.commit()
 
 
-def test_meta_schedule_ambiguity_never_auto_retries():
+def _native_post(native_client):
     from datetime import timedelta
-    from fastapi.testclient import TestClient
-    from sqlalchemy import select
-    from app.database import SessionLocal
-    from app.main import app
-    from app.models import Post, ProfilePolicy, PublicationAttempt
     from app.services.time_utils import local_now
+    client, ids = native_client
+    response=client.post('/api/posts',json={'profile_id':'michal','caption':'Test no remote',
+        'format':'text','platforms':['facebook'],
+        'publish_at':(local_now()+timedelta(days=1)).isoformat()})
+    assert response.status_code==200,response.text
+    ids.append(response.json()['id'])
+    return response.json()['id']
 
-    post_id=None
-    previous=None
-    try:
-        with TestClient(app) as client:
-            with SessionLocal() as db:
-                policy=db.get(ProfilePolicy,"michal")
-                previous=policy.publishing_enabled
-                policy.publishing_enabled=True
-                db.commit()
-            at=(local_now()+timedelta(days=2)).replace(second=0,microsecond=0)
-            created=client.post("/api/posts",json={"profile_id":"michal","title":"Ambiguous",
-                "caption":"Test no remote","format":"text","platforms":["facebook"],
-                "publish_at":at.isoformat()})
-            assert created.status_code==200,created.text
-            post_id=created.json()["id"]
-            with patch("app.services.meta_scheduling.meta_api.schedule_facebook_page_post",
-                       side_effect=RuntimeError("network ambiguous")) as remote:
-                first=client.post(f"/api/posts/{post_id}/facebook/schedule")
-                second=client.post(f"/api/posts/{post_id}/facebook/schedule")
-            assert first.status_code==502
-            assert second.status_code==409
-            remote.assert_called_once()
-            with SessionLocal() as db:
-                post=db.get(Post,post_id)
-                assert post.status=="PUBLISH_UNKNOWN"
-                attempt=db.scalar(select(PublicationAttempt).where(
-                    PublicationAttempt.post_id==post_id))
-                assert attempt.status=="UNKNOWN"
-    finally:
-        with SessionLocal() as db:
-            if post_id:
-                for attempt in db.scalars(select(PublicationAttempt).where(
-                    PublicationAttempt.post_id==post_id)).all():
-                    db.delete(attempt)
-                row=db.get(Post,post_id)
-                if row:db.delete(row)
-            policy=db.get(ProfilePolicy,"michal")
-            if policy is not None and previous is not None:
-                policy.publishing_enabled=previous
-            db.commit()
+
+def test_normal_approval_schedules_once_and_blocks_generic_remote_mutation(native_client):
+    client, _ = native_client
+    post_id=_native_post(native_client)
+    # Old convenience schedule route cannot bypass human Review.
+    assert client.post(f'/api/posts/{post_id}/facebook/schedule').status_code==409
+    scheduled=client.patch(f'/api/posts/{post_id}/status',json={'status':'APPROVED'})
+    assert scheduled.status_code==200,scheduled.text
+    assert scheduled.json()['meta_scheduled'] is True
+    assert scheduled.json()['review_state']=='APPROVED'
+    assert scheduled.json()['distributions'][0]['remote_id']=='page_post1'
+    assert client.post(f'/api/posts/{post_id}/facebook/schedule').status_code==409
+    assert client.patch(f'/api/posts/{post_id}',json={'caption':'unsafe edit'}).status_code==409
+    assert client.patch(f'/api/posts/{post_id}/status',json={'status':'REJECTED'}).status_code==409
+    assert client.get(f'/api/posts/{post_id}').json()['meta_scheduled'] is True
+
+
+def test_meta_schedule_ambiguity_never_auto_retries(native_client):
+    client, _=native_client
+    post_id=_native_post(native_client)
+    with patch.object(meta_api,'schedule_facebook_page_post',side_effect=RuntimeError('ambiguous')) as remote:
+        first=client.patch(f'/api/posts/{post_id}/status',json={'status':'APPROVED'})
+        second=client.post(f'/api/posts/{post_id}/facebook/schedule')
+        reset=client.patch(f'/api/posts/{post_id}/status',json={'status':'APPROVED'})
+    assert first.status_code==502,first.text
+    assert second.status_code==409 and reset.status_code==409
+    remote.assert_called_once()
+    detail=client.get(f'/api/posts/{post_id}').json()
+    assert detail['status']=='PUBLISH_UNKNOWN'
+    assert detail['distributions'][0]['state']=='UNKNOWN'
 
 
 def test_direct_facebook_photo_upload_does_not_require_cloudflare_r2(tmp_path):
@@ -230,5 +205,13 @@ def test_meta_schedule_with_local_photo_creates_feed_post(tmp_path):
         )
     assert result["remote_post_id"] == "page_post"
     photo.assert_called_once_with(str(image), profile_id="cooking", published=False)
-    assert "media_local" in request.call_args_list[0].kwargs["params"]["attached_media"]
-    assert request.call_args_list[0].kwargs["params"]["published"] == "false"
+    assert request.call_args_list[0] == call(
+        "POST", "page/feed", profile_id="cooking", publish=True,
+        params={
+            "message": "Pasta",
+            "published": "false",
+            "scheduled_publish_time": "1800000000",
+            "attached_media": '[{"media_fbid": "media_local"}]',
+            "unpublished_content_type": "SCHEDULED",
+        },
+    )

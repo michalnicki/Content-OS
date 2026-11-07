@@ -53,7 +53,7 @@ async function init(){
     state.profileId=e.target.value; state.comfyPrompt=null;
     state.workspaceId=state.profiles.find(p=>p.id===state.profileId)?.workspace_id||state.workspaceId;
     try{localStorage.setItem('contentOsActiveProfile',state.profileId);}catch(_){}
-    await refresh(); await loadChat(); await loadIntegrations(); await loadProfilePolicy(); await loadComfyEngine();
+    await refresh(); await loadProfilePolicy();
   });
   $('#scanBtn').addEventListener('click', scanFolder);
   $('#folderBtn').addEventListener('click', setFolder);
@@ -87,10 +87,7 @@ async function init(){
   renderAIStatus();
   if(state.profileId){
     await refresh();
-    await loadChat();
-    await loadIntegrations();
     await loadProfilePolicy();
-    await loadComfyEngine();
   }
   setSystemTab('overview');
   if(!state.profiles.length||location.hash==='#onboarding') window.openOnboarding?.();
@@ -113,6 +110,9 @@ function switchView(name){
   $('#viewTitle').textContent=titles[name]||name;
   $$('.view-actions').forEach(x=>x.classList.toggle('active',x.dataset.forView===name));
   if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');
+  if(name==='settings'){loadIntegrations();loadComfyEngine();}
+  if(['analytics','ads'].includes(name))refresh();
+  if(name==='chat')loadChat();
   if(name==='chat') setTimeout(()=>$('#chatInput')?.focus(),50);
 }
 
@@ -126,11 +126,11 @@ async function refresh(){
     api(`/api/assets?profile_id=${state.profileId}`),
     api(`/api/review/${state.profileId}`),
     api(`/api/calendar/${state.profileId}?month=${encodeURIComponent(month)}`),
-    api(`/api/analytics/${state.profileId}?days=90`),
-    api(`/api/research/${state.profileId}/trends?window_days=30&limit=12`).catch(()=>({items:[],generated_at:null})),
+    $('#analyticsView')?.classList.contains('active')?api(`/api/analytics/${state.profileId}?days=90`):Promise.resolve(null),
+    $('#analyticsView')?.classList.contains('active')?api(`/api/research/${state.profileId}/trends?window_days=30&limit=12`).catch(()=>({items:[]})):Promise.resolve({items:[]}),
     api(`/api/sessions?profile_id=${state.profileId}&limit=8`),
-    api(`/api/ads/${state.profileId}/summary?days=30`),
-    api(`/api/ads/${state.profileId}/recommendations?status=PENDING&limit=50`)
+    $('#adsView')?.classList.contains('active')?api(`/api/ads/${state.profileId}/summary?days=30`):Promise.resolve(null),
+    $('#adsView')?.classList.contains('active')?api(`/api/ads/${state.profileId}/recommendations?status=PENDING&limit=50`):Promise.resolve([])
   ]);
   state.posts=posts; state.assets=assets; state.review=review; state.calendar=calendar; state.analytics=analytics; state.trends=trends; state.sessions=sessions; state.ads=ads; state.adsRecommendations=adsRecommendations;
   $('#waitingCount').textContent=review.length;
@@ -653,27 +653,8 @@ async function generateComfyAsset(){
   const template=$('#comfyTemplateSelect')?.value||'';
   const positive=$('#comfyPositivePrompt')?.value.trim()||'';
   if(!template){toast('Najpierw dodaj workflow API do workflows/comfyui');return;}
-  if(!positive){toast('Wpisz prompt');return;}
-  const seedValue=$('#comfySeed')?.value;
-  const body={
-    template_id:template,
-    positive_prompt:positive,
-    negative_prompt:$('#comfyNegativePrompt')?.value.trim()||'',
-    seed:seedValue===''?null:Number(seedValue),
-    width:Number($('#comfyWidth')?.value||1080),
-    height:Number($('#comfyHeight')?.value||1024),
-    filename_prefix:'content_os/'+state.profileId,
-    inputs:{
-      BATCH_SIZE:Number($('#comfyBatchSize')?.value||1),
-      UNET_MODEL:$('#comfyModelSelect')?.value||'',
-      CLIP_MODEL:(state.comfyTemplates.find(t=>t.id===template)?.defaults||{}).CLIP_MODEL||'qwen_3_4b.safetensors',
-      VAE_MODEL:(state.comfyTemplates.find(t=>t.id===template)?.defaults||{}).VAE_MODEL||'ae.safetensors',
-      STEPS:Number($('#comfySteps')?.value||8),
-      CFG:Number($('#comfyCfg')?.value||1),
-      SAMPLER:$('#comfySampler')?.value||'res_multistep',
-      SCHEDULER:$('#comfyScheduler')?.value||'simple'
-    }
-  };
+  if(!positive){toast('Opisz pomysł na obraz');return;}
+  const body={user_brief:positive,format:'post'};
   const btn=$('#comfyGenerateBtn');if(btn){btn.disabled=true;btn.textContent='Wysyłam do ComfyUI…';}
   try{
     clearComfyPreviewUrls();

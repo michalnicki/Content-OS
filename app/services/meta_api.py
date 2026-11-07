@@ -1,9 +1,23 @@
 from __future__ import annotations
 import os, time
 import httpx
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 from .integration_base import IntegrationStatus
 from .account_config import platform_account, configured_profiles, provider_connection_account
+
+GRAPH_VERSION = "v22.0"
+_bound_account = ContextVar("meta_bound_account", default=None)
+
+@contextmanager
+def bound_account(profile_id, account):
+    """Snapshot credentials once per operation; never switch Page mid-write."""
+    token = _bound_account.set((profile_id, dict(account)))
+    try:
+        yield
+    finally:
+        _bound_account.reset(token)
 
 
 def cfg(profile_id: str | None = None):
@@ -13,10 +27,15 @@ def cfg(profile_id: str | None = None):
         "access_token": str(runtime.get("access_token") or legacy.get("access_token") or os.getenv("META_ACCESS_TOKEN", "")).strip(),
         "page_id": str(runtime.get("page_id") or legacy.get("page_id") or os.getenv("META_PAGE_ID", "")).strip(),
         "ig_user_id": str(runtime.get("ig_user_id") or legacy.get("ig_user_id") or os.getenv("META_IG_USER_ID", "")).strip(),
-        "graph_version": os.getenv("META_GRAPH_VERSION", "").strip(),
+        "graph_version": os.getenv("META_GRAPH_VERSION", "").strip() or GRAPH_VERSION,
     }
 
 def _publish_cfg(profile_id: str | None = None):
+    bound = _bound_account.get()
+    if bound is not None:
+        if bound[0] != profile_id:
+            raise RuntimeError("Destination profile mismatch")
+        return bound[1]
     if not profile_id:
         raise RuntimeError("Publish wymaga konkretnego profilu Content OS")
     runtime = provider_connection_account(profile_id, "meta", required_capability="publish")
@@ -31,12 +50,12 @@ def _publish_cfg(profile_id: str | None = None):
         "access_token": access_token,
         "page_id": page_id,
         "ig_user_id": ig_user_id,
-        "graph_version": os.getenv("META_GRAPH_VERSION", "").strip(),
+        "graph_version": os.getenv("META_GRAPH_VERSION", "").strip() or GRAPH_VERSION,
     }
 
 def base():
-    v=os.getenv("META_GRAPH_VERSION", "").strip()
-    return f"https://graph.facebook.com/{v}" if v else "https://graph.facebook.com"
+    v=os.getenv("META_GRAPH_VERSION", "").strip() or GRAPH_VERSION
+    return f"https://graph.facebook.com/{v}"
 
 def _request(method: str, path: str, profile_id: str | None = None, publish: bool = False, **kwargs):
     c=_publish_cfg(profile_id) if publish else cfg(profile_id)
@@ -141,7 +160,7 @@ def publish_facebook_local_photo(local_path: str, caption: str = "",
 
 def schedule_facebook_page_post(
     message: str, scheduled_epoch: int, *, profile_id: str,
-    image_url: str = "", image_path: str = ""
+    image_url: str = "", image_path: str = "", on_created=None,
 ) -> dict[str, Any]:
     """Create a real Meta-scheduled Page feed post, not a local queue item."""
     page = _publish_cfg(profile_id)["page_id"]
@@ -164,10 +183,13 @@ def schedule_facebook_page_post(
             raise RuntimeError("Meta nie potwierdziło przygotowania zdjęcia")
         import json
         payload["attached_media"] = json.dumps([{"media_fbid": media_id}])
+        payload["unpublished_content_type"] = "SCHEDULED"
     created = _request("POST", f"{page}/feed", profile_id=profile_id, publish=True, params=payload)
     remote_id = str(created.get("id") or "")
     if not remote_id:
         raise RuntimeError("Meta nie zwróciło identyfikatora zaplanowanego posta")
+    if on_created:
+        on_created(remote_id)
     checked = _request("GET", remote_id, profile_id=profile_id, publish=True,
                        params={"fields": "id,is_published,scheduled_publish_time"})
     if str(checked.get("id") or "") != remote_id or checked.get("is_published") is not False:
@@ -180,6 +202,32 @@ def schedule_facebook_page_post(
     if abs(exact-scheduled_epoch)>60:
         raise RuntimeError("Meta zapisało inną godzinę publikacji")
     return {"remote_post_id": remote_id, "scheduled_epoch": exact, "page_id": page}
+
+
+def scheduled_page_posts(profile_id: str) -> list[dict]:
+    """Complete Page scheduled-post read model; cursor pagination only."""
+    page = _publish_cfg(profile_id)["page_id"]
+    rows, seen, after = [], set(), None
+    while True:
+        params = {"fields": "id,is_published,scheduled_publish_time,permalink_url", "limit": "100"}
+        if after:
+            params["after"] = after
+        data = _request("GET", f"{page}/scheduled_posts", profile_id=profile_id, publish=True, params=params)
+        if not isinstance(data.get("data"), list):
+            raise RuntimeError("Incomplete Meta scheduled-post response")
+        rows.extend(data["data"])
+        paging = data.get("paging") or {}
+        if not paging.get("next"):
+            return rows
+        after = (paging.get("cursors") or {}).get("after")
+        if not after or after in seen:
+            raise RuntimeError("Incomplete Meta scheduled-post pagination")
+        seen.add(after)
+
+
+def read_page_post(profile_id: str, remote_id: str) -> dict:
+    return _request("GET", remote_id, profile_id=profile_id, publish=True,
+                    params={"fields": "id,is_published,scheduled_publish_time,permalink_url"})
 
 
 def update_facebook_page_schedule(profile_id: str, remote_id: str, scheduled_epoch: int) -> dict[str, Any]:

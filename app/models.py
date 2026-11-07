@@ -234,6 +234,8 @@ class Post(Base):
     caption: Mapped[str] = mapped_column(Text, default="")
     platforms: Mapped[str] = mapped_column(Text, default="[]")
     status: Mapped[str] = mapped_column(String(32), default=PipelineStatus.WAITING_FOR_HUMAN.value, index=True)
+    review_state: Mapped[str] = mapped_column(String(32), default="IN_REVIEW", server_default="IN_REVIEW")
+    distributions: Mapped[list[PostDistribution]] = relationship(cascade="all, delete-orphan")
     publish_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     external_id: Mapped[str | None] = mapped_column(String(250), nullable=True)
@@ -679,3 +681,38 @@ class PublicationAttempt(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class PostDistribution(Base):
+    """Concrete destination; Post.status remains a compatibility projection only."""
+    __tablename__ = "post_distributions"
+    __table_args__ = (UniqueConstraint("post_id", "platform", name="uq_post_distribution_platform"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), index=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id"), index=True)
+    platform: Mapped[str] = mapped_column(String(32))
+    connection_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    account_id: Mapped[str] = mapped_column(String(250), default="")
+    remote_id: Mapped[str] = mapped_column(String(250), default="")
+    state: Mapped[str] = mapped_column(String(32), default="UNSCHEDULED", index=True)
+    intended_at: Mapped[datetime | None] = mapped_column(DateTime)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    permalink: Mapped[str] = mapped_column(Text, default="")
+    reconciled_at: Mapped[datetime | None] = mapped_column(DateTime)
+    error: Mapped[str] = mapped_column(Text, default="")
+    version: Mapped[int] = mapped_column(Integer, default=0)
+    operations: Mapped[list[PublicationOperation]] = relationship(cascade="all, delete-orphan")
+
+
+class PublicationOperation(Base):
+    """Append-only events: STARTED and terminal result share an operation key."""
+    __tablename__ = "publication_operations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    distribution_id: Mapped[int] = mapped_column(ForeignKey("post_distributions.id", ondelete="CASCADE"), index=True)
+    operation_key: Mapped[str] = mapped_column(String(64), index=True)
+    operation: Mapped[str] = mapped_column(String(32))
+    outcome: Mapped[str] = mapped_column(String(32))
+    fingerprint: Mapped[str] = mapped_column(String(64), default="")
+    remote_id: Mapped[str] = mapped_column(String(250), default="")
+    detail_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

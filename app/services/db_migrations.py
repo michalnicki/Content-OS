@@ -209,6 +209,64 @@ def _provider_workspace_scope_hardening(conn):
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_oauth_sessions_status ON oauth_sessions(status)"))
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_oauth_sessions_expires_at ON oauth_sessions(expires_at)"))
 
+def _daily_distribution(conn):
+    import json
+    from zoneinfo import ZoneInfo
+    if "review_state" not in _column_names(conn, "posts"):
+        conn.execute(text("ALTER TABLE posts ADD COLUMN review_state VARCHAR(32) DEFAULT 'IN_REVIEW'"))
+    conn.execute(text("""UPDATE posts SET review_state=CASE
+        WHEN status IN ('APPROVED','SCHEDULED','PUBLISHING','PUBLISHED','ANALYZED','PUBLISH_UNKNOWN') THEN 'APPROVED'
+        WHEN status='REJECTED' THEN 'REJECTED' WHEN status='ARCHIVED' THEN 'ARCHIVED' ELSE 'IN_REVIEW' END"""))
+    # Never bind historical posts to today's selected account. Preserve IDs and
+    # legacy attempts verbatim; unproven remote state must be reconciled first.
+    posts = conn.execute(text("SELECT * FROM posts")).mappings().all()
+    for post in posts:
+        try: platforms = json.loads(post["platforms"] or "[]")
+        except (TypeError, ValueError): platforms = []
+        platforms = platforms if isinstance(platforms, list) else []
+        for platform in {x for x in platforms if isinstance(x, str) and x}:
+            attempt = conn.execute(text("SELECT * FROM publication_attempts WHERE post_id=:p AND platform=:f"),
+                                   {"p": post["id"], "f": platform}).mappings().first()
+            try: result = json.loads(attempt["result_json"] or "{}") if attempt else {}
+            except (TypeError, ValueError): result = {}
+            result = result if isinstance(result, dict) else {}
+            nested = result.get("result") or {}
+            nested = nested if isinstance(nested, dict) else {}
+            remote = result.get("remote_post_id") or result.get("external_id") or nested.get("post_id") or nested.get("id") or ""
+            if not remote and platform == "facebook" and str(post["external_id"] or "").startswith("meta-scheduled:"):
+                remote = post["external_id"].split(":", 1)[1]
+            state = "LOCAL_PLANNED" if post["publish_at"] else "UNSCHEDULED"
+            if attempt and attempt["status"] in {"REMOTE_SCHEDULED", "REMOTE_CALL_STARTED", "UNKNOWN"}:
+                state = "UNKNOWN"
+            elif attempt and attempt["status"] == "SUCCEEDED": state = "PUBLISHED"
+            elif attempt and attempt["status"] == "CANCELLED": state = "CANCELLED"
+            elif post["status"] in {"PUBLISHED", "ANALYZED"}: state = "PUBLISHED"
+            elif post["status"] in {"PUBLISHING", "PUBLISH_UNKNOWN"}: state = "UNKNOWN"
+            intended_at = post["publish_at"]
+            if intended_at:
+                original_time = datetime.fromisoformat(str(intended_at))
+                policy = conn.execute(text("SELECT audience_timezone,timezone FROM profile_policies WHERE profile_id=:p"),
+                                      {"p": post["profile_id"]}).mappings().first()
+                zone = (policy["audience_timezone"] or policy["timezone"]) if policy else "Europe/Warsaw"
+                if original_time.tzinfo is None:
+                    original_time = original_time.replace(tzinfo=ZoneInfo(zone))
+                intended_at = original_time.astimezone(timezone.utc).replace(tzinfo=None)
+            conn.execute(text("""INSERT INTO post_distributions
+                (post_id,profile_id,platform,account_id,remote_id,state,intended_at,permalink,error,version)
+                VALUES (:p,:profile,:platform,:account,:remote,:state,:at,'',:error,0)"""),
+                {"p": post["id"], "profile": post["profile_id"], "platform": platform,
+                 "account": result.get("page_id") or "", "remote": str(remote), "state": state,
+                 "at": intended_at, "error": "Historical destination requires reconciliation" if state == "UNKNOWN" else ""})
+            if attempt:
+                conn.execute(text("""INSERT INTO publication_operations
+                    (distribution_id,operation_key,operation,outcome,fingerprint,remote_id,detail_json,created_at)
+                    SELECT id,:key,'MIGRATE',:outcome,'',:remote,:detail,CURRENT_TIMESTAMP
+                    FROM post_distributions WHERE post_id=:p AND platform=:platform"""),
+                    {"key": "legacy-" + str(attempt["id"]), "outcome": state, "remote": str(remote),
+                     "detail": json.dumps({"legacy_attempt_id": attempt["id"], "legacy_status": attempt["status"]}),
+                     "p": post["id"], "platform": platform})
+
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
@@ -216,6 +274,7 @@ MIGRATIONS: list[Migration] = [
     (4, "provider_connection_foundation", _provider_connection_foundation),
     (5, "backend_v2_campaign_foundation", _backend_v2_campaign_foundation),
     (6, "provider_workspace_scope_hardening", _provider_workspace_scope_hardening),
+    (7, "daily_distribution", _daily_distribution),
 ]
 
 def apply(engine:Engine)->dict:

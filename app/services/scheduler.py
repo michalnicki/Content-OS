@@ -26,6 +26,14 @@ def run_due_once(db:Session,limit:int=10,workspace_id:str|None=None)->dict:
     candidates=db.scalars(stmt).unique().all()
     posts=[]
     for post in candidates:
+        from . import distribution_service
+        if distribution_service.facebook(post):
+            row = distribution_service.get(db, post)
+            if row and row.remote_id and row.state == "REMOTE_SCHEDULED":
+                distribution_service.reconcile(db, post)
+            # Facebook owns approved schedules; never turn a local due date
+            # (including old data) into a second provider write.
+            continue
         # Meta-native scheduled posts are managed by Facebook, not by
         # Content OS's local due-job scheduler.
         remote=db.scalar(select(PublicationAttempt.id).where(

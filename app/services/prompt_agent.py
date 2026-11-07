@@ -23,11 +23,11 @@ def build_prompt_batch(slot: dict, profile: dict, candidates: int = 12) -> dict:
     )
     user = {
         "task": "Create one coherent social media photo session batch",
-        "profile": {"id": profile.get("id"), "description": profile.get("description", "")},
+        "profile": profile,
         "slot": slot,
         "requirements": {
             "candidate_count": candidates,
-            "same_identity": True,
+            "same_identity": profile.get("fixed_identity", False),
             "coherent_session": True,
             "sfw_feed": True,
             "output_schema": {
@@ -68,12 +68,12 @@ def build_prompt_batch(slot: dict, profile: dict, candidates: int = 12) -> dict:
     data = json.loads(raw)
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
         raise ValueError("Prompt Agent zwrócił niepoprawny JSON")
-    minimum = max(3, min(candidates, 6))
+    minimum = 1 if candidates == 1 else max(3, min(candidates, 6))
     if len(data["items"]) < minimum:
         raise ValueError("Prompt Agent zwrócił zbyt mało wariantów")
     data["items"] = data["items"][:candidates]
     for i, item in enumerate(data["items"]):
-        if not isinstance(item, dict) or not str(item.get("positive", "")).strip():
+        if not isinstance(item, dict) or not isinstance(item.get("positive"), str) or not item["positive"].strip():
             raise ValueError(f"Niepoprawny prompt w pozycji {i}")
         item.setdefault("key", f"shot-{i+1:02d}")
         item.setdefault("negative", "")
@@ -195,3 +195,52 @@ def build_session_prompt_batch(slots:list[dict],profile:dict)->dict:
         "session_title":str(data.get("session_title") or "Content OS AI model session"),
         "slots":[returned[x["slot_id"]] for x in normalized],
     }
+
+
+PROMPT_AGENT_VERSION = "daily-brief-v1"
+MANUAL_WORKFLOW = "generowanie grafiki (comfyUI)"
+FORMATS = {"post": (1024, 1280), "square": (1024, 1024), "story": (768, 1344), "landscape": (1344, 768)}
+
+
+def generate_manual(db, profile_id: str, brief: str, image_format: str, *, client_id: str):
+    """Fresh context per call, one local LM call, no raw-text fallback."""
+    from ..models import BrandKit, Profile, ProfilePolicy
+    from . import brand_kit, comfy_engine
+    if len(brief.strip()) < 3:
+        raise ValueError("Opisz pomysł na obraz.")
+    profile = db.get(Profile, profile_id)
+    if not profile:
+        raise ValueError("Profile not found")
+    policy = db.get(ProfilePolicy, profile_id)
+    fixed = bool(policy and policy.generation_mode == "fixed_comfy_workflow")
+    template_id = "modelka" if fixed else MANUAL_WORKFLOW
+    context = {"id": profile.id, "description": profile.description, "tone": profile.tone_prompt,
+               "brand_kit": brand_kit.serialize(db.get(BrandKit, profile.id), profile.id), "fixed_identity": fixed}
+    try:
+        spec = build_prompt_batch({"user_brief": brief, "format": image_format}, context, candidates=1)
+    except Exception as exc:
+        raise RuntimeError("Prompt Agent niedostępny lub niepoprawna odpowiedź. Uruchom lokalny model LM Studio i spróbuj ponownie. Obraz nie został wysłany do ComfyUI.") from exc
+    item = spec["items"][0]
+    positive = item["positive"].strip()
+    negative_parts = [spec.get("global_negative", ""), item.get("negative", "")]
+    if not 1 <= len(positive) <= 20000 or any(not isinstance(x, str) or len(x) > 10000 for x in negative_parts):
+        raise ValueError("Prompt Agent zwrócił niepoprawne prompty")
+    negative = ", ".join(x.strip() for x in negative_parts if x.strip())
+    width, height = FORMATS[image_format]
+    defaults = comfy_engine._metadata(comfy_engine._template_path(template_id)).get("defaults") or {}
+    # Only server-maintained presets supply technical parameters; model output
+    # can never name nodes, models, samplers or arbitrary workflow inputs.
+    inputs = {} if fixed else {k: v for k, v in defaults.items() if k in {
+        "UNET_MODEL", "CLIP_MODEL", "VAE_MODEL", "STEPS", "CFG", "SAMPLER", "SCHEDULER"}}
+    if not fixed:
+        inputs["BATCH_SIZE"] = 1
+    result = comfy_engine.submit(template_id, positive_prompt=positive, negative_prompt=negative,
+        seed=None, filename_prefix="content_os/" + profile_id,
+        width=None if fixed else width, height=None if fixed else height,
+        inputs=inputs, client_id=client_id, manual_limits=True)
+    result["generation_debug"].update({
+        "user_brief": brief, "prompt_agent_model": _cfg()["model"],
+        "prompt_agent_version": PROMPT_AGENT_VERSION, "context_sources": ["user_brief", "profile", "brand_kit"],
+        "context": context, "format": image_format,
+    })
+    return result

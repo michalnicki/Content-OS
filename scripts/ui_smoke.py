@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 from __future__ import annotations
+from datetime import datetime, timedelta
 import os
 import subprocess
 import sys
 import time
 import urllib.request
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 os.makedirs("artifacts",exist_ok=True)
 PORT=int(os.getenv("PORT","8000"))
@@ -99,16 +100,16 @@ try:
         assert "Warm studio notes" in page.locator("#calendarView").inner_text()
         page.locator("[data-view='analytics']").first.click()
         page.locator("#analyticsView").wait_for(state="visible")
-        assert "12" in page.locator("#analyticsView").inner_text()
+        expect(page.locator("#analyticsView")).to_contain_text("12")
         page.locator("[data-view='ads']").first.click()
         page.locator("#adsView").wait_for(state="visible")
-        assert "TEST_CREATIVE" in page.locator("#adsView").inner_text()
+        expect(page.locator("#adsView")).to_contain_text("TEST_CREATIVE")
         page.locator("[data-view='settings']").first.click()
         page.locator("#settingsView").wait_for(state="visible")
         page.locator("[data-system-target='connections']").click()
         provider_grid=page.locator("#providerConnectionsGrid")
         provider_grid.wait_for(state="visible")
-        assert "Demo Instagram" in provider_grid.inner_text()
+        expect(provider_grid).to_contain_text("Demo Instagram")
         assert "Połączone" in provider_grid.inner_text()
         comfy_card=page.locator("#comfyEngineCard")
         comfy_card.wait_for(state="visible")
@@ -162,11 +163,56 @@ try:
         mobile.locator("[data-system-target='connections']").click()
         mobile_provider_grid=mobile.locator("#providerConnectionsGrid")
         mobile_provider_grid.wait_for(state="visible")
-        assert "Demo Instagram" in mobile_provider_grid.inner_text()
+        expect(mobile_provider_grid).to_contain_text("Demo Instagram")
         assert "Połączone" in mobile_provider_grid.inner_text()
         assert mobile.locator("#comfyEngineCard").is_visible()
         assert not mobile_errors, mobile_errors
         mobile.screenshot(path="artifacts/ui-mobile.png",full_page=True)
+
+        # Daily workflow uses the real local API but never a provider write.
+        for operator in (page, mobile):
+            operator.evaluate("switchView('dashboard')")
+            created=operator.request.post(BASE+"/api/posts",data={
+                "profile_id":"preview_demo","title":"Daily workflow smoke","caption":"Pasta",
+                "format":"text","platforms":["facebook"],
+            })
+            assert created.ok, created.text()
+            post_id=created.json()["id"]
+            operator.evaluate("refresh()")
+            operator.locator(f'[data-manual-manage="{post_id}"]').click()
+            expect(operator.locator("#dailyPostCopy")).to_be_visible()
+            operator.locator("#dailyPostCopy").fill("Updated pasta recipe")
+            operator.locator('[data-calendar-action="save"]').click()
+            operator.wait_for_function("!document.getElementById('calendarModal').classList.contains('open')")
+            assert operator.request.get(BASE+f"/api/posts/{post_id}").json()["caption"] == "Updated pasta recipe"
+            operator.evaluate(f"openDailyPost({post_id})")
+            operator.locator("#calendarPostDate").fill((datetime.now()+timedelta(days=2)).strftime("%Y-%m-%dT%H:%M"))
+            operator.locator('[data-calendar-action="reschedule"]').click()
+            operator.wait_for_function("!document.getElementById('calendarModal').classList.contains('open')")
+            saved=operator.request.get(BASE+f"/api/posts/{post_id}").json()
+            assert saved["distributions"][0]["state"] == "LOCAL_PLANNED"
+            assert saved["review_state"] == "IN_REVIEW"
+            operator.evaluate(f"openDailyPost({post_id})")
+            expect(operator.locator("#dailyPostCopy")).to_be_visible()
+            width=operator.viewport_size["width"]
+            operator.screenshot(path=f"artifacts/daily-{width}-post.png",full_page=True)
+            operator.locator('[data-calendar-action="duplicate"]').click()
+            operator.wait_for_function("!document.getElementById('calendarModal').classList.contains('open')")
+            operator.evaluate(f"openDailyPost({post_id})")
+            operator.locator('[data-calendar-action="archive"]').click()
+            operator.wait_for_function("!document.getElementById('calendarModal').classList.contains('open')")
+            assert operator.request.get(BASE+f"/api/posts/{post_id}").json()["review_state"] == "ARCHIVED"
+            operator.evaluate("switchView('library')")
+            operator.locator("#libraryGenerateBtn").click()
+            expect(operator.locator("#quickImagePrompt")).to_be_visible()
+            assert operator.locator("#quickImageModel").count() == 0
+            operator.locator("#quickImagePrompt").fill("Carbonara, warm light, no text")
+            operator.screenshot(path=f"artifacts/daily-{width}-brief.png",full_page=True)
+            operator.evaluate("applyTheme('sage-berry')")
+            assert operator.locator("html").get_attribute("data-theme") == "sage-berry"
+            assert operator.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert not console_errors, console_errors
+        assert not mobile_errors, mobile_errors
 
         browser.close()
 finally:

@@ -60,3 +60,5 @@
 .calendar-manage-post input[type=datetime-local]{width:100%;max-width:350px;background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:10px;border-radius:9px;font:inherit}
 .calendar-manage-actions{display:flex;gap:9px;flex-wrap:wrap}
 .calendar-manage-post [role=status]{font-size:12px;color:var(--muted);line-height:1.5}
+
+.calendar-manage-post textarea{width:100%;box-sizing:border-box;min-height:120px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px;font:inherit;resize:vertical}

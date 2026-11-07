@@ -1,6 +1,6 @@
 from __future__ import annotations
 import json
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from ..models import (
@@ -50,6 +50,17 @@ def approve_option(db:Session,option_id:int)->dict:
     slot=db.get(EditorialSlot,option.slot_id)
     if not slot:
         raise RuntimeError("Editorial slot not found")
+    if slot.post_id:
+        return {"slot_id": slot.id, "option_id": option.id, "post_id": slot.post_id, "status": slot.status}
+    if option.status != "READY":
+        raise ValueError("Only READY options can be approved")
+    claim = db.execute(update(EditorialSlot).where(
+        EditorialSlot.id == slot.id, EditorialSlot.post_id.is_(None),
+        EditorialSlot.status == "WAITING_FOR_HUMAN",
+    ).values(status="APPROVING"), execution_options={"synchronize_session": False})
+    if claim.rowcount != 1:
+        db.rollback()
+        raise ValueError("Review changed in another request; refresh before approving")
     ids=json.loads(option.asset_ids_json or "[]")
     post=Post(
         profile_id=slot.profile_id,
@@ -60,7 +71,7 @@ def approve_option(db:Session,option_id:int)->dict:
         content_tier=slot.content_tier,
         caption=option.caption,
         platforms=json.dumps([slot.platform],ensure_ascii=False),
-        status="SCHEDULED",
+        status="APPROVED", review_state="APPROVED",
         publish_at=slot.scheduled_for,
     )
     db.add(post);db.flush()
@@ -72,12 +83,18 @@ def approve_option(db:Session,option_id:int)->dict:
     for sibling in siblings:
         sibling.status="APPROVED" if sibling.id==option.id else "REJECTED"
         db.add(sibling)
-    slot.status="SCHEDULED"
+    slot.status="APPROVED"
     slot.post_id=post.id
     db.add(slot)
     db.add(ReviewFeedback(profile_id=slot.profile_id,slot_id=slot.id,option_id=option.id,action="APPROVE"))
     db.commit()
-    return {"slot_id":slot.id,"option_id":option.id,"post_id":post.id,"status":"SCHEDULED"}
+    from . import distribution_service
+    if distribution_service.facebook(post):
+        distribution_service.schedule(db, post)
+    else:
+        post.status = slot.status = "SCHEDULED"
+        db.commit()
+    return {"slot_id":slot.id,"option_id":option.id,"post_id":post.id,"status":post.status}
 
 def reject_option(db:Session,option_id:int,note:str="")->dict:
     option=db.get(ReviewOption,option_id)

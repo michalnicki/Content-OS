@@ -281,3 +281,7 @@ Use the culinary Facebook test profile.
 12. Analytics/history can attach published provider object and later measurements.
 
 Passing this scenario is the next product milestone.
+
+## Implementation slice and verification record
+
+The first cohesive implementation introduces a Facebook distribution ledger while retaining `Post.status` as a compatibility projection, mandatory manual Prompt Agent, and shared Review/Calendar actions. Its exact scope, conservative deletion/ambiguity behavior, migration decisions, remaining work and live acceptance checklist are recorded in [CORE_DAILY_WORKFLOW_V1_AUDIT.md](CORE_DAILY_WORKFLOW_V1_AUDIT.md). This does not mark the full milestone or real-provider acceptance complete.

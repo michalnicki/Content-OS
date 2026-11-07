@@ -68,7 +68,7 @@ def test_wave1_migration_adds_nullable_campaign_links_without_rewriting_rows():
         for version in range(1, 5):
             conn.execute(text("INSERT INTO schema_migrations VALUES (:v, 'old', 'now')"), {"v": version})
     result = db_migrations.apply(engine)
-    assert result["applied"] == [5, 6]
+    assert result["applied"] == [5, 6, 7]
     with engine.connect() as conn:
         assert "campaign_id" in {row[1] for row in conn.execute(text("PRAGMA table_info(posts)"))}
         assert "campaign_id" in {row[1] for row in conn.execute(text("PRAGMA table_info(content_sessions)"))}
@@ -213,7 +213,8 @@ def test_v5_to_v6_preserves_provider_and_oauth_rows_with_foreign_keys():
             "requested_capabilities_json,status,expires_at,used_at,last_error,created_at FROM oauth_sessions"
         ).one())
 
-    assert db_migrations.apply(engine)["applied"] == [6]
+    Base.metadata.create_all(engine)
+    assert db_migrations.apply(engine)["applied"] == [6, 7]
 
     with engine.connect() as conn:
         provider_after = tuple(conn.exec_driver_sql(

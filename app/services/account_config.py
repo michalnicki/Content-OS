@@ -35,6 +35,7 @@ def provider_connection_account(
     platform: str,
     *,
     required_capability: str = "",
+    connection_id: int | None = None,
 ) -> dict[str, Any]:
     """Resolve runtime account data from ProviderConnection + server secret store.
 
@@ -51,12 +52,15 @@ def provider_connection_account(
 
         with SessionLocal() as db:
             if platform=="meta":
-                row=db.scalar(select(ProviderConnection).where(
+                statement=select(ProviderConnection).where(
                     ProviderConnection.profile_id==profile_id,
                     ProviderConnection.provider=="facebook",
                     ProviderConnection.connection_type=="social",
                     ProviderConnection.status==ProviderConnectionStatus.CONNECTED.value,
-                ).order_by(ProviderConnection.updated_at.desc()).limit(1))
+                )
+                if connection_id is not None:
+                    statement=statement.where(ProviderConnection.id==connection_id)
+                row=db.scalar(statement.order_by(ProviderConnection.updated_at.desc()).limit(1))
                 if not row:
                     return {}
                 if required_capability:
@@ -80,6 +84,7 @@ def provider_connection_account(
                     "page_id":page_id,
                     "ig_user_id":str(metadata.get("instagram_business_account_id") or ""),
                     "source":"provider_connection",
+                    "connection_id":row.id,
                 }
     except Exception:
         return {}

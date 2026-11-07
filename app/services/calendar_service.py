@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from ..models import EditorialSlot, Post, PerformanceSnapshot
 from .time_utils import local_now
+from . import distribution_service
 
 def month_bounds(month:str|None=None):
     if month:
@@ -26,9 +27,11 @@ def build_calendar(db:Session,profile_id:str,month:str|None=None)->dict:
         EditorialSlot.scheduled_for>=grid_start,
         EditorialSlot.scheduled_for<grid_end
     ).order_by(EditorialSlot.scheduled_for)).all()
-    slot_post_ids={x.post_id for x in slots if x.post_id}
+    slots=[x for x in slots if not x.post_id] # linked posts own schedule/status
+    slot_post_ids=set()
     posts=db.scalars(select(Post).where(
         Post.profile_id==profile_id,
+        Post.review_state != "ARCHIVED",
         Post.publish_at.is_not(None),
         Post.publish_at>=grid_start,
         Post.publish_at<grid_end
@@ -47,8 +50,8 @@ def build_calendar(db:Session,profile_id:str,month:str|None=None)->dict:
             "theme":p.title or p.category or "Post","format":p.format,"content_tier":p.content_tier,
             "platform":"facebook" if '"facebook"' in (p.platforms or "") else "instagram",
             "status":p.status,"objective":"","lane":"manual",
-            "meta_scheduled":p.status=="SCHEDULED"
-                and str(p.external_id or "").startswith("meta-scheduled:"),
+            "meta_scheduled":any(x.state == "REMOTE_SCHEDULED" for x in p.distributions),
+            "distributions":[distribution_service.serialize(x) for x in p.distributions],
         })
     # Imported history appears in the same calendar without turning remote
     # Facebook posts into Content OS publication jobs.
@@ -84,6 +87,11 @@ def reschedule_slot(db:Session,slot_id:int,scheduled_for:datetime)->dict:
     slot=db.get(EditorialSlot,slot_id)
     if not slot:
         raise RuntimeError("Editorial slot not found")
+    if slot.post_id:
+        from . import distribution_service
+        post = db.get(Post, slot.post_id)
+        if post and distribution_service.facebook(post):
+            return distribution_service.schedule(db, post, scheduled_for)
     slot.scheduled_for=scheduled_for
     db.add(slot)
     if slot.post_id:
