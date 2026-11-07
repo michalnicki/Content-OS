@@ -42,6 +42,26 @@ Already present:
 
 Do not introduce a parallel campaign pipeline. Extend the existing orchestration.
 
+## Campaign types: organic and paid
+
+Campaign is a strategic container, not a synonym for advertising spend.
+
+Campaign Core must support at least:
+
+### Organic campaign
+- no ad budget is required;
+- still has a business objective, audience, funnel logic, offer/message, content sequence and KPIs;
+- posts can intentionally move the audience through awareness -> consideration -> trust -> conversion;
+- sales-oriented content is allowed without becoming an Ads campaign;
+- organic campaign content may later become a source for paid testing.
+
+### Paid campaign
+- uses the same campaign strategy/context but adds paid distribution;
+- may define budget, paid objectives, Ads policy, creative tests and paid KPIs;
+- Ads are an optional distribution layer on top of campaign strategy, not the definition of the campaign itself.
+
+A campaign may evolve from organic to paid without losing its original lineage, content concepts, evidence or performance history. Promotion/boosting should attach paid distribution/experiments to the existing campaign rather than force a duplicate campaign.
+
 ## 1. Campaign brief as durable source of truth
 
 Campaign must own at least:
@@ -56,6 +76,8 @@ Campaign must own at least:
 - KPI targets;
 - constraints;
 - campaign status;
+- campaign distribution mode: organic / paid / hybrid;
+- paid budget/policy only when applicable;
 - original operator brief;
 - approved strategy snapshot;
 - approved funnel definition;
