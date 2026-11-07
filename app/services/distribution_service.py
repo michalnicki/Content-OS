@@ -295,7 +295,7 @@ def reconcile_profile(db: Session, profile_id: str, limit: int = 100) -> dict:
             PostDistribution.platform == "facebook",
             PostDistribution.remote_id != "",
             PostDistribution.state.in_(["REMOTE_SCHEDULED", "UNKNOWN"]),
-        ).order_by(PostDistribution.updated_at.asc()).limit(max(1, min(limit, 200)))
+        ).order_by(PostDistribution.id.asc()).limit(max(1, min(limit, 200)))
     ).all()
     checked = updated = problems = 0
     results = []
