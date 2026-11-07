@@ -277,6 +277,12 @@ def schedule(db, post, at=None):
 
 def cancel_local(db, post):
     row = ensure(db, post)
+    legacy = db.scalar(select(PublicationAttempt).where(
+        PublicationAttempt.post_id == post.id,
+        PublicationAttempt.platform == "facebook",
+    ))
+    if legacy and legacy.status in {"UNKNOWN", "REMOTE_CALL_STARTED", "REMOTE_SCHEDULED", "SUCCEEDED", "STAGING"}:
+        raise ValueError("Historyczna próba Meta wymaga synchronizacji; anulowanie lokalne jest zablokowane.")
     if row.state in BLOCKED or row.remote_id or row.state == "PUBLISHED":
         raise ValueError("Obiekt Meta wymaga anulowania lub synchronizacji w Meta.")
     row.state, row.intended_at = "CANCELLED", None
