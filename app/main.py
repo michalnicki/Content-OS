@@ -805,6 +805,19 @@ def publish_post_now(
             db.add(current);db.commit()
         raise HTTPException(502, f"Publishing error: {exc}")
 
+@app.post("/api/profiles/{profile_id}/distributions/reconcile")
+def reconcile_profile_distributions(
+    profile_id: str,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_profile(db, context, profile_id)
+    try:
+        return distribution_service.reconcile_profile(db, profile_id)
+    except Exception as exc:
+        raise HTTPException(502, f"Nie udało się zsynchronizować stanu Meta: {exc}") from exc
+
+
 @app.post("/api/posts/{post_id}/reconcile")
 def reconcile_post(post_id: int, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
