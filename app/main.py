@@ -90,6 +90,18 @@ async def _scheduler_loop():
             pass
         await asyncio.sleep(interval)
 
+async def _meta_reconcile_loop():
+    interval=max(30,int(os.getenv("CONTENT_OS_META_RECONCILE_INTERVAL_SECONDS","120") or "120"))
+    while True:
+        try:
+            with SessionLocal() as db:
+                await asyncio.to_thread(distribution_service.reconcile_known,db)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass
+        await asyncio.sleep(interval)
+
 async def _autonomy_loop():
     interval=max(2,int(os.getenv("CONTENT_OS_AUTONOMY_INTERVAL_SECONDS","5") or "5"))
     replenish_every=max(30,int(os.getenv("CONTENT_OS_REPLENISH_CHECK_SECONDS","120") or "120"))
@@ -149,6 +161,8 @@ async def lifespan(app: FastAPI):
     tasks=[]
     if scheduler.enabled():
         tasks.append(asyncio.create_task(_scheduler_loop()))
+    if os.getenv("CONTENT_OS_META_RECONCILE_ENABLED","true").strip().lower() in {"1","true","yes"}:
+        tasks.append(asyncio.create_task(_meta_reconcile_loop()))
     if autonomy.enabled():
         tasks.append(asyncio.create_task(_autonomy_loop()))
     if mobile_review.enabled():

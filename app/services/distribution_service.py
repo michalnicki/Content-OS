@@ -325,6 +325,32 @@ def reconcile_profile(db: Session, profile_id: str, limit: int = 100) -> dict:
     return {"profile_id": profile_id, "checked": checked, "updated": updated, "problems": problems, "items": results}
 
 
+def reconcile_known(db: Session, profile_limit: int = 25, per_profile_limit: int = 100) -> dict:
+    """Reconcile known remote Facebook objects independently from local autopublish."""
+    profile_ids = db.scalars(
+        select(PostDistribution.profile_id).where(
+            PostDistribution.platform == "facebook",
+            PostDistribution.remote_id != "",
+            PostDistribution.state.in_(["REMOTE_SCHEDULED", "UNKNOWN"]),
+        ).distinct().order_by(PostDistribution.profile_id.asc()).limit(max(1, min(profile_limit, 100)))
+    ).all()
+    profiles = []
+    checked = updated = problems = 0
+    for profile_id in profile_ids:
+        result = reconcile_profile(db, profile_id, per_profile_limit)
+        profiles.append(result)
+        checked += int(result.get("checked") or 0)
+        updated += int(result.get("updated") or 0)
+        problems += int(result.get("problems") or 0)
+    return {
+        "profiles": profiles,
+        "profile_count": len(profiles),
+        "checked": checked,
+        "updated": updated,
+        "problems": problems,
+    }
+
+
 def recover_interrupted(db):
     rows = db.scalars(select(PostDistribution).where(PostDistribution.state == "PUBLISHING")).all()
     for row in rows:

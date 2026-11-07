@@ -253,6 +253,23 @@ def test_remote_publication_before_action_never_deletes_or_changes_published_obj
     assert 'page_post' in remote[0]
 
 
+def test_background_reconcile_scans_only_known_remote_profiles(db, remote):
+    obj = post(db)
+    service.schedule(db, obj)
+    row = service.get(db, obj)
+    original = row.confirmed_at
+    remote[0]['page_post']['scheduled_publish_time'] += 1800
+
+    summary = service.reconcile_known(db)
+
+    db.refresh(obj); db.refresh(row)
+    assert summary['profile_count'] == 1
+    assert summary['checked'] == 1
+    assert summary['problems'] == 0
+    assert row.confirmed_at != original
+    assert obj.publish_at == row.confirmed_at
+
+
 def test_profile_reconcile_updates_remote_time_without_manual_button(db, remote):
     obj = post(db)
     service.schedule(db, obj)
