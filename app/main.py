@@ -288,7 +288,9 @@ def suggest_manual_post_copy(
     workspace_scope.require_profile(db, context, profile_id)
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     try:
-        return manual_copy.suggest(db, profile_id, payload.topic, payload.existing_copy)
+        return manual_copy.suggest(
+            db, profile_id, payload.topic, payload.existing_copy, payload.asset_id
+        )
     except ValueError as exc:
         raise HTTPException(422, str(exc))
     except RuntimeError as exc:
@@ -792,6 +794,13 @@ def publish_post_now(
     policy=db.get(ProfilePolicy,post.profile_id)
     if not policy or not policy.publishing_enabled:
         raise HTTPException(409, "Publishing is disabled for this profile")
+    if distribution_service.facebook(post):
+        try:
+            return distribution_service.operate(db, post, "PUBLISH")
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc)) from exc
     try:
         result=publication_service.publish_post(db,post)
         return {"ok": result.get("status")==PipelineStatus.PUBLISHED.value, **result}
@@ -802,6 +811,19 @@ def publish_post_now(
             current.status=PipelineStatus.ERROR.value
             db.add(current);db.commit()
         raise HTTPException(502, f"Publishing error: {exc}")
+
+@app.post("/api/profiles/{profile_id}/distributions/reconcile")
+def reconcile_profile_distributions(
+    profile_id: str,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_profile(db, context, profile_id)
+    try:
+        return distribution_service.reconcile_profile(db, profile_id)
+    except Exception as exc:
+        raise HTTPException(502, f"Nie udało się zsynchronizować stanu Meta: {exc}") from exc
+
 
 @app.post("/api/posts/{post_id}/reconcile")
 def reconcile_post(post_id: int, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
@@ -828,6 +850,11 @@ def schedule_post_on_facebook(
     if not post:
         raise HTTPException(404, "Post not found")
     try:
+        if distribution_service.facebook(post):
+            row = distribution_service.get(db, post)
+            if row and (row.remote_id or row.state in {"REMOTE_SCHEDULED", "PUBLISHED"}):
+                raise ValueError("Post ma już obiekt Meta. Zmień termin przez kalendarz zamiast ponownie planować.")
+            return distribution_service.schedule(db, post)
         return meta_scheduling.schedule_page(db, post)
     except ValueError as exc:
         raise HTTPException(409, str(exc))
@@ -851,6 +878,19 @@ def publish_scheduled_post_now(
     policy = db.get(ProfilePolicy, post.profile_id)
     if not policy or not policy.publishing_enabled:
         raise HTTPException(409, "Publikowanie jest wyłączone dla tego profilu.")
+    if distribution_service.facebook(post):
+        row = distribution_service.get(db, post)
+        try:
+            if row and row.state == "REMOTE_SCHEDULED":
+                return distribution_service.operate(db, post, "PUBLISH_NOW")
+            if row and row.state in distribution_service.BLOCKED:
+                raise ValueError("Niepotwierdzona operacja Meta. Stan zostanie odświeżony automatycznie.")
+            if post.review_state == "APPROVED" and (not row or not row.remote_id):
+                return distribution_service.operate(db, post, "PUBLISH")
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc)) from exc
     if meta_scheduling.scheduled_attempt(db, post):
         try:
             return meta_scheduling.publish_remote_now(db, post)
@@ -894,6 +934,21 @@ def cancel_local_post(
                            PipelineStatus.APPROVED.value, PipelineStatus.SCHEDULED.value,
                            PipelineStatus.ERROR.value}:
         raise HTTPException(409, f"Nie można anulować posta ze statusem {post.status}.")
+    if distribution_service.facebook(post):
+        row = distribution_service.get(db, post)
+        try:
+            if row and row.state == "REMOTE_SCHEDULED":
+                return distribution_service.operate(db, post, "CANCEL")
+            if row and row.state in distribution_service.BLOCKED:
+                raise ValueError("Niepotwierdzona operacja Meta. Poczekaj na automatyczną synchronizację.")
+            if not row or not row.remote_id:
+                return distribution_service.cancel_local(db, post)
+            if row.state == "PUBLISHED":
+                raise ValueError("Opublikowanego posta nie można usunąć z planu.")
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc)) from exc
     if meta_scheduling.scheduled_attempt(db, post):
         try:
             return meta_scheduling.remove_remote(db, post)
@@ -933,6 +988,16 @@ def reschedule_local_post(
         raise HTTPException(404, "Post not found")
     if post.status not in {PipelineStatus.SCHEDULED.value, PipelineStatus.APPROVED.value, PipelineStatus.WAITING_FOR_HUMAN.value}:
         raise HTTPException(409, "Można przenosić tylko zaplanowane lub zatwierdzone posty.")
+    if distribution_service.facebook(post) and post.review_state == "APPROVED":
+        row = distribution_service.get(db, post)
+        try:
+            if not row or row.state not in distribution_service.BLOCKED:
+                return distribution_service.schedule(db, post, payload.scheduled_for)
+            raise ValueError("Niepotwierdzona operacja Meta. Poczekaj na automatyczną synchronizację.")
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc)) from exc
     if meta_scheduling.scheduled_attempt(db, post):
         try:
             return meta_scheduling.change_remote(db, post, payload.scheduled_for)
@@ -1857,6 +1922,17 @@ def prepare_slot_review(slot_id:int, db:Session=Depends(get_db)):
 def review_queue(profile_id:str, limit:int=Query(50,ge=1,le=200), db:Session=Depends(get_db)):
     if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
     return review_service.list_review_groups(db,profile_id,limit)
+
+@app.post("/api/review/options/{option_id}/regenerate-copy")
+def regenerate_review_copy(option_id:int, db:Session=Depends(get_db)):
+    try:
+        return review_service.regenerate_copy(db,option_id)
+    except ValueError as exc:
+        raise HTTPException(409,str(exc))
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(422,str(exc))
+
 
 @app.post("/api/review/options/{option_id}/approve")
 def approve_review_option(option_id:int, db:Session=Depends(get_db)):

@@ -102,6 +102,22 @@ function setSystemTab(name){
   );
 }
 
+let metaCalendarSyncing=false;
+async function reconcileMetaCalendar(){
+  if(metaCalendarSyncing||!state.profileId)return;
+  metaCalendarSyncing=true;
+  try{
+    await api('/api/profiles/'+encodeURIComponent(state.profileId)+'/distributions/reconcile',{method:'POST'});
+    const [posts,calendar]=await Promise.all([
+      api('/api/posts?profile_id='+encodeURIComponent(state.profileId)),
+      api('/api/calendar/'+encodeURIComponent(state.profileId)+'?month='+encodeURIComponent(state.calendarMonth))
+    ]);
+    state.posts=posts;state.calendar=calendar;
+    window.renderManualPosts?.();
+    window.renderVisualCalendar?.();
+  }catch(e){console.warn('Meta calendar reconciliation failed',e);}
+  finally{metaCalendarSyncing=false;}
+}
 function switchView(name){
   $$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name));
   $$('.view').forEach(v=>v.classList.remove('active'));
@@ -112,6 +128,7 @@ function switchView(name){
   if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');
   if(name==='settings'){loadIntegrations();loadComfyEngine();}
   if(['analytics','ads'].includes(name))refresh();
+  if(name==='calendar')reconcileMetaCalendar();
   if(name==='chat')loadChat();
   if(name==='chat') setTimeout(()=>$('#chatInput')?.focus(),50);
 }
@@ -317,11 +334,63 @@ async function clearChat(){
   state.chat=[]; renderChat(); toast('Historia wyczyszczona');
 }
 
-function renderQueue(posts){
+function renderQueue(groups){
   const root=$('#queue');
-  if(!posts.length){root.innerHTML='<div class="empty">Brak treści wymagających uwagi.</div>';return;}
-  root.innerHTML=posts.map(p=>`<article class="post-card"><div><h3>${esc(p.title||'Bez tytułu')}</h3><div class="meta"><span class="pill">${p.format}</span><span class="pill">${esc(p.category||'bez kategorii')}</span><span class="pill">${p.status}</span><span class="pill">${fmtDate(p.publish_at)}</span></div><div class="caption">${esc(p.caption||'Brak copy')}</div></div><div class="card-actions">${p.status==='WAITING_FOR_HUMAN'?`<button class="button primary" onclick="setStatus(${p.id},'APPROVED')">✓ Approve</button><button class="button danger" onclick="setStatus(${p.id},'REJECTED')">Reject</button>`:`<button class="button secondary" onclick="setStatus(${p.id},'WAITING_FOR_HUMAN')">Cofnij</button>`}</div></article>`).join('');
+  if(!groups.length){root.innerHTML='<div class="empty">Brak treści wymagających uwagi.</div>';return;}
+  root.innerHTML=groups.map(group=>{
+    const options=(group.options||[]).map(option=>{
+      const media=(option.assets||[]).map(asset=>
+        '<img src="/api/assets/'+asset.id+'/preview" alt="" loading="lazy">'
+      ).join('');
+      return '<article class="post-card review-option-card">'+
+        (media?'<div class="review-option-media">'+media+'</div>':'')+
+        '<div class="review-option-body"><div class="meta"><span class="pill">Wariant '+option.option_no+'</span>'+
+        '<span class="pill">'+esc(group.format||'post')+'</span>'+
+        '<span class="pill">'+esc(group.platform||'')+'</span>'+
+        '<span class="pill">'+fmtDate(group.scheduled_for)+'</span></div>'+
+        '<h3>'+esc(group.theme||'Treść do Review')+'</h3>'+
+        '<div class="caption">'+esc(option.caption||'Brak copy')+'</div>'+
+        (option.rationale?'<small>'+esc(option.rationale)+'</small>':'')+
+        '<div class="card-actions">'+
+          '<button class="button primary" onclick="approveReviewOption('+option.id+')">✓ Zatwierdź</button>'+
+          '<button class="button secondary" onclick="regenerateReviewCopy('+option.id+')">↻ Inne copy</button>'+
+          '<button class="button secondary" onclick="editReviewCopy('+option.id+','+JSON.stringify(option.caption||'')+')">Edytuj copy</button>'+
+          '<button class="button danger" onclick="rejectReviewOption('+option.id+')">Odrzuć</button>'+
+        '</div></div></article>';
+    }).join('');
+    return '<section class="review-group">'+options+'</section>';
+  }).join('');
 }
+async function approveReviewOption(id){
+  try{await api('/api/review/options/'+id+'/approve',{method:'POST'});toast('Wariant zatwierdzony');await refresh();}
+  catch(e){toast(e.message||'Nie udało się zatwierdzić');}
+}
+async function rejectReviewOption(id){
+  try{await api('/api/review/options/'+id+'/reject',{method:'POST'});toast('Wariant odrzucony');await refresh();}
+  catch(e){toast(e.message||'Nie udało się odrzucić');}
+}
+async function regenerateReviewCopy(id){
+  try{
+    toast('Generuję dodatkowy wariant copy…');
+    await api('/api/review/options/'+id+'/regenerate-copy',{method:'POST'});
+    await refresh();
+    toast('Dodano nowe copy dla tej samej kreacji');
+  }catch(e){toast(e.message||'Nie udało się wygenerować nowego copy');}
+}
+async function editReviewCopy(id,current){
+  const caption=prompt('Edytuj copy',current||'');
+  if(caption===null)return;
+  const clean=String(caption||'').trim();
+  if(!clean){toast('Copy nie może być puste');return;}
+  try{
+    await api('/api/review/options/'+id,{method:'PATCH',body:JSON.stringify({caption:clean,note:'Manual edit in Review'})});
+    await refresh();toast('Copy zapisane');
+  }catch(e){toast(e.message||'Nie udało się zapisać copy');}
+}
+window.approveReviewOption=approveReviewOption;
+window.rejectReviewOption=rejectReviewOption;
+window.regenerateReviewCopy=regenerateReviewCopy;
+window.editReviewCopy=editReviewCopy;
 
 function renderPipelineSessions(){
   const root=$('#pipelineSessions');if(!root)return;
@@ -452,12 +521,22 @@ async function openAssetDetail(id){
         <article><span>Typ</span><strong>${esc(a.media_type)}</strong></article>
         <article><span>Status</span><strong>${esc(a.status||'NEW')}</strong></article>
       </div>
-      <div id="assetAiDetail" class="asset-ai-detail"><span>Ładuję Media Intelligence…</span></div>
+      <div id="assetPostActions" class="asset-detail-actions"></div>\n      <div id="assetAiDetail" class="asset-ai-detail"><span>Ładuję Media Intelligence…</span></div>
       <div class="asset-detail-section"><span>Źródło / ścieżka</span><code>${esc(a.path)}</code></div>
       <div class="asset-detail-section future"><span>Następny etap</span><p>Scene grouping, ranking serii, podobne ujęcia i AI culling wykorzystają ten sam panel szczegółów.</p></div>
     </div>`;
   $('#assetModal')?.classList.add('open');
   $('#assetModal')?.setAttribute('aria-hidden','false');
+  if(a.media_type==='image'){
+    const actions=$('#assetPostActions');
+    if(actions){
+      actions.innerHTML='<button class="button primary" id="assetCreatePostBtn">Utwórz / opublikuj post z tym zdjęciem</button>';
+      $('#assetCreatePostBtn')?.addEventListener('click',()=>{
+        closeAssetDetail();
+        window.openPostComposer?.({assetId:a.id});
+      });
+    }
+  }
   try{
     const detail=await api('/api/quality/'+a.id);
     const box=$('#assetAiDetail');if(!box)return;
@@ -540,6 +619,9 @@ async function scanFolder(){
 }
 function esc(s=''){return String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
 window.setStatus=setStatus;window.applyTheme=applyTheme;
+window.addEventListener('focus',()=>{
+  if(document.getElementById('calendarView')?.classList.contains('active'))reconcileMetaCalendar();
+});
 init().catch(e=>{console.error(e);toast('Nie udało się załadować dashboardu')});
 
 

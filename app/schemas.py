@@ -169,8 +169,9 @@ class AssetOut(BaseModel):
     created_at: datetime
 
 class ManualCopySuggestRequest(BaseModel):
-    topic: str = Field(min_length=3, max_length=2000)
+    topic: str = Field(default="", max_length=2000)
     existing_copy: str = Field(default="", max_length=5000)
+    asset_id: int | None = None
 
 
 class PostCreate(BaseModel):

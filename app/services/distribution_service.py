@@ -107,10 +107,10 @@ def _project(db, post, row):
         post.publish_at = None
     elif row.state == "PUBLISHED":
         post.published_at = post.published_at or datetime.utcnow()
-        if not post.publish_at:
-            policy = db.get(ProfilePolicy, post.profile_id)
-            zone = ZoneInfo((policy.audience_timezone or policy.timezone) if policy else "Europe/Warsaw")
-            post.publish_at = post.published_at.replace(tzinfo=timezone.utc).astimezone(zone).replace(tzinfo=None)
+        policy = db.get(ProfilePolicy, post.profile_id)
+        zone = ZoneInfo((policy.audience_timezone or policy.timezone) if policy else "Europe/Warsaw")
+        # Calendar shows the actual publication moment, not the abandoned future schedule.
+        post.publish_at = post.published_at.replace(tzinfo=timezone.utc).astimezone(zone).replace(tzinfo=None)
     for slot in db.scalars(select(EditorialSlot).where(EditorialSlot.post_id == post.id)):
         slot.status = post.status if row.state != "CANCELLED" else "CANCELLED"
         if post.publish_at:
@@ -277,6 +277,12 @@ def schedule(db, post, at=None):
 
 def cancel_local(db, post):
     row = ensure(db, post)
+    legacy = db.scalar(select(PublicationAttempt).where(
+        PublicationAttempt.post_id == post.id,
+        PublicationAttempt.platform == "facebook",
+    ))
+    if legacy and legacy.status in {"UNKNOWN", "REMOTE_CALL_STARTED", "REMOTE_SCHEDULED", "SUCCEEDED", "STAGING"}:
+        raise ValueError("Historyczna próba Meta wymaga synchronizacji; anulowanie lokalne jest zablokowane.")
     if row.state in BLOCKED or row.remote_id or row.state == "PUBLISHED":
         raise ValueError("Obiekt Meta wymaga anulowania lub synchronizacji w Meta.")
     row.state, row.intended_at = "CANCELLED", None
@@ -285,6 +291,38 @@ def cancel_local(db, post):
     _project(db, post, row)
     db.commit()
     return {"post_id": post.id, "status": post.status, "cancelled": True}
+
+
+def reconcile_profile(db: Session, profile_id: str, limit: int = 100) -> dict:
+    """Refresh known remote Facebook distributions without requiring an operator button."""
+    rows = db.scalars(
+        select(PostDistribution).where(
+            PostDistribution.profile_id == profile_id,
+            PostDistribution.platform == "facebook",
+            PostDistribution.remote_id != "",
+            PostDistribution.state.in_(["REMOTE_SCHEDULED", "UNKNOWN"]),
+        ).order_by(PostDistribution.id.asc()).limit(max(1, min(limit, 200)))
+    ).all()
+    checked = updated = problems = 0
+    results = []
+    for row in rows:
+        post = db.get(Post, row.post_id)
+        if not post:
+            continue
+        checked += 1
+        before = (row.state, row.confirmed_at, row.remote_id)
+        try:
+            result = reconcile(db, post)
+            after_row = get(db, post)
+            after = (after_row.state, after_row.confirmed_at, after_row.remote_id) if after_row else before
+            if after != before:
+                updated += 1
+            results.append({"post_id": post.id, "ok": bool(result.get("ok")), "state": result["distribution"]["state"]})
+        except Exception:
+            db.rollback()
+            problems += 1
+            results.append({"post_id": post.id, "ok": False, "state": "UNKNOWN"})
+    return {"profile_id": profile_id, "checked": checked, "updated": updated, "problems": problems, "items": results}
 
 
 def recover_interrupted(db):

@@ -1,12 +1,12 @@
 from __future__ import annotations
 import json
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..models import (
     Asset, EditorialSlot, Post, PostAsset, ProfilePolicy, ReviewFeedback, ReviewOption
 )
-from . import job_queue
+from . import copy_agent, job_queue
 
 def list_review_groups(db:Session,profile_id:str,limit:int=50)->list[dict]:
     slots=db.scalars(select(EditorialSlot).where(
@@ -42,6 +42,59 @@ def list_review_groups(db:Session,profile_id:str,limit:int=50)->list[dict]:
             "rationale":slot.rationale,"options":out
         })
     return groups
+
+def regenerate_copy(db:Session,option_id:int)->dict:
+    source=db.get(ReviewOption,option_id)
+    if not source:
+        raise RuntimeError("Review option not found")
+    slot=db.get(EditorialSlot,source.slot_id)
+    if not slot:
+        raise RuntimeError("Editorial slot not found")
+    if source.status!="READY":
+        raise ValueError("Tylko gotowe opcje Review mogą dostać nowy wariant copy")
+    if slot.post_id:
+        raise ValueError("Ta treść została już zatwierdzona. Zduplikuj post, aby tworzyć nowe copy.")
+    sibling_count=db.scalar(select(func.count(ReviewOption.id)).where(ReviewOption.slot_id==slot.id)) or 0
+    if sibling_count>=12:
+        raise ValueError("Ten element Review ma już maksymalną liczbę wariantów copy")
+    next_no=(db.scalar(select(func.max(ReviewOption.option_no)).where(ReviewOption.slot_id==slot.id)) or 0)+1
+    option=ReviewOption(
+        slot_id=slot.id,
+        profile_id=slot.profile_id,
+        option_no=next_no,
+        status="COPY_PENDING",
+        asset_ids_json=source.asset_ids_json,
+        caption="",
+        rationale=(source.rationale+" | Nowy wariant copy dla tej samej kreacji").strip(" |"),
+        score=source.score,
+    )
+    db.add(option)
+    db.flush()
+    db.add(ReviewFeedback(
+        profile_id=slot.profile_id,slot_id=slot.id,option_id=source.id,
+        action="REGENERATE_COPY",note=f"Requested copy variant #{next_no}",
+    ))
+    db.commit()
+    try:
+        result=copy_agent.write_slot_copy(db,slot)
+    except Exception:
+        db.rollback()
+        current=db.get(ReviewOption,option.id)
+        if current:
+            db.delete(current)
+            db.commit()
+        raise
+    db.refresh(option)
+    return {
+        "slot_id":slot.id,
+        "source_option_id":source.id,
+        "option_id":option.id,
+        "option_no":option.option_no,
+        "caption":option.caption,
+        "status":option.status,
+        "copy":result,
+    }
+
 
 def approve_option(db:Session,option_id:int)->dict:
     option=db.get(ReviewOption,option_id)
