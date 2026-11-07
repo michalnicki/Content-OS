@@ -66,6 +66,16 @@ function sameClockOnDate(originalValue,dateKey){
   const ss=String(d.getSeconds()).padStart(2,'0');
   return dateKey+'T'+hh+':'+mm+':'+ss;
 }
+function defaultComposerTime(dateKey){
+  const now=new Date();
+  if(localDateKey(now)===dateKey){
+    now.setMinutes(now.getMinutes()+30);
+    now.setMinutes(Math.ceil(now.getMinutes()/5)*5,0,0);
+    const hh=String(now.getHours()).padStart(2,'0'),mm=String(now.getMinutes()).padStart(2,'0');
+    return dateKey+'T'+hh+':'+mm;
+  }
+  return dateKey+'T12:00';
+}
 function bindCalendarDragDrop(root){
   let payload=null;
   root.querySelectorAll('.calendar-item[draggable="true"]').forEach(el=>{
@@ -78,6 +88,10 @@ function bindCalendarDragDrop(root){
     el.addEventListener('dragend',()=>{el.classList.remove('dragging');root.querySelectorAll('.calendar-day.drag-over').forEach(x=>x.classList.remove('drag-over'));payload=null;});
   });
   root.querySelectorAll('.calendar-day[data-date]').forEach(day=>{
+    day.addEventListener('click',e=>{
+      if(payload||e.target.closest('.calendar-item'))return;
+      window.openPostComposer?.({scheduledFor:defaultComposerTime(day.dataset.date)});
+    });
     day.addEventListener('dragover',e=>{e.preventDefault();day.classList.add('drag-over');if(e.dataTransfer)e.dataTransfer.dropEffect='move';});
     day.addEventListener('dragleave',()=>day.classList.remove('drag-over'));
     day.addEventListener('drop',async e=>{
@@ -121,7 +135,7 @@ window.openCalendarDetail=function(kind,id){
     (!blocked&&post.status==='WAITING_FOR_HUMAN'?'<button class="button secondary" data-calendar-action="reschedule">Zapisz plan lokalny</button>':'')+
     (!blocked&&['SCHEDULED','APPROVED'].includes(post.status)?'<button class="button secondary" data-calendar-action="reschedule">Zaplanuj / zmień termin</button><button class="button primary" data-calendar-action="publish">Opublikuj teraz</button>':'')+
     (!blocked?'<button class="button danger" data-calendar-action="cancel">Usuń z planu</button>':'')+
-    (distribution?.remote_id||distribution?.state==='UNKNOWN'?'<button class="button secondary" data-calendar-action="reconcile">Synchronizuj z Meta</button>':'')+
+
     (!blocked&&!distribution?.remote_id?'<button class="button secondary" data-calendar-action="save">Zapisz treść do Review</button><button class="button secondary" data-calendar-action="reject">Odrzuć</button>':'')+
     '<button class="button secondary" data-calendar-action="duplicate">Duplikuj do Review</button>'+
     (!['REMOTE_SCHEDULED','UNKNOWN','PUBLISHING'].includes(distribution?.state)?'<button class="button secondary" data-calendar-action="archive">Archiwizuj</button>':'')+
@@ -154,7 +168,7 @@ window.openCalendarDetail=function(kind,id){
           else await api('/api/posts/'+post.id+'/'+action,{method:'POST'});
           window.closeCalendarDetail();await refresh();toast('Zapisano');return;
         }
-        const endpoint=action==='reschedule'?'/reschedule':action==='publish'?'/publish-now':action==='reconcile'?'/reconcile':'/cancel';
+        const endpoint=action==='reschedule'?'/reschedule':action==='publish'?'/publish-now':'/cancel';
         const method=action==='reschedule'?'PATCH':'POST';
         const response=await api('/api/posts/'+post.id+endpoint,{
           method,
@@ -163,7 +177,7 @@ window.openCalendarDetail=function(kind,id){
         if(action==='publish'&&!response.ok)throw new Error('Facebook nie potwierdził publikacji. Sprawdź stan i próby wysyłki przed ponowieniem.');
         window.closeCalendarDetail();
         await refresh();
-        toast(action==='reconcile'?(response.ok?'Stan Meta odświeżony':'Meta wymaga wyjaśnienia'):action==='cancel'?'Usunięto z planu':action==='publish'?'Opublikowano':'Termin zmieniony');
+        toast(action==='cancel'?'Usunięto z planu':action==='publish'?'Opublikowano':'Termin zmieniony');
       }catch(err){status.textContent=err.message||'Nie udało się wykonać działania';await refresh().catch(()=>{});}
       finally{button.disabled=false;}
     }));
