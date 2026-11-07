@@ -47,3 +47,50 @@ def test_bad_model_json_is_not_returned_as_usable_copy():
         manual_copy._parse_reply('{"options": [{"caption": "one"}]}')
     with pytest.raises(ValueError):
         manual_copy._parse_reply('{"options": [{"caption": ""},{"caption":"B"},{"caption":"C"}]}')
+
+
+def test_copy_can_be_generated_from_selected_image_vision(monkeypatch):
+    monkeypatch.setenv("CONTENT_OS_PLANNER_MODEL", "local-model")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    db = Mock()
+    asset = SimpleNamespace(
+        id=7, profile_id="cooking", media_type="image", filename="pizza.jpg",
+        tags="{}", ai_score=None,
+    )
+    def read(model, identifier):
+        if model is Profile:
+            return SimpleNamespace(name="Warsztat Smaków", description="Restauracja włoska", tone_prompt="Naturalnie")
+        if model is BrandKit:
+            return SimpleNamespace(brand_voice="Ciepło i konkretnie", category="Gastronomia", tagline="Smak")
+        if model is ProfilePolicy:
+            return SimpleNamespace(language="pl")
+        if model.__name__ == "Asset":
+            assert identifier == 7
+            return asset
+        return None
+    db.get.side_effect = read
+    assessed = {
+        "overall_score": 88.0,
+        "vision": {
+            "subject": "Pizza capricciosa na talerzu obok szklanki soku pomarańczowego",
+            "tags": ["pizza", "włoska kuchnia", "sok pomarańczowy"],
+            "issues": [],
+        },
+    }
+    class Response:
+        def raise_for_status(self): pass
+        def json(self):
+            return {"choices":[{"message":{"content":json.dumps({"options":[
+                {"caption":"Wariant A","angle":"produkt"},
+                {"caption":"Wariant B","angle":"klimat"},
+                {"caption":"Wariant C","angle":"apetyt"}
+            ]})}}]}
+    with patch("app.services.manual_copy.ai_quality.assess", return_value=assessed) as vision,          patch("app.services.manual_copy.ai_quality.merge_quality_tags", return_value='{"vision":{"subject":"pizza"}}'),          patch("app.services.manual_copy.httpx.post", return_value=Response()) as post:
+        result = manual_copy.suggest(db, "cooking", "", "", asset_id=7)
+    vision.assert_called_once()
+    request = post.call_args.kwargs["json"]
+    payload = request["messages"][1]["content"]
+    assert "Pizza capricciosa" in payload
+    assert "soku pomarańczowego" in payload
+    assert result["visual_context"]["asset_id"] == 7
+    db.commit.assert_called()
