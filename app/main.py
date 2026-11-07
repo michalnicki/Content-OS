@@ -866,6 +866,19 @@ def publish_scheduled_post_now(
     policy = db.get(ProfilePolicy, post.profile_id)
     if not policy or not policy.publishing_enabled:
         raise HTTPException(409, "Publikowanie jest wyłączone dla tego profilu.")
+    if distribution_service.facebook(post):
+        row = distribution_service.get(db, post)
+        try:
+            if row and row.state == "REMOTE_SCHEDULED":
+                return distribution_service.operate(db, post, "PUBLISH_NOW")
+            if row and row.state in distribution_service.BLOCKED:
+                raise ValueError("Niepotwierdzona operacja Meta. Stan zostanie odświeżony automatycznie.")
+            if post.review_state == "APPROVED" and (not row or not row.remote_id):
+                return distribution_service.operate(db, post, "PUBLISH")
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc)) from exc
     if meta_scheduling.scheduled_attempt(db, post):
         try:
             return meta_scheduling.publish_remote_now(db, post)
@@ -909,6 +922,21 @@ def cancel_local_post(
                            PipelineStatus.APPROVED.value, PipelineStatus.SCHEDULED.value,
                            PipelineStatus.ERROR.value}:
         raise HTTPException(409, f"Nie można anulować posta ze statusem {post.status}.")
+    if distribution_service.facebook(post):
+        row = distribution_service.get(db, post)
+        try:
+            if row and row.state == "REMOTE_SCHEDULED":
+                return distribution_service.operate(db, post, "CANCEL")
+            if row and row.state in distribution_service.BLOCKED:
+                raise ValueError("Niepotwierdzona operacja Meta. Poczekaj na automatyczną synchronizację.")
+            if not row or not row.remote_id:
+                return distribution_service.cancel_local(db, post)
+            if row.state == "PUBLISHED":
+                raise ValueError("Opublikowanego posta nie można usunąć z planu.")
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc)) from exc
     if meta_scheduling.scheduled_attempt(db, post):
         try:
             return meta_scheduling.remove_remote(db, post)
@@ -948,6 +976,16 @@ def reschedule_local_post(
         raise HTTPException(404, "Post not found")
     if post.status not in {PipelineStatus.SCHEDULED.value, PipelineStatus.APPROVED.value, PipelineStatus.WAITING_FOR_HUMAN.value}:
         raise HTTPException(409, "Można przenosić tylko zaplanowane lub zatwierdzone posty.")
+    if distribution_service.facebook(post) and post.review_state == "APPROVED":
+        row = distribution_service.get(db, post)
+        try:
+            if not row or row.state not in distribution_service.BLOCKED:
+                return distribution_service.schedule(db, post, payload.scheduled_for)
+            raise ValueError("Niepotwierdzona operacja Meta. Poczekaj na automatyczną synchronizację.")
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc)) from exc
     if meta_scheduling.scheduled_attempt(db, post):
         try:
             return meta_scheduling.change_remote(db, post, payload.scheduled_for)
