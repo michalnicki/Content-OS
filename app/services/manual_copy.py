@@ -11,8 +11,8 @@ import os
 import httpx
 from sqlalchemy.orm import Session
 
-from ..models import BrandKit, Profile, ProfilePolicy
-from . import openai_copy
+from ..models import Asset, BrandKit, Profile, ProfilePolicy
+from . import ai_quality, openai_copy
 
 
 SYSTEM_PROMPT = (
@@ -45,12 +45,44 @@ def _parse_reply(raw: str) -> list[dict]:
     return output
 
 
-def suggest(db: Session, profile_id: str, topic: str, existing_copy: str = "") -> dict:
+def suggest(db: Session, profile_id: str, topic: str, existing_copy: str = "", asset_id: int | None = None) -> dict:
     profile = db.get(Profile, profile_id)
     if not profile:
         raise ValueError("Nie znaleziono profilu.")
     brand = db.get(BrandKit, profile_id)
     policy = db.get(ProfilePolicy, profile_id)
+    visual = {}
+    if asset_id is not None:
+        asset = db.get(Asset, asset_id)
+        if not asset or asset.profile_id != profile_id or asset.media_type != "image":
+            raise ValueError("Nie znaleziono zdjęcia w tym profilu.")
+        try:
+            stored = json.loads(asset.tags or "{}")
+        except Exception:
+            stored = {}
+        vision = stored.get("vision") if isinstance(stored, dict) else None
+        if not isinstance(vision, dict) or not str(vision.get("subject") or "").strip():
+            try:
+                assessed = ai_quality.assess(asset, profile.description, use_vision=True)
+            except Exception as exc:
+                raise RuntimeError(
+                    "Nie udało się przeanalizować zdjęcia. Uruchom lokalny model vision i spróbuj ponownie."
+                ) from exc
+            asset.tags = ai_quality.merge_quality_tags(asset, assessed)
+            asset.ai_score = assessed.get("overall_score")
+            db.add(asset)
+            db.commit()
+            vision = assessed.get("vision") or {}
+        visual = {
+            "asset_id": asset.id,
+            "filename": asset.filename,
+            "subject": str(vision.get("subject") or ""),
+            "tags": list(vision.get("tags") or [])[:12],
+            "issues": list(vision.get("issues") or [])[:6],
+        }
+    clean_topic = str(topic or "").strip()
+    if not clean_topic and not visual:
+        raise ValueError("Podaj temat albo wybierz zdjęcie.")
     context = {
         "profile_name": profile.name,
         "profile_description": profile.description,
@@ -59,7 +91,8 @@ def suggest(db: Session, profile_id: str, topic: str, existing_copy: str = "") -
         "brand_category": brand.category if brand else "",
         "brand_tagline": brand.tagline if brand else "",
         "language": policy.language if policy else "pl",
-        "topic": topic,
+        "topic": clean_topic,
+        "visual_context": visual,
         "existing_copy_to_refine": existing_copy,
     }
     # The model receives a new self-contained request, not conversation history.
@@ -94,4 +127,4 @@ def suggest(db: Session, profile_id: str, topic: str, existing_copy: str = "") -
         options = _parse_reply(raw)
     except (json.JSONDecodeError, ValueError) as exc:
         raise RuntimeError("Model nie zwrócił prawidłowych wariantów copy. Spróbuj ponownie.") from exc
-    return {"profile_id": profile_id, "source": source, "options": options}
+    return {"profile_id": profile_id, "source": source, "visual_context": visual, "options": options}
