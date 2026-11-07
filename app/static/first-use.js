@@ -65,14 +65,10 @@
         connection=activeFacebook();
       }catch(_){}
     }
-    if(!connection){
-      c().toast('Nie znaleziono aktywnej strony Facebook dla tego profilu. Sprawdź połączenie w System → Integracje.');
-      c().switchView('settings');
-      document.querySelector('[data-system-target="connections"]')?.click();
-      return;
-    }
     const dialog=$('postComposerDialog');
-    $('postComposerDestination').textContent='Strona: '+(connection.metadata.selected_resource_label||connection.external_account_label||'Facebook');
+    $('postComposerDestination').textContent=connection
+      ? 'Strona: '+(connection.metadata.selected_resource_label||connection.external_account_label||'Facebook')
+      : 'Draft / Review · Facebook nie jest obecnie gotowy do publikacji';
     $('postComposerName').value='';
     $('postComposerCaption').value='';
     $('postCopyTopic').value='';
@@ -144,8 +140,14 @@
   async function savePost(mode){
     if(busy)return;
     const state=c()?.state;
-    const connection=activeFacebook();
-    if(!connection){composerFeedback('Nie znaleziono aktywnej strony Facebook dla tego profilu.');return;}
+    let connection=activeFacebook();
+    if(mode!=='review'&&!connection){
+      try{await c().loadIntegrations();connection=activeFacebook();}catch(_){}
+      if(!connection){
+        composerFeedback('Do planowania lub publikacji potrzebna jest aktywna strona Facebook. Zapis do Review działa bez połączenia.');
+        return;
+      }
+    }
     const caption=$('postComposerCaption').value.trim();
     const assetId=Number($('postComposerAsset').value||0);
     if(!caption&&!assetId){composerFeedback('Dodaj tekst albo wybierz zdjęcie. Zdjęcie może zostać opublikowane bez copy.');return;}
