@@ -253,6 +253,41 @@ def test_remote_publication_before_action_never_deletes_or_changes_published_obj
     assert 'page_post' in remote[0]
 
 
+def test_external_meta_schedule_discovery_is_read_only_and_idempotent(db, remote):
+    scheduled_epoch = int((datetime.now(timezone.utc) + timedelta(days=3)).timestamp())
+    remote[0]["external_post"] = {
+        "id": "external_post",
+        "message": "Zaplanowano bezpośrednio w Business Suite",
+        "is_published": False,
+        "scheduled_publish_time": scheduled_epoch,
+        "permalink_url": "https://facebook.invalid/external_post",
+    }
+    before_writes = len([x for x in remote[1] if x[0] in {"POST", "DELETE"}])
+
+    first = service.discover_profile(db, "food")
+
+    after_writes = len([x for x in remote[1] if x[0] in {"POST", "DELETE"}])
+    assert first["created"] == 1
+    assert first["problems"] == 0
+    assert after_writes == before_writes
+
+    imported = db.scalar(select(Post).where(Post.external_id == "external_post"))
+    assert imported is not None
+    assert imported.review_state == "APPROVED"
+    assert imported.status == "SCHEDULED"
+    assert imported.caption == "Zaplanowano bezpośrednio w Business Suite"
+    row = service.get(db, imported)
+    assert row.remote_id == "external_post"
+    assert row.state == "REMOTE_SCHEDULED"
+    assert row.account_id == "page"
+    assert row.connection_id == 42
+
+    second = service.discover_profile(db, "food")
+    assert second["created"] == 0
+    assert second["existing"] == 1
+    assert db.scalars(select(Post).where(Post.external_id == "external_post")).all().__len__() == 1
+
+
 def test_background_reconcile_scans_only_known_remote_profiles(db, remote):
     obj = post(db)
     service.schedule(db, obj)
