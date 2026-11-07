@@ -183,6 +183,7 @@ def schedule_facebook_page_post(
             raise RuntimeError("Meta nie potwierdziło przygotowania zdjęcia")
         import json
         payload["attached_media"] = json.dumps([{"media_fbid": media_id}])
+        payload["unpublished_content_type"] = "SCHEDULED"
     created = _request("POST", f"{page}/feed", profile_id=profile_id, publish=True, params=payload)
     remote_id = str(created.get("id") or "")
     if not remote_id:

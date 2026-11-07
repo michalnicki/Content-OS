@@ -194,6 +194,10 @@ def test_pagination_and_pinned_graph_version(monkeypatch):
     assert request.call_args.kwargs['params']['after'] == 'cursor'
     monkeypatch.setenv('META_GRAPH_VERSION', '')
     assert meta_api.base().endswith('/v22.0')
+    monkeypatch.delenv('META_GRAPH_VERSION')
+    assert meta_api.base() == 'https://graph.facebook.com/v22.0'
+    monkeypatch.setenv('META_GRAPH_VERSION', 'v23.0')
+    assert meta_api.base() == 'https://graph.facebook.com/v23.0'
 
 
 def test_autonomous_approval_and_linked_slot_share_native_lifecycle(db, remote):
