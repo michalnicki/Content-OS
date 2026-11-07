@@ -25,6 +25,22 @@ Read before substantial work:
 - Keep changes small and cohesive. One logical change per commit when practical.
 - Never rewrite unrelated parts of the app while solving a local problem.
 
+## Milestone discipline — binding rule
+
+The currently approved milestone is the highest-priority planning instruction for product and engineering work.
+
+Binding rules:
+- Milestone scope takes precedence over attractive new ideas, modules, experiments and future opportunities.
+- Any request or idea outside the active milestone must be explicitly labeled **OUTSIDE CURRENT MILESTONE** before discussing it.
+- Do not automatically propose a new milestone, implementation plan, PR, branch or immediate solution for out-of-scope ideas.
+- When an out-of-scope idea is valuable, record it only as future/backlog context if useful, then return to the active milestone.
+- If the active milestone still has unresolved fundamental workflow, reliability, state-model, UX or provider-E2E issues, those issues take precedence over new feature development.
+- Do not agree to scope expansion merely because it is technically feasible.
+- Before suggesting implementation, ask: "Does this directly advance the active milestone acceptance criteria?" If not, do not present it as next work.
+- A user explicitly changing or approving a new milestone is required before milestone scope changes.
+
+This rule is intentionally repeated in the active milestone document and must be treated as a product-governance constraint, not a stylistic preference.
+
 ## Product priorities
 
 Near-term execution follows docs/EXECUTION_PLAN.md. Long-term commercial priorities are:
