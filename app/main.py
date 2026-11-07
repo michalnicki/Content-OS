@@ -794,6 +794,13 @@ def publish_post_now(
     policy=db.get(ProfilePolicy,post.profile_id)
     if not policy or not policy.publishing_enabled:
         raise HTTPException(409, "Publishing is disabled for this profile")
+    if distribution_service.facebook(post):
+        try:
+            return distribution_service.operate(db, post, "PUBLISH")
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc)) from exc
     try:
         result=publication_service.publish_post(db,post)
         return {"ok": result.get("status")==PipelineStatus.PUBLISHED.value, **result}
@@ -843,6 +850,8 @@ def schedule_post_on_facebook(
     if not post:
         raise HTTPException(404, "Post not found")
     try:
+        if distribution_service.facebook(post):
+            return distribution_service.schedule(db, post)
         return meta_scheduling.schedule_page(db, post)
     except ValueError as exc:
         raise HTTPException(409, str(exc))
