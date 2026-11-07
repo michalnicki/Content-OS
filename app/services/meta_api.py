@@ -209,7 +209,7 @@ def scheduled_page_posts(profile_id: str) -> list[dict]:
     page = _publish_cfg(profile_id)["page_id"]
     rows, seen, after = [], set(), None
     while True:
-        params = {"fields": "id,is_published,scheduled_publish_time,permalink_url", "limit": "100"}
+        params = {"fields": "id,message,is_published,scheduled_publish_time,permalink_url", "limit": "100"}
         if after:
             params["after"] = after
         data = _request("GET", f"{page}/scheduled_posts", profile_id=profile_id, publish=True, params=params)
