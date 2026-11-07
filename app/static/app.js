@@ -102,6 +102,22 @@ function setSystemTab(name){
   );
 }
 
+let metaCalendarSyncing=false;
+async function reconcileMetaCalendar(){
+  if(metaCalendarSyncing||!state.profileId)return;
+  metaCalendarSyncing=true;
+  try{
+    await api('/api/profiles/'+encodeURIComponent(state.profileId)+'/distributions/reconcile',{method:'POST'});
+    const [posts,calendar]=await Promise.all([
+      api('/api/posts?profile_id='+encodeURIComponent(state.profileId)),
+      api('/api/calendar/'+encodeURIComponent(state.profileId)+'?month='+encodeURIComponent(state.calendarMonth))
+    ]);
+    state.posts=posts;state.calendar=calendar;
+    window.renderManualPosts?.();
+    window.renderVisualCalendar?.();
+  }catch(e){console.warn('Meta calendar reconciliation failed',e);}
+  finally{metaCalendarSyncing=false;}
+}
 function switchView(name){
   $$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name));
   $$('.view').forEach(v=>v.classList.remove('active'));
@@ -112,6 +128,7 @@ function switchView(name){
   if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');
   if(name==='settings'){loadIntegrations();loadComfyEngine();}
   if(['analytics','ads'].includes(name))refresh();
+  if(name==='calendar')reconcileMetaCalendar();
   if(name==='chat')loadChat();
   if(name==='chat') setTimeout(()=>$('#chatInput')?.focus(),50);
 }
@@ -452,12 +469,22 @@ async function openAssetDetail(id){
         <article><span>Typ</span><strong>${esc(a.media_type)}</strong></article>
         <article><span>Status</span><strong>${esc(a.status||'NEW')}</strong></article>
       </div>
-      <div id="assetAiDetail" class="asset-ai-detail"><span>Ładuję Media Intelligence…</span></div>
+      <div id="assetPostActions" class="asset-detail-actions"></div>\n      <div id="assetAiDetail" class="asset-ai-detail"><span>Ładuję Media Intelligence…</span></div>
       <div class="asset-detail-section"><span>Źródło / ścieżka</span><code>${esc(a.path)}</code></div>
       <div class="asset-detail-section future"><span>Następny etap</span><p>Scene grouping, ranking serii, podobne ujęcia i AI culling wykorzystają ten sam panel szczegółów.</p></div>
     </div>`;
   $('#assetModal')?.classList.add('open');
   $('#assetModal')?.setAttribute('aria-hidden','false');
+  if(a.media_type==='image'){
+    const actions=$('#assetPostActions');
+    if(actions){
+      actions.innerHTML='<button class="button primary" id="assetCreatePostBtn">Utwórz / opublikuj post z tym zdjęciem</button>';
+      $('#assetCreatePostBtn')?.addEventListener('click',()=>{
+        closeAssetDetail();
+        window.openPostComposer?.({assetId:a.id});
+      });
+    }
+  }
   try{
     const detail=await api('/api/quality/'+a.id);
     const box=$('#assetAiDetail');if(!box)return;
@@ -540,6 +567,9 @@ async function scanFolder(){
 }
 function esc(s=''){return String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
 window.setStatus=setStatus;window.applyTheme=applyTheme;
+window.addEventListener('focus',()=>{
+  if(document.getElementById('calendarView')?.classList.contains('active'))reconcileMetaCalendar();
+});
 init().catch(e=>{console.error(e);toast('Nie udało się załadować dashboardu')});
 
 
