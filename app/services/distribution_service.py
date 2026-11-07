@@ -293,6 +293,99 @@ def cancel_local(db, post):
     return {"post_id": post.id, "status": post.status, "cancelled": True}
 
 
+def discover_profile(db: Session, profile_id: str, limit: int = 100) -> dict:
+    """Import scheduled Facebook objects created outside Content OS as read-only mirrors."""
+    account = account_config.provider_connection_account(
+        profile_id, "meta", required_capability="publish"
+    )
+    if not account.get("access_token") or not account.get("page_id") or not account.get("connection_id"):
+        return {"profile_id": profile_id, "checked": 0, "created": 0, "existing": 0, "problems": 0}
+
+    try:
+        with meta_api.bound_account(profile_id, account):
+            rows = meta_api.scheduled_page_posts(profile_id)
+    except Exception:
+        return {"profile_id": profile_id, "checked": 0, "created": 0, "existing": 0, "problems": 1}
+
+    policy = db.get(ProfilePolicy, profile_id)
+    zone = ZoneInfo((policy.audience_timezone or policy.timezone) if policy else "Europe/Warsaw")
+    created = existing = problems = 0
+    checked = 0
+
+    for item in rows[:max(1, min(limit, 200))]:
+        if not isinstance(item, dict) or item.get("is_published") is not False:
+            continue
+        remote_id = str(item.get("id") or "").strip()
+        if not remote_id:
+            continue
+        checked += 1
+
+        known = db.scalar(select(PostDistribution).where(
+            PostDistribution.profile_id == profile_id,
+            PostDistribution.platform == "facebook",
+            PostDistribution.remote_id == remote_id,
+        ))
+        if known:
+            existing += 1
+            continue
+
+        try:
+            epoch = int(float(item.get("scheduled_publish_time")))
+        except (TypeError, ValueError):
+            problems += 1
+            continue
+
+        confirmed_utc = datetime.fromtimestamp(epoch, timezone.utc).replace(tzinfo=None)
+        publish_local = datetime.fromtimestamp(epoch, zone).replace(tzinfo=None)
+        caption = str(item.get("message") or "")
+        post = Post(
+            profile_id=profile_id,
+            title=(caption.strip()[:70] or "Facebook · zaplanowany poza Content OS"),
+            format="post",
+            category="external_meta",
+            content_tier="STANDARD",
+            caption=caption,
+            platforms='["facebook"]',
+            status="SCHEDULED",
+            review_state="APPROVED",
+            publish_at=publish_local,
+            external_id=remote_id,
+        )
+        db.add(post)
+        db.flush()
+
+        distribution = PostDistribution(
+            post_id=post.id,
+            profile_id=profile_id,
+            platform="facebook",
+            connection_id=account["connection_id"],
+            account_id=account["page_id"],
+            remote_id=remote_id,
+            state="REMOTE_SCHEDULED",
+            intended_at=confirmed_utc,
+            confirmed_at=confirmed_utc,
+            permalink=str(item.get("permalink_url") or ""),
+            reconciled_at=datetime.utcnow(),
+            error="",
+        )
+        db.add(distribution)
+        db.flush()
+        _event(
+            db, distribution, uuid.uuid4().hex, "RECONCILE", "REMOTE_SCHEDULED",
+            {"discovered_external": True, "remote_id": remote_id, "scheduled_epoch": epoch},
+        )
+        created += 1
+
+    db.commit()
+    return {
+        "profile_id": profile_id,
+        "checked": checked,
+        "created": created,
+        "existing": existing,
+        "problems": problems,
+    }
+
+
 def reconcile_profile(db: Session, profile_id: str, limit: int = 100) -> dict:
     """Refresh known remote Facebook distributions without requiring an operator button."""
     rows = db.scalars(
@@ -326,27 +419,38 @@ def reconcile_profile(db: Session, profile_id: str, limit: int = 100) -> dict:
 
 
 def reconcile_known(db: Session, profile_limit: int = 25, per_profile_limit: int = 100) -> dict:
-    """Reconcile known remote Facebook objects independently from local autopublish."""
-    profile_ids = db.scalars(
+    """Discover and reconcile Facebook schedules independently from local autopublish."""
+    known_profile_ids = db.scalars(
         select(PostDistribution.profile_id).where(
             PostDistribution.platform == "facebook",
-            PostDistribution.remote_id != "",
             PostDistribution.state.in_(["REMOTE_SCHEDULED", "UNKNOWN"]),
         ).distinct().order_by(PostDistribution.profile_id.asc()).limit(max(1, min(profile_limit, 100)))
     ).all()
+    policy_profile_ids = db.scalars(
+        select(ProfilePolicy.profile_id).where(ProfilePolicy.publishing_enabled.is_(True))
+        .order_by(ProfilePolicy.profile_id.asc()).limit(max(1, min(profile_limit, 100)))
+    ).all()
+    profile_ids = list(dict.fromkeys([*known_profile_ids, *policy_profile_ids]))[:max(1, min(profile_limit, 100))]
+
     profiles = []
-    checked = updated = problems = 0
+    checked = updated = problems = created = existing = 0
     for profile_id in profile_ids:
+        discovered = discover_profile(db, profile_id, per_profile_limit)
         result = reconcile_profile(db, profile_id, per_profile_limit)
-        profiles.append(result)
+        combined = {"profile_id": profile_id, "discovery": discovered, "reconcile": result}
+        profiles.append(combined)
         checked += int(result.get("checked") or 0)
         updated += int(result.get("updated") or 0)
-        problems += int(result.get("problems") or 0)
+        problems += int(result.get("problems") or 0) + int(discovered.get("problems") or 0)
+        created += int(discovered.get("created") or 0)
+        existing += int(discovered.get("existing") or 0)
     return {
         "profiles": profiles,
         "profile_count": len(profiles),
         "checked": checked,
         "updated": updated,
+        "created": created,
+        "existing": existing,
         "problems": problems,
     }
 
