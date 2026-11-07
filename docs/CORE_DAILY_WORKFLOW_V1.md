@@ -27,6 +27,27 @@ Examples:
 
 The milestone may change only after explicit user approval.
 
+### Scope-change confirmation gate
+
+A request to implement work outside this milestone is not, by itself, permission to switch milestones.
+
+If implementation is requested for Rolling Autonomy, Campaign Core, Video Studio, Ads expansion, batch generation or any other later module while this milestone remains active, the assistant/agent must stop before making repository changes and explicitly ask whether the user intends to override/change the active milestone.
+
+The warning must include:
+- that the work is **OUTSIDE CURRENT MILESTONE**;
+- that Core Daily Workflow v1 is still active;
+- where the requested work sits in the agreed sequence;
+- the risk of burning time/tokens on contracts likely to change after unfinished milestone work.
+
+Without a second explicit confirmation of milestone change, do not:
+- create a feature branch for that work;
+- modify code/schema/models/migrations;
+- create an implementation PR;
+- perform "groundwork" or "foundation" implementation;
+- merge future-milestone work.
+
+Planning/documentation of future milestones is allowed, but implementation is blocked.
+
 ## Product principle
 
 A normal operator should be able to complete:
