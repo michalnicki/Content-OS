@@ -93,11 +93,23 @@ try:
         assert lib_box and lib_box["width"]>900, lib_box
         assert_rendered_image(page, "#assetGrid img")
         assert page.locator("#libraryGenerateBtn").is_visible()
+        page.locator("#assetGrid .media-card-open").first.click()
+        page.locator("#assetCreatePostBtn").wait_for(state="visible")
+        page.locator("#assetCreatePostBtn").click()
+        page.locator("#postComposerDialog").wait_for(state="visible")
+        assert page.locator("#postComposerAsset").input_value() != ""
+        assert page.locator("#postComposerCaption").input_value() == ""
+        page.locator("#postComposerClose").click()
         page.locator("#libraryGenerateBtn").click()
         page.locator("#libraryGenerationMount .quick-image-card").wait_for(state="visible")
         page.locator("[data-view='calendar']").first.click()
         page.locator("#calendarView").wait_for(state="visible")
         assert "Warm studio notes" in page.locator("#calendarView").inner_text()
+        page.locator("#calendarGrid .calendar-day").last.click(position={"x":20,"y":20})
+        page.locator("#postComposerDialog").wait_for(state="visible")
+        assert page.locator("#postComposerDate").input_value() != ""
+        assert page.locator("#postComposerPublish").is_hidden()
+        page.locator("#postComposerClose").click()
         page.locator("[data-view='analytics']").first.click()
         page.locator("#analyticsView").wait_for(state="visible")
         expect(page.locator("#analyticsView")).to_contain_text("12")
