@@ -107,10 +107,10 @@ def _project(db, post, row):
         post.publish_at = None
     elif row.state == "PUBLISHED":
         post.published_at = post.published_at or datetime.utcnow()
-        if not post.publish_at:
-            policy = db.get(ProfilePolicy, post.profile_id)
-            zone = ZoneInfo((policy.audience_timezone or policy.timezone) if policy else "Europe/Warsaw")
-            post.publish_at = post.published_at.replace(tzinfo=timezone.utc).astimezone(zone).replace(tzinfo=None)
+        policy = db.get(ProfilePolicy, post.profile_id)
+        zone = ZoneInfo((policy.audience_timezone or policy.timezone) if policy else "Europe/Warsaw")
+        # Calendar shows the actual publication moment, not the abandoned future schedule.
+        post.publish_at = post.published_at.replace(tzinfo=timezone.utc).astimezone(zone).replace(tzinfo=None)
     for slot in db.scalars(select(EditorialSlot).where(EditorialSlot.post_id == post.id)):
         slot.status = post.status if row.state != "CANCELLED" else "CANCELLED"
         if post.publish_at:
