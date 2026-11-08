@@ -205,7 +205,7 @@ FORMATS = {"post": (1024, 1280), "square": (1024, 1024), "story": (768, 1344), "
 def generate_manual(db, profile_id: str, brief: str, image_format: str, *, client_id: str):
     """Fresh context per call, one local LM call, no raw-text fallback."""
     from ..models import BrandKit, Profile, ProfilePolicy
-    from . import brand_kit, comfy_engine
+    from . import brand_kit, comfy_engine, lmstudio_manager
     if len(brief.strip()) < 3:
         raise ValueError("Opisz pomysł na obraz.")
     profile = db.get(Profile, profile_id)
@@ -217,6 +217,7 @@ def generate_manual(db, profile_id: str, brief: str, image_format: str, *, clien
     context = {"id": profile.id, "description": profile.description, "tone": profile.tone_prompt,
                "brand_kit": brand_kit.serialize(db.get(BrandKit, profile.id), profile.id), "fixed_identity": fixed}
     try:
+        lmstudio_manager.restore_for_ai_stage("plan")
         spec = build_prompt_batch({"user_brief": brief, "format": image_format}, context, candidates=1)
     except Exception as exc:
         raise RuntimeError("Prompt Agent niedostępny lub niepoprawna odpowiedź. Uruchom lokalny model LM Studio i spróbuj ponownie. Obraz nie został wysłany do ComfyUI.") from exc
@@ -234,6 +235,7 @@ def generate_manual(db, profile_id: str, brief: str, image_format: str, *, clien
         "UNET_MODEL", "CLIP_MODEL", "VAE_MODEL", "STEPS", "CFG", "SAMPLER", "SCHEDULER"}}
     if not fixed:
         inputs["BATCH_SIZE"] = 1
+    lmstudio_manager.unload_managed()
     result = comfy_engine.submit(template_id, positive_prompt=positive, negative_prompt=negative,
         seed=None, filename_prefix="content_os/" + profile_id,
         width=None if fixed else width, height=None if fixed else height,
