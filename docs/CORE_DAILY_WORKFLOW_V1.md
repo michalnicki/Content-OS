@@ -311,13 +311,15 @@ Use the culinary Facebook test profile.
 3. Schedule text post -> visible in Content OS and Meta Planner.
 4. Schedule image post -> visible in both.
 5. Change time in Content OS -> same remote Meta object has new time.
-6. Change time in Meta -> Content OS reconciliation reflects it.
+6. Change time in Meta -> Content OS background reconciliation reflects it without a manual sync button.
 7. Publish scheduled post now -> same remote object, no duplicate.
 8. Remove scheduled post -> remote/local agree and content is not mislabeled REJECTED.
 9. Ambiguous provider result -> UNKNOWN/reconciliation; never blind retry.
 10. Switch profile -> destination account cannot silently change.
 11. Reload/restart -> state remains correct.
-12. Analytics/history can attach published provider object and later measurements.
+12. A scheduled post created directly in Meta is discovered into Content OS exactly once and keeps the same remote identity.
+13. Ambiguous provider create without a returned ID recovers only from unique provider evidence; otherwise remains UNKNOWN without retry.
+14. Analytics/history can attach published provider object and later measurements.
 
 Passing this scenario is the next product milestone.
 
