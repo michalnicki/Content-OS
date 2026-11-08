@@ -76,10 +76,23 @@ Pełny kontrakt workflow: `workflows/comfyui/README.md`.
 
 ## Start Windows
 
+Pierwsze przygotowanie:
 1. `setup_windows.bat`
-2. `start_windows.bat`
-3. opcjonalnie `preflight_windows.bat`
-4. `http://127.0.0.1:8000`
+2. skonfiguruj modele i integracje w `.env`
+
+Codzienny start:
+1. uruchom `start_all_windows.bat`
+2. launcher sprawdzi/uruchomi LM Studio server, ComfyUI i Content OS
+3. przeglądarka otworzy się dopiero po potwierdzeniu gotowości usług
+
+Jeżeli ComfyUI nie jest w typowej lokalizacji, ustaw raz:
+`CONTENT_OS_COMFYUI_ROOT=C:\\sciezka\\do\\ComfyUI_windows_portable`
+
+Zaawansowane override:
+- `CONTENT_OS_COMFYUI_START_CMD`
+- `CONTENT_OS_LMSTUDIO_START_CMD`
+
+Stare `start_windows.bat` nadal uruchamia wyłącznie backend Content OS i pozostaje dostępne do diagnostyki/developmentu.
 
 ## Aktualizacje przez GitHub
 
