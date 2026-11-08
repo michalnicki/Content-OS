@@ -120,6 +120,74 @@ def test_ambiguous_write_never_retried_and_preserves_returned_id(db, remote, mon
     assert write.call_count == 1
 
 
+def test_ambiguous_create_without_returned_id_recovers_from_one_unique_schedule_match(db, remote, monkeypatch):
+    obj = post(db)
+
+    def lost_response(message, scheduled_epoch, **kwargs):
+        remote[0]["recovered_post"] = {
+            "id": "recovered_post",
+            "message": message,
+            "is_published": False,
+            "scheduled_publish_time": scheduled_epoch,
+            "permalink_url": "https://facebook.invalid/recovered_post",
+        }
+        raise RuntimeError("response lost after remote create")
+
+    write = Mock(side_effect=lost_response)
+    monkeypatch.setattr(meta_api, "schedule_facebook_page_post", write)
+
+    with pytest.raises(RuntimeError):
+        service.schedule(db, obj)
+
+    row = service.get(db, obj)
+    assert row.state == "UNKNOWN"
+    assert row.remote_id == ""
+
+    result = service.reconcile(db, obj)
+
+    db.refresh(row)
+    db.refresh(obj)
+    assert result["ok"] is True
+    assert row.remote_id == "recovered_post"
+    assert row.state == "REMOTE_SCHEDULED"
+    assert obj.status == "SCHEDULED"
+    assert write.call_count == 1
+    recover_events = db.scalars(
+        select(PublicationOperation).where(PublicationOperation.operation == "RECOVER")
+    ).all()
+    assert any(event.outcome == "REMOTE_ID_RECEIVED" for event in recover_events)
+
+
+def test_ambiguous_create_with_multiple_matching_schedules_stays_unknown(db, remote, monkeypatch):
+    obj = post(db)
+
+    def lost_response(message, scheduled_epoch, **kwargs):
+        for remote_id in ("candidate_a", "candidate_b"):
+            remote[0][remote_id] = {
+                "id": remote_id,
+                "message": message,
+                "is_published": False,
+                "scheduled_publish_time": scheduled_epoch,
+                "permalink_url": "",
+            }
+        raise RuntimeError("response lost after remote create")
+
+    write = Mock(side_effect=lost_response)
+    monkeypatch.setattr(meta_api, "schedule_facebook_page_post", write)
+
+    with pytest.raises(RuntimeError):
+        service.schedule(db, obj)
+
+    result = service.reconcile(db, obj)
+
+    row = service.get(db, obj)
+    assert result["ok"] is False
+    assert row.state == "UNKNOWN"
+    assert row.remote_id == ""
+    assert "wiele pasujących" in row.error
+    assert write.call_count == 1
+
+
 def test_remote_deletion_or_permission_loss_is_unknown_not_safe_to_retry(db, remote):
     obj = post(db); service.schedule(db, obj)
     remote[0].clear()

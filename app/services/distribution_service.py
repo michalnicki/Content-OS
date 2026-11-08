@@ -151,6 +151,55 @@ def _finish(db, post, row, key, operation, detail=None):
             "meta_post_id": row.remote_id, "publish_at": post.publish_at}
 
 
+def _recover_remote_id_from_schedule(db, post, row) -> bool:
+    """Recover a lost create response only when provider evidence is unique."""
+    if row.remote_id:
+        return False
+    if not row.intended_at or not row.account_id or row.connection_id is None:
+        raise RuntimeError("Brak wystarczających danych do bezpiecznego recovery Meta.")
+
+    expected_epoch = int(row.intended_at.replace(tzinfo=timezone.utc).timestamp())
+    expected_message = str(post.caption or "")
+    candidates = []
+    for item in meta_api.scheduled_page_posts(post.profile_id):
+        if not isinstance(item, dict) or item.get("is_published") is not False:
+            continue
+        try:
+            actual_epoch = int(float(item.get("scheduled_publish_time")))
+        except (TypeError, ValueError):
+            continue
+        if abs(actual_epoch - expected_epoch) > 60:
+            continue
+        if str(item.get("message") or "") != expected_message:
+            continue
+        remote_id = str(item.get("id") or "").strip()
+        if remote_id:
+            candidates.append((remote_id, actual_epoch, str(item.get("permalink_url") or "")))
+
+    if len(candidates) != 1:
+        reason = "nie znaleziono jednoznacznego obiektu" if not candidates else "znaleziono wiele pasujących obiektów"
+        raise RuntimeError(
+            "Nie można bezpiecznie odzyskać identyfikatora Meta: " + reason + "."
+        )
+
+    remote_id, actual_epoch, permalink = candidates[0]
+    row.remote_id = remote_id
+    row.confirmed_at = datetime.fromtimestamp(actual_epoch, timezone.utc).replace(tzinfo=None)
+    row.permalink = permalink or row.permalink
+    row.reconciled_at = datetime.utcnow()
+    row.error = ""
+    _event(
+        db, row, uuid.uuid4().hex, "RECOVER", "REMOTE_ID_RECEIVED",
+        {
+            "remote_id": remote_id,
+            "scheduled_epoch": actual_epoch,
+            "evidence": "unique scheduled_posts match by page/time/message",
+        },
+    )
+    db.commit()
+    return True
+
+
 def reconcile(db, post):
     row = get(db, post)
     if not row or (not row.remote_id and row.state not in BLOCKED):
@@ -159,11 +208,17 @@ def reconcile(db, post):
     key = _claim(db, row, "RECONCILE", {"remote_id": row.remote_id})
     try:
         with meta_api.bound_account(post.profile_id, account):
+            if not row.remote_id:
+                _recover_remote_id_from_schedule(db, post, row)
             _read(db, post, row)
-    except Exception:
+    except Exception as exc:
         row.state = "UNKNOWN"
         row.reconciled_at = datetime.utcnow()
-        row.error = "Nie można potwierdzić obiektu. Sprawdź usunięcie, uprawnienia i termin w Meta Business Suite; potem synchronizuj."
+        row.error = (
+            "Nie można jednoznacznie potwierdzić obiektu Meta. "
+            + str(exc)
+            + " Sprawdź Business Suite; nie ponawiaj publikacji."
+        )[:2000]
     return _finish(db, post, row, key, "RECONCILE")
 
 
