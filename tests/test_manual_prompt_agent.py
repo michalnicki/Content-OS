@@ -34,7 +34,9 @@ def response(positive):
 def test_fresh_brief_profile_brand_context_and_final_debug(db, monkeypatch):
     monkeypatch.setenv('CONTENT_OS_PLANNER_MODEL','local-model')
     with patch.object(prompt_agent.httpx,'post',side_effect=[response('approved visual A'),response('approved visual B')]) as lm, \
-         patch.object(comfy_engine.comfyui_api,'queue_prompt',side_effect=[{'prompt_id':'a'},{'prompt_id':'b'}]) as queue:
+         patch.object(comfy_engine.comfyui_api,'queue_prompt',side_effect=[{'prompt_id':'a'},{'prompt_id':'b'}]) as queue, \
+         patch('app.services.lmstudio_manager.restore_for_ai_stage') as restore, \
+         patch('app.services.lmstudio_manager.unload_managed') as unload:
         a=prompt_agent.generate_manual(db,'food','Brief A: pasta','post',client_id='a')
         b=prompt_agent.generate_manual(db,'food','Brief B: cake','square',client_id='b')
     first, second=[call.kwargs['json']['messages'] for call in lm.call_args_list]
@@ -55,6 +57,9 @@ def test_fresh_brief_profile_brand_context_and_final_debug(db, monkeypatch):
     assert debug['workflow']==prompt_agent.MANUAL_WORKFLOW
     assert debug['seed'] != a['generation_debug']['seed']
     assert debug['settings']['inputs']['BATCH_SIZE']==1
+    assert restore.call_count == 2
+    assert all(call.args == ('plan',) for call in restore.call_args_list)
+    assert unload.call_count == 2
 
 
 @pytest.mark.parametrize('failure',['unavailable','invalid'])
