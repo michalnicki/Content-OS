@@ -1,6 +1,6 @@
 # Core Daily Workflow v1 — implementation audit and acceptance
 
-Audit baseline: `dev` at `7c01197` (issue #75). This is a bounded Facebook daily-workflow slice, not a declaration that the entire milestone is production-ready.
+Audit baseline: `dev` at `7c01197` (issue #75). Updated through merged PRs #78, #79, #80 and #81 as of 2026-11-08. This is a bounded Facebook daily-workflow milestone, not a declaration that the full live acceptance is production-ready.
 
 ## Actual code at baseline
 
@@ -63,15 +63,26 @@ The ordinary generator exposes a visual brief and format. Technical inputs are n
 | Real Meta E2E | **Not performed.** No real Page write, OAuth/token lifecycle, Business Suite visibility, timing tolerance or native photo contract is claimed verified by mocked tests. |
 | Local LM/GPU E2E | **Not performed.** Tests validate the boundary with fake LM/Comfy responses; the actual local model/workflow/RTX stack still needs the checks below. |
 
+## Current status after #78–#81
+
+Completed in code/CI:
+- #78: Library -> composer, captionless image post support, image-aware manual AI Copy path, empty-calendar-day creation, publish-now/cancel calendar projections, Review copy regeneration and removal of the normal manual Meta-sync button.
+- #79: periodic Meta -> Content OS reconciliation now runs independently from legacy local autopublish.
+- #80: scheduled Facebook posts created wholly in Meta Business Suite are discovered read-only and imported as durable local mirrors without provider writes or duplicate local posts.
+- #81: ambiguous Meta schedule creation with no returned remote ID can recover only from exactly one provider-side match by pinned Page + scheduled time + message. Zero or multiple matches remain UNKNOWN; there is no blind retry.
+
 ## Remaining milestone work
 
-- Run the real culinary Page and local LM/Comfy acceptance scenario below.
-- Discover/import schedules created wholly outside Content OS. Current reconciliation follows already known remote IDs, not all external posts as new local content.
-- Add evidence-backed recovery for an ambiguous creation with no returned remote ID and for old attempts without Page identity. Such cases stay blocked rather than guessing or offering a blind retry.
-- Distinguish externally deleted objects from revoked visibility only when provider evidence permits it. Automatic deletion confirmation is intentionally conservative.
-- Broaden periodic reconciliation independently of the legacy autopublish loop; this slice supplies explicit sync even when autopublish is off.
-- Remote copy/media replacement is not supported. After cancellation, the retained post remains historical; duplicate it into Review for a changed publication. Pre-handoff media replacement and a fully merged Review card presentation remain follow-up work.
-- Generalize the new distribution ledger to multi-destination/non-Facebook publication. No Ads, Video Studio or Creative Studio expansion is included.
+- Run the real culinary Page and local LM/Comfy live acceptance. CI/fake-provider evidence does not replace this.
+- Finish pre-handoff media replacement in the unified Review/Calendar workflow.
+- Finish the remaining Review presentation convergence so manual Post and autonomous ReviewOption do not feel like separate products.
+- Preserve conservative deletion semantics: distinguish a truly deleted remote object from revoked/inaccessible visibility only when provider evidence is sufficient. Do not infer CANCELLED from absence alone.
+- Historical legacy attempts without a provable Page identity remain fail-closed unless later provider evidence can bind them safely.
+- Non-Facebook / multi-destination generalization is not required to close this Facebook-focused milestone and must not expand scope now.
+
+### Stale PR note
+
+PR #43 (`Make copy a first-class Review variant`) predates the current Review hardening and must **not** be merged as-is. Parts of its original goal are already implemented differently (including on-demand additional copy variants in Review). It still contains potentially useful isolated changes, such as stronger BrandKit/platform context for Copy Agent and automatic multi-copy creation from Library -> Review. Treat those as selective follow-up candidates inside the current Review work, not as permission to merge the stale branch wholesale.
 
 ## Manual live acceptance — culinary Facebook Page
 
@@ -83,9 +94,12 @@ Record app commit, Graph version, profile, connection ID, Page ID, post/distribu
 4. **Text schedule:** approve a future text post. Verify REMOTE_SCHEDULED only after readback, and find that ID/time in Business Suite Planner.
 5. **Image schedule:** repeat with one image. Verify the scheduled feed object references the intended photo and is visible in Planner.
 6. **Change in Content OS:** change the text post's date/time. Compare IDs before and after; confirm the same object has the new time in Meta.
-7. **Change in Meta:** change its time in Business Suite. Use “Synchronizuj z Meta”; confirm Calendar adopts the remote time. Changing the selected connection's Page must not retarget the existing object.
+7. **Change in Meta:** change its time in Business Suite. Do not press any manual sync control. Wait for background reconciliation or refocus/reopen Calendar and confirm Content OS adopts the remote time automatically. Changing the selected connection's Page must not retarget the existing object.
 8. **Publish scheduled now:** publish one scheduled item now. Confirm the same remote ID is published, removed from the schedule, and not duplicated.
 9. **Cancel:** remove another scheduled item. Confirm the original object disappears from Planner, distribution is CANCELLED and content remains APPROVED. Separately delete a test item in Meta: sync must report uncertainty rather than a false confirmed cancellation when provider evidence is ambiguous.
 10. **Restart:** restart Content OS without replacing its database. Verify bindings, IDs, intended/confirmed times and operation history persist. Simulate an interrupted/ambiguous test write only in a controlled environment; verify UNKNOWN blocks repeat publication and generic status edits.
+11. **External Meta schedule discovery:** create a scheduled Page post directly in Meta Business Suite, without creating it in Content OS. Confirm Content OS discovers it automatically as one local mirror with the same remote ID/time and does not duplicate it on subsequent reconciliation.
+12. **Ambiguous create recovery:** only in a controlled fake/test environment, simulate a lost create response after Meta accepted the schedule. Confirm exactly one matching provider object is adopted; zero or multiple matches remain UNKNOWN and no second provider write is attempted.
+13. **Review copy variants:** for one Review creative, use `Inne copy`. Confirm the original copy remains, a second variant is added for the same media, both remain editable, and approving one does not create duplicate Posts.
 
 Do not mark issue #75 complete or enable unattended publishing solely because CI passes.
