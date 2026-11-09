@@ -17,12 +17,12 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.routing import APIRoute
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, SessionLocal, engine, get_db
 from .ingest import scan_profile_folder
-from .models import AdCreative, Asset, AssetEmbedding, AssetFingerprint, AuditEvent, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy, PublicationAttempt, ReferenceItem, ReviewOption, SlotAsset
+from .models import Asset, AuditEvent, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy, PublicationAttempt, ReferenceItem, ReviewOption
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
     OnboardingProfileCreate, OnboardingWorkspaceCreate, OverviewOut, PostCreate, PostOut,
@@ -36,7 +36,7 @@ from .services import workspace_scope
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center, brand_kit, manual_copy, facebook_history, meta_scheduling, distribution_service, prompt_agent, update_service
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center, brand_kit, manual_copy, facebook_history, meta_scheduling, distribution_service, prompt_agent, update_service, library_service
 from .providers import is_fake_provider
 from .providers.base import ProviderAdapterError
 from .research import assess_trends, collect_research, provider_statuses
@@ -621,71 +621,23 @@ def delete_asset_from_library(
     db: Session = Depends(get_db),
     context: TenantContext = Depends(current_tenant),
 ):
-    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
-    asset = workspace_scope.get_asset(db, context, asset_id)
-    if not asset:
-        raise HTTPException(404, "Asset not found")
-
-    post_links = db.scalar(select(func.count()).select_from(PostAsset).where(PostAsset.asset_id == asset_id)) or 0
-    slot_links = db.scalar(select(func.count()).select_from(SlotAsset).where(SlotAsset.asset_id == asset_id)) or 0
-    ad_links = db.scalar(select(func.count()).select_from(AdCreative).where(AdCreative.asset_id == asset_id)) or 0
-
-    review_links = 0
-    for payload in db.scalars(
-        select(ReviewOption.asset_ids_json).where(ReviewOption.profile_id == asset.profile_id)
-    ).all():
-        try:
-            ids = json.loads(payload or "[]")
-        except (TypeError, ValueError):
-            ids = []
-        if asset_id in ids:
-            review_links += 1
-
-    blockers = {
-        "posts": int(post_links),
-        "slots": int(slot_links),
-        "review": int(review_links),
-        "ads": int(ad_links),
-    }
-    if any(blockers.values()):
+    try:
+        return library_service.delete_from_library(db, context, asset_id)
+    except library_service.AssetDeleteBlocked as exc:
         used_by = [f"{count} {label}" for key, label in (
             ("posts", "postach"),
             ("slots", "slotach produkcyjnych"),
             ("review", "elementach Review"),
             ("ads", "kreacjach Ads"),
-        ) if (count := blockers[key])]
+        ) if (count := exc.blockers[key])]
         raise HTTPException(
             409,
             {
                 "message": "Asset jest używany i nie może zostać usunięty z Library.",
-                "usage": blockers,
+                "usage": exc.blockers,
                 "used_by": used_by,
             },
-        )
-
-    # Deleting from Library never deletes the original local/Drive/generated source file.
-    db.execute(delete(AssetEmbedding).where(AssetEmbedding.asset_id == asset_id))
-    db.execute(delete(AssetFingerprint).where(AssetFingerprint.asset_id == asset_id))
-    workspace_scope.record_audit(
-        db,
-        context,
-        action="asset.deleted_from_library",
-        entity_type="asset",
-        entity_id=str(asset_id),
-        detail={
-            "profile_id": asset.profile_id,
-            "filename": asset.filename,
-            "source": asset.source,
-            "source_file_deleted": False,
-        },
-    )
-    db.delete(asset)
-    db.commit()
-    return {
-        "deleted": asset_id,
-        "filename": asset.filename,
-        "source_file_deleted": False,
-    }
+        ) from exc
 
 
 @app.get("/api/assets/{asset_id}/preview")
