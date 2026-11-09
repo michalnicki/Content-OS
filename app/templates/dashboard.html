@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Content OS</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261109-terminarz-media-v1" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261109-library-v2" />
   <link rel="stylesheet" href="/static/facebook-history.css?v=1" />
   <link rel="stylesheet" href="/static/review.css?v=20261109-copy-chat-v2" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
@@ -199,43 +199,81 @@
       </section>
 
       <section id="libraryView" class="view">
-        <div class="library-hero">
-          <div>
-            <span class="eyebrow">MEDIA INTELLIGENCE</span>
-            <h2>Biblioteka</h2>
-            <p>Wszystkie materiały profilu. Podgląd jest dostępny od razu, analiza AI może dołączyć później.</p>
+        <div class="library-v2-head">
+          <div><h2>Library</h2><p>Media, źródła, selekcja AI i reference w jednym miejscu.</p></div>
+          <div class="library-count"><strong id="assetCount">0</strong><span>zasobów</span></div>
+        </div>
+
+        <div class="library-source-tabs" id="libraryTabs">
+          <button class="active" data-filter="all" type="button">▦ Wszystkie</button>
+          <button data-filter="mine" type="button">♙ Moje media</button>
+          <button data-filter="drive" type="button">▣ Drive</button>
+          <button data-filter="generated" type="button">✦ Generated</button>
+          <button data-filter="video" type="button">▶ Wideo</button>
+        </div>
+
+        <div class="library-searchbar">
+          <input id="librarySearchInput" type="search" placeholder="Szukaj po nazwie, tagach, opisie AI...">
+          <select id="librarySort">
+            <option value="newest">Sortuj: Najnowsze</option>
+            <option value="quality">Sortuj: Jakość AI</option>
+            <option value="name">Sortuj: Nazwa</option>
+          </select>
+          <div class="library-view-toggle">
+            <button id="libraryGridView" class="active" type="button" title="Siatka">▦</button>
+            <button id="libraryListView" type="button" title="Lista">☰</button>
           </div>
-          <div class="library-count"><strong id="assetCount">0</strong><span>materiałów</span></div>
         </div>
-        <div class="library-first-actions"><button id="libraryGenerateBtn" class="button primary" type="button">✦ Generuj obraz</button><span>Nie masz zdjęć? Wygeneruj je tutaj i dodaj do Biblioteki.</span></div>
-        <div id="libraryGenerationMount"></div>
-        <div class="library-tabs" id="libraryTabs">
-          <button class="active" data-filter="all">Wszystkie</button>
-          <button data-filter="ready">Gotowe</button>
-          <button data-filter="unreviewed">Do analizy</button>
-          <button data-filter="video">Wideo</button>
-          <button data-filter="picks" disabled title="AI Culling - kolejny etap">Picks</button>
-          <button data-filter="duplicates" disabled title="AI Culling - kolejny etap">Podobne</button>
+
+        <div class="library-v2-layout">
+          <aside class="library-culling-panel">
+            <article class="library-panel-card">
+              <div class="library-panel-title"><div><span class="eyebrow">AI CULLING</span><h3>Selekcja</h3></div><span>ⓘ</span></div>
+              <button class="library-stat-row" data-library-shortcut="all"><span>↓ Zaimportowano</span><strong id="libraryImportedCount">0</strong></button>
+              <button class="library-stat-row" data-library-shortcut="picks"><span>☆ Picks</span><strong id="libraryPicksCount">0</strong></button>
+              <button class="library-stat-row" data-library-shortcut="unreviewed"><span>◌ Do analizy</span><strong id="libraryUnreviewedCount">0</strong></button>
+              <button class="library-stat-row" data-library-shortcut="video"><span>▶ Wideo</span><strong id="libraryVideoCount">0</strong></button>
+              <button id="qualityBatchBtn" class="button primary library-cull-btn" type="button">✦ Analizuj 10 zdjęć</button>
+              <label class="library-vision-toggle"><input type="checkbox" id="qualityVisionToggle" checked> Vision</label>
+              <div id="qualityProgress" class="library-culling-status"></div>
+            </article>
+
+            <article class="library-panel-card library-source-card">
+              <div class="library-panel-title"><div><span class="eyebrow">ŹRÓDŁA</span><h3>Import</h3></div></div>
+              <button id="driveBrowseBtn" class="button secondary" type="button">Przeglądaj Drive</button>
+              <input id="driveFolderInput" placeholder="Link lub ID folderu Google Drive">
+              <button id="driveImportBtn" class="button secondary" type="button">Importuj zdjęcia</button>
+              <div id="driveFolders"></div>
+              <div id="driveImportResult"></div>
+            </article>
+          </aside>
+
+          <main class="library-v2-main">
+            <div class="library-main-toolbar">
+              <strong id="libraryVisibleCount">0 zasobów</strong>
+              <div class="library-first-actions">
+                <button id="libraryGenerateBtn" class="button primary" type="button">✦ Generuj obraz</button>
+              </div>
+            </div>
+            <div id="libraryGenerationMount"></div>
+            <div id="librarySelectionBar" class="library-selection-bar" hidden>
+              <span><strong id="librarySelectionCount">0</strong> zaznaczono</span>
+              <div>
+                <button id="libraryPrepareReview" class="button primary">Przygotuj do Review</button>
+                <button id="libraryAnalyzeSelected" class="button secondary">Analizuj zaznaczone</button>
+                <button id="libraryClearSelection" class="button secondary">Wyczyść</button>
+              </div>
+            </div>
+            <div id="qualityResults" hidden></div>
+            <div id="assetGrid" class="asset-grid library-v2-grid"></div>
+          </main>
+
+          <aside id="libraryDetailPane" class="library-detail-pane">
+            <div class="library-detail-empty">
+              <span>◫</span><strong>Szczegóły zasobu</strong><p>Wybierz materiał, aby zobaczyć podgląd, AI quality, tagi, źródło i użycie.</p>
+            </div>
+          </aside>
         </div>
-        <div id="librarySelectionBar" class="library-selection-bar" hidden>
-          <span><strong id="librarySelectionCount">0</strong> zaznaczono</span>
-          <div>
-            <button id="libraryPrepareReview" class="button primary">Przygotuj do Review</button>
-            <button id="libraryAnalyzeSelected" class="button secondary">Analizuj zaznaczone</button>
-            <button id="libraryClearSelection" class="button secondary">Wyczyść</button>
-          </div>
-        </div>
-        <div class="integration-note">
-          <strong>Google Drive</strong> · wybierz folder lub wklej link do folderu z Drive. Import zapisuje indeks plików, nie pobiera całego archiwum.
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-            <button id="driveBrowseBtn" class="button secondary">Przeglądaj Drive</button>
-            <input id="driveFolderInput" placeholder="Link lub ID folderu Google Drive" style="flex:1;min-width:240px;background:#171c22;color:#f5f7fa;border:1px solid #303844;border-radius:9px;padding:10px" />
-            <button id="driveImportBtn" class="button primary">Importuj zdjęcia</button>
-          </div>
-          <div id="driveFolders" style="margin-top:10px"></div>
-          <div id="driveImportResult" style="margin-top:8px"></div>
-        </div>
-        <div class="library-workspace"><div id="qualityTools"><button id="qualityBatchBtn" class="button secondary">Analizuj 10 zdjęć</button><label><input type="checkbox" id="qualityVisionToggle" checked> Vision</label><input id="qualitySearchInput" placeholder="Szukaj np. samochód"><button id="qualitySearchBtn" class="button secondary">Szukaj</button><div id="qualityProgress"></div><div id="qualityResults" class="asset-grid"></div></div><div id="assetGrid" class="asset-grid"></div></div>
       </section>
 
       <section id="analyticsView" class="view">
@@ -541,7 +579,7 @@
       </section>
     </main>
   </div>
-  <script src="/static/app.js?v=20261109-pre-autonomy-v1"></script>
+  <script src="/static/app.js?v=20261109-library-v2"></script>
   <script src="/static/showcase.js?v=20261102-v2demo"></script>
   <script src="/static/review.js?v=20261109-acceptance-v5"></script>
   <script src="/static/drive-library.js?v=20261031-ads1"></script>
