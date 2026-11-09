@@ -70,6 +70,14 @@ select option{
 .library-media-visual img{
   transition:transform .42s cubic-bezier(.2,.72,.2,1),filter .25s ease;
 }
+.library-media-card.ui-library-load-in{
+  animation:uiLibraryLoadIn .34s cubic-bezier(.2,.72,.2,1) both;
+  animation-delay:var(--ui-load-delay,0ms);
+}
+@keyframes uiLibraryLoadIn{
+  from{opacity:.18;transform:translateY(10px) scale(.988)}
+  to{opacity:1;transform:none}
+}
 .library-detail-pane{
   transition:transform .34s cubic-bezier(.2,.72,.2,1),opacity .25s ease,box-shadow .3s ease,width .3s ease;
 }
