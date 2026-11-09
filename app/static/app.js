@@ -677,6 +677,10 @@ function renderCalendar(){
   $('#calendarList').innerHTML=list.length?list.map(p=>`<div class="calendar-row"><div class="date">${fmtDate(p.publish_at)}</div><div><strong>${esc(p.title)}</strong><div class="caption">${esc(p.category)}</div></div><div>${p.status}</div></div>`).join(''):'<div class="empty">Brak zaplanowanych publikacji.</div>';
 }
 let libraryFilter='all';
+let librarySearch='';
+let librarySort='newest';
+let libraryViewMode='grid';
+let activeLibraryAssetId=null;
 const librarySelection=new Set();
 
 function assetAnalysisState(a){
@@ -686,14 +690,58 @@ function assetAnalysisState(a){
   if(['AI_REVIEWED','ANALYZED'].includes(s)) return {label:'Gotowe',cls:'ready'};
   return {label:'Do analizy',cls:'pending'};
 }
+function assetSourceKind(a){
+  const source=String(a.source||'local_folder').toLowerCase();
+  if(source.includes('google_drive'))return 'drive';
+  if(source.includes('comfy'))return 'generated';
+  return 'mine';
+}
+function assetSourceLabel(a){
+  const kind=assetSourceKind(a);
+  return kind==='drive'?'DRIVE':kind==='generated'?'GENERATED':'LOCAL';
+}
+function assetTagPayload(a){
+  try{
+    const raw=typeof a.tags==='string'?JSON.parse(a.tags||'{}'):(a.tags||{});
+    if(Array.isArray(raw))return {tags:raw};
+    return raw&&typeof raw==='object'?raw:{};
+  }catch(_){return {};}
+}
+function assetSearchText(a){
+  const data=assetTagPayload(a),vision=data.vision||{};
+  return [a.filename,a.source,a.media_type,vision.subject,...(vision.tags||[]),...(vision.issues||[])].join(' ').toLowerCase();
+}
+function assetUsageCount(id){
+  return (state.posts||[]).reduce((sum,p)=>sum+(p.assets||[]).filter(a=>Number(a.id)===Number(id)).length,0);
+}
 function visibleAssets(){
-  return state.assets.filter(a=>{
+  let rows=state.assets.filter(a=>{
     const st=assetAnalysisState(a);
-    if(libraryFilter==='ready') return st.cls==='ready';
-    if(libraryFilter==='unreviewed') return st.cls==='pending';
-    if(libraryFilter==='video') return a.media_type==='video';
+    if(libraryFilter==='mine')return assetSourceKind(a)==='mine';
+    if(libraryFilter==='drive')return assetSourceKind(a)==='drive';
+    if(libraryFilter==='generated')return assetSourceKind(a)==='generated';
+    if(libraryFilter==='video')return a.media_type==='video';
+    if(libraryFilter==='picks')return Number(a.ai_score||0)>=85;
+    if(libraryFilter==='unreviewed')return st.cls==='pending';
     return true;
   });
+  if(librarySearch)rows=rows.filter(a=>assetSearchText(a).includes(librarySearch));
+  rows=[...rows].sort((a,b)=>{
+    if(librarySort==='quality')return Number(b.ai_score||-1)-Number(a.ai_score||-1);
+    if(librarySort==='name')return String(a.filename||'').localeCompare(String(b.filename||''),'pl');
+    return new Date(b.created_at)-new Date(a.created_at);
+  });
+  return rows;
+}
+function renderLibraryStats(){
+  const all=state.assets||[];
+  const pairs=[
+    ['libraryImportedCount',all.length],
+    ['libraryPicksCount',all.filter(a=>Number(a.ai_score||0)>=85).length],
+    ['libraryUnreviewedCount',all.filter(a=>assetAnalysisState(a).cls==='pending').length],
+    ['libraryVideoCount',all.filter(a=>a.media_type==='video').length],
+  ];
+  for(const [id,value] of pairs){const el=$('#'+id);if(el)el.textContent=value;}
 }
 function renderLibrarySelection(){
   const bar=$('#librarySelectionBar'),count=$('#librarySelectionCount');
@@ -747,81 +795,101 @@ async function analyzeSelectedAssets(){
   finally{if(btn){btn.disabled=false;btn.textContent='Analizuj zaznaczone';}}
 }
 function clearLibrarySelection(){librarySelection.clear();renderAssets();renderLibrarySelection();}
+
 function renderAssets(){
   const root=$('#assetGrid'); if(!root)return;
   const rows=visibleAssets();
+  const count=$('#libraryVisibleCount');if(count)count.textContent=rows.length+' zasobów';
+  root.className='asset-grid library-v2-grid '+(libraryViewMode==='list'?'list-view':'grid-view');
   root.innerHTML=rows.length?rows.map(a=>{
     const st=assetAnalysisState(a);
     const score=a.ai_score!==null&&a.ai_score!==undefined?Math.round(Number(a.ai_score)):'';
     const selected=librarySelection.has(a.id);
-    return `<article class="media-card ${selected?'selected':''}">
-      <button class="media-card-open" onclick="openAssetDetail(${a.id})">
-        <div class="media-card-visual">
+    const usage=assetUsageCount(a.id);
+    return `<article class="library-media-card ${selected?'selected':''} ${activeLibraryAssetId===a.id?'active':''}">
+      <button class="library-media-open" onclick="openAssetDetail(${a.id})">
+        <div class="library-media-visual">
           <img src="/api/assets/${a.id}/preview" loading="lazy" alt="${esc(a.filename)}"/>
-          <span class="asset-state ${st.cls}">${esc(st.label)}</span>
-          ${a.media_type==='video'?'<span class="media-type-badge">VIDEO</span>':''}
-          ${score!==''?`<span class="quality-score">${score}</span>`:''}
+          <span class="library-source-badge ${assetSourceKind(a)}">${assetSourceLabel(a)}</span>
+          ${a.media_type==='video'?'<span class="media-type-badge">▶ VIDEO</span>':''}
         </div>
-        <div class="media-card-meta">
+        <div class="library-media-meta">
           <strong title="${esc(a.filename)}">${esc(a.filename)}</strong>
-          <span>${esc(a.media_type)} · ${fmtDate(a.created_at)}</span>
+          <span>${esc(a.media_type)} · ${usage?('Użycia: '+usage):'nieużywany'} ${score!==''?'· Q '+score:''}</span>
         </div>
       </button>
-      <button class="media-select ${selected?'active':''}" onclick="toggleLibrarySelection(${a.id})" aria-label="Zaznacz ${esc(a.filename)}">${selected?'✓':''}</button>
+      <button class="media-select ${selected?'active':''}" onclick="event.stopPropagation();toggleLibrarySelection(${a.id})" aria-label="Zaznacz ${esc(a.filename)}">${selected?'✓':''}</button>
     </article>`;
-  }).join(''):`<div class="library-empty"><strong>${state.assets.length?'Brak materiałów w tym filtrze':'Biblioteka jest pusta'}</strong><span>${state.assets.length?'Zmień filtr, aby zobaczyć pozostałe assety.':'Dodaj źródło lokalne lub Google Drive. Miniatury pojawią się tutaj od razu po indeksowaniu.'}</span></div>`;
+  }).join(''):`<div class="library-empty"><strong>${state.assets.length?'Brak materiałów w tym widoku':'Biblioteka jest pusta'}</strong><span>${state.assets.length?'Zmień filtr lub wyszukiwanie.':'Dodaj lokalne media, Google Drive albo wygeneruj pierwszy asset.'}</span></div>`;
+  renderLibraryStats();
   renderLibrarySelection();
 }
 async function openAssetDetail(id){
   const a=state.assets.find(x=>x.id===id);if(!a)return;
+  activeLibraryAssetId=id;
+  renderAssets();
   const st=assetAnalysisState(a);
   const score=a.ai_score!==null&&a.ai_score!==undefined?Math.round(Number(a.ai_score)):'—';
-  const root=$('#assetDrawerContent'); if(!root)return;
-  root.innerHTML=`<div class="asset-detail-preview"><img src="/api/assets/${a.id}/preview" alt="${esc(a.filename)}"></div>
-    <div class="asset-detail-body">
-      <div class="asset-detail-title"><div><span class="eyebrow">ASSET #${a.id}</span><h3>${esc(a.filename)}</h3></div><span class="asset-state ${st.cls}">${esc(st.label)}</span></div>
-      <div class="asset-detail-kpis">
-        <article><span>AI quality</span><strong>${score}</strong></article>
-        <article><span>Typ</span><strong>${esc(a.media_type)}</strong></article>
-        <article><span>Status</span><strong>${esc(a.status||'NEW')}</strong></article>
-      </div>
-      <div id="assetPostActions" class="asset-detail-actions"></div>\n      <div id="assetAiDetail" class="asset-ai-detail"><span>Ładuję Media Intelligence…</span></div>
-      <div class="asset-detail-section"><span>Źródło / ścieżka</span><code>${esc(a.path)}</code></div>
-      <div class="asset-detail-section future"><span>Następny etap</span><p>Scene grouping, ranking serii, podobne ujęcia i AI culling wykorzystają ten sam panel szczegółów.</p></div>
+  const usage=assetUsageCount(a.id);
+  const sourceLabel=assetSourceLabel(a);
+  const root=$('#libraryDetailPane'); if(!root)return;
+  const raw=assetTagPayload(a),vision=raw.vision||{};
+  const localTags=(vision.tags||[]).slice(0,12);
+  root.innerHTML=`<div class="library-detail-head"><strong>Szczegóły zasobu</strong><button type="button" onclick="closeAssetDetail()">×</button></div>
+    <div class="library-detail-preview"><img src="/api/assets/${a.id}/preview" alt="${esc(a.filename)}"></div>
+    <div class="library-detail-body">
+      <div class="library-detail-title"><h3>${esc(a.filename)}</h3><span class="asset-state ${st.cls}">${esc(st.label)}</span></div>
+      <div class="library-detail-meta"><span>${esc(a.media_type.toUpperCase())}</span><span>Q ${score}</span><span>${usage} użyć</span></div>
+      <section><span class="library-detail-label">Media Intelligence</span><strong id="libraryDetailSubject">${esc(vision.subject||'Brak pełnej analizy AI')}</strong><div id="libraryDetailTags" class="asset-ai-tags">${localTags.map(x=>'<span>'+esc(x)+'</span>').join('')}</div></section>
+      <section><span class="library-detail-label">Źródło</span><div class="library-source-line"><strong>${sourceLabel}</strong><small>${esc(a.source||'local_folder')}</small></div></section>
+      <section><span class="library-detail-label">Wykorzystanie</span><div class="library-usage-box">${usage?('<strong>'+usage+'</strong><span>powiązań z postami</span>'):'<span>Asset nie był jeszcze użyty w poście.</span>'}</div></section>
+      <div id="assetPostActions" class="asset-detail-actions"></div>
     </div>`;
-  $('#assetModal')?.classList.add('open');
-  $('#assetModal')?.setAttribute('aria-hidden','false');
   if(a.media_type==='image'){
     const actions=$('#assetPostActions');
     if(actions){
-      actions.innerHTML='<button class="button primary" id="assetCreatePostBtn">Utwórz / opublikuj post z tym zdjęciem</button>';
-      $('#assetCreatePostBtn')?.addEventListener('click',()=>{
-        closeAssetDetail();
-        window.openPostComposer?.({assetId:a.id});
-      });
+      actions.innerHTML='<button class="button primary" id="assetCreatePostBtn">+ Utwórz post z tym zdjęciem</button><button class="button secondary" id="assetMarkReferenceBtn" disabled title="Reference Library będzie podłączona w kolejnym kroku">☆ Oznacz jako referencję</button>';
+      $('#assetCreatePostBtn')?.addEventListener('click',()=>window.openPostComposer?.({assetId:a.id}));
     }
   }
   try{
     const detail=await api('/api/quality/'+a.id);
-    const box=$('#assetAiDetail');if(!box)return;
-    const q=detail?.quality||{},vision=q.vision||{};
-    if(!detail?.analyzed||!vision||typeof vision!=='object'){
-      box.innerHTML='<div class="asset-ai-empty"><strong>Brak pełnej analizy AI</strong><span>Zaznacz materiał w Bibliotece i uruchom analizę, aby zobaczyć opis oraz tagi.</span></div>';
-      return;
+    const q=detail?.quality||{},fullVision=q.vision||{};
+    if(detail?.analyzed&&fullVision&&typeof fullVision==='object'){
+      const subject=$('#libraryDetailSubject');if(subject)subject.textContent=fullVision.subject||'Brak opisu';
+      const tags=$('#libraryDetailTags');if(tags)tags.innerHTML=(fullVision.tags||[]).slice(0,12).map(x=>'<span>'+esc(x)+'</span>').join('');
     }
-    const tags=(vision.tags||[]).slice(0,12);
-    const issues=(vision.issues||[]).slice(0,6);
-    box.innerHTML='<div class="asset-ai-head"><span>MEDIA INTELLIGENCE</span><strong>'+esc(vision.subject||'Brak opisu')+'</strong></div>'+
-      (tags.length?'<div class="asset-ai-tags">'+tags.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>':'')+
-      (issues.length?'<div class="asset-ai-issues"><span>Wykryte problemy</span>'+issues.map(x=>'<div>• '+esc(x)+'</div>').join('')+'</div>':'<div class="asset-ai-ok">✓ Brak zapisanych problemów jakościowych</div>');
-  }catch(_){
-    const box=$('#assetAiDetail');if(box)box.innerHTML='<div class="asset-ai-empty"><span>Metadane AI są chwilowo niedostępne.</span></div>';
-  }
+  }catch(_){}
 }
 function closeAssetDetail(){
-  $('#assetModal')?.classList.remove('open');
-  $('#assetModal')?.setAttribute('aria-hidden','true');
+  activeLibraryAssetId=null;
+  renderAssets();
+  const root=$('#libraryDetailPane');
+  if(root)root.innerHTML='<div class="library-detail-empty"><span>◫</span><strong>Szczegóły zasobu</strong><p>Wybierz materiał, aby zobaczyć podgląd, AI quality, tagi, źródło i użycie.</p></div>';
 }
+window.openAssetDetail=openAssetDetail;window.closeAssetDetail=closeAssetDetail;
+window.toggleLibrarySelection=toggleLibrarySelection;
+document.addEventListener('click',e=>{
+  const tab=e.target.closest?.('#libraryTabs button');
+  if(tab){
+    libraryFilter=tab.dataset.filter||'all';
+    $$('#libraryTabs button').forEach(x=>x.classList.toggle('active',x===tab));
+    renderAssets();
+  }
+  const shortcut=e.target.closest?.('[data-library-shortcut]');
+  if(shortcut){
+    libraryFilter=shortcut.dataset.libraryShortcut||'all';
+    $$('#libraryTabs button').forEach(x=>x.classList.toggle('active',x.dataset.filter===libraryFilter));
+    renderAssets();
+  }
+});
+document.addEventListener('DOMContentLoaded',()=>{
+  $('#librarySearchInput')?.addEventListener('input',e=>{librarySearch=String(e.target.value||'').trim().toLowerCase();renderAssets();});
+  $('#librarySort')?.addEventListener('change',e=>{librarySort=e.target.value||'newest';renderAssets();});
+  $('#libraryGridView')?.addEventListener('click',()=>{libraryViewMode='grid';$('#libraryGridView').classList.add('active');$('#libraryListView')?.classList.remove('active');renderAssets();});
+  $('#libraryListView')?.addEventListener('click',()=>{libraryViewMode='list';$('#libraryListView').classList.add('active');$('#libraryGridView')?.classList.remove('active');renderAssets();});
+});
+
 function renderShellStatus(){
   const label=$('#sidebarSystemLabel'),detail=$('#sidebarSystemDetail'); if(!label||!detail)return;
   const active=(state.sessions||[]).find(s=>['NEW','QUEUED','RUNNING','STRATEGY_READY','PLANNED'].includes(String(s.status||'')));
