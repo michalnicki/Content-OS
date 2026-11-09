@@ -685,6 +685,7 @@ let libraryFilter='all';
 let librarySearch='';
 let librarySort='newest';
 let libraryViewMode='grid';
+let libraryGridColumns=Math.min(6,Math.max(2,Number(localStorage.getItem('contentos.library.gridColumns')||2)));
 let libraryMediaFilter='all';
 let libraryAnalysisFilter='all';
 let libraryUsageFilter='all';
@@ -815,8 +816,17 @@ async function analyzeSelectedAssets(){
 }
 function clearLibrarySelection(){librarySelection.clear();renderAssets();renderLibrarySelection();}
 
+function applyLibraryDensity(){
+  const root=$('#assetGrid');
+  if(root)root.style.setProperty('--library-columns',String(libraryGridColumns));
+  const slider=$('#libraryDensity');
+  if(slider&&Number(slider.value)!==libraryGridColumns)slider.value=String(libraryGridColumns);
+  const label=$('#libraryDensityValue');
+  if(label)label.textContent=libraryGridColumns+' kol.';
+}
 function renderAssets(){
   const root=$('#assetGrid'); if(!root)return;
+  applyLibraryDensity();
   const rows=visibleAssets();
   const count=$('#libraryVisibleCount');if(count)count.textContent=rows.length+' zasobów';
   root.className='asset-grid library-v2-grid '+(libraryViewMode==='list'?'list-view':'grid-view');
@@ -907,6 +917,21 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('#librarySort')?.addEventListener('change',e=>{librarySort=e.target.value||'newest';renderAssets();});
   $('#libraryGridView')?.addEventListener('click',()=>{libraryViewMode='grid';$('#libraryGridView').classList.add('active');$('#libraryListView')?.classList.remove('active');renderAssets();});
   $('#libraryListView')?.addEventListener('click',()=>{libraryViewMode='list';$('#libraryListView').classList.add('active');$('#libraryGridView')?.classList.remove('active');renderAssets();});
+  const density=$('#libraryDensity');
+  if(density){
+    density.value=String(libraryGridColumns);
+    applyLibraryDensity();
+    density.addEventListener('input',e=>{
+      libraryGridColumns=Math.min(6,Math.max(2,Number(e.target.value||2)));
+      localStorage.setItem('contentos.library.gridColumns',String(libraryGridColumns));
+      if(libraryViewMode!=='grid'){
+        libraryViewMode='grid';
+        $('#libraryGridView')?.classList.add('active');
+        $('#libraryListView')?.classList.remove('active');
+      }
+      renderAssets();
+    });
+  }
   $('#libraryFiltersBtn')?.addEventListener('click',()=>{
     const panel=$('#libraryFilterPanel');if(!panel)return;
     panel.hidden=!panel.hidden;
