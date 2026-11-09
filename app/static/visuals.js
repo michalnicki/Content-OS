@@ -109,10 +109,18 @@ function bindScheduleControls(){
       const custom=document.getElementById('scheduleCustomRange');
       if(custom)custom.hidden=scheduleRangeMode!=='custom';
       window.renderScheduleList?.();
+      window.renderVisualCalendar?.();
     });
   });
-  document.getElementById('scheduleRangeStart')?.addEventListener('change',()=>window.renderScheduleList?.());
-  document.getElementById('scheduleRangeEnd')?.addEventListener('change',()=>window.renderScheduleList?.());
+  const activateCustomRange=()=>{
+    scheduleRangeMode='custom';
+    document.querySelectorAll('[data-schedule-range]').forEach(x=>x.classList.toggle('active',x.dataset.scheduleRange==='custom'));
+    const custom=document.getElementById('scheduleCustomRange'); if(custom)custom.hidden=false;
+    window.renderScheduleList?.();
+    window.renderVisualCalendar?.();
+  };
+  document.getElementById('scheduleRangeStart')?.addEventListener('change',activateCustomRange);
+  document.getElementById('scheduleRangeEnd')?.addEventListener('change',activateCustomRange);
   document.getElementById('scheduleStatusFilter')?.addEventListener('change',()=>window.renderScheduleList?.());
 }
 document.addEventListener('DOMContentLoaded',bindScheduleControls);
@@ -120,8 +128,13 @@ window.renderVisualCalendar=function(){
   const data=state.calendar,root=document.getElementById('calendarGrid');
   if(!data||!root)return;
   const title=document.getElementById('calendarTitle');if(title)title.textContent=monthLabel(data.month);
+  const {start:rangeStart,end:rangeEnd}=scheduleBounds();
   const byDay={};
-  for(const item of data.items||[]){const key=localDateKey(item.at);(byDay[key]||(byDay[key]=[])).push(item);}
+  for(const item of data.items||[]){
+    const itemDate=new Date(item.at);
+    if(itemDate<rangeStart||itemDate>rangeEnd)continue;
+    const key=localDateKey(item.at);(byDay[key]||(byDay[key]=[])).push(item);
+  }
   const start=new Date(data.grid_start+'T12:00:00'),end=new Date(data.grid_end+'T12:00:00');
   const activeMonth=data.month.slice(0,7),today=localDateKey(new Date());
   let html='';
