@@ -104,7 +104,7 @@ try:
         page.locator("#libraryGenerationMount .quick-image-card").wait_for(state="visible")
         page.locator("[data-view='calendar']").first.click()
         page.locator("#calendarView").wait_for(state="visible")
-        assert "Warm studio notes" in page.locator("#calendarView").inner_text()
+        expect(page.locator("#calendarView")).to_contain_text("Warm studio notes", timeout=10000)
         page.locator("#calendarGrid .calendar-day").last.click(position={"x":20,"y":20})
         page.locator("#postComposerDialog").wait_for(state="visible")
         assert page.locator("#postComposerDate").input_value() != ""
