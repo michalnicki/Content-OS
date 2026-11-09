@@ -225,8 +225,10 @@ window.renderScheduleList=function(){
       ['Zaplanowane',rows.filter(x=>x.bucket==='scheduled').length],
       ['Opublikowane',published.length],
       ['Wymaga uwagi',rows.filter(x=>x.bucket==='problem').length],
-      ['Zasięg',metric('reach')||'—'],
-      ['Wyświetlenia',metric('views')||'—']
+      ['Reakcje',metric('likes')||'—'],
+      ['Komentarze',metric('comments')||'—'],
+      ['Udostępnienia',metric('shares')||'—'],
+      ['Zasięg',metric('reach')||'—']
     ].map(x=>'<article><span>'+esc(String(x[0]))+'</span><strong>'+esc(Number.isFinite(x[1])?Number(x[1]).toLocaleString('pl-PL'):String(x[1]))+'</strong></article>').join('');
   }
   if(!rows.length){root.innerHTML='<div class="schedule-empty">Brak postów w wybranym zakresie.</div>';return;}
@@ -340,7 +342,7 @@ function bindCalendarDragDrop(root){
     });
     el.addEventListener('dragend',()=>{el.classList.remove('dragging');root.querySelectorAll('.calendar-day.drag-over').forEach(x=>x.classList.remove('drag-over'));payload=null;});
   });
-  root.querySelectorAll('.calendar-day[data-date]').forEach(day=>{
+  root.querySelectorAll('[data-date]').forEach(day=>{
     day.addEventListener('click',e=>{
       if(payload||e.target.closest('.calendar-item'))return;
       window.openPostComposer?.({scheduledFor:defaultComposerTime(day.dataset.date)});
@@ -372,7 +374,8 @@ window.openDailyPost=async function(id){
   }catch(err){window.showError?.(err,{title:'Nie udało się otworzyć posta',context:'Kalendarz'});}
 };
 window.openCalendarDetail=function(kind,id){
-  const item=(state.calendar?.items||[]).find(x=>x.kind===kind&&Number(x.id)===Number(id)); if(!item)return;
+  const items=calendarRangeItems.length?calendarRangeItems:(state.calendar?.items||[]);
+  const item=items.find(x=>x.kind===kind&&Number(x.id)===Number(id)); if(!item)return;
   const post=item.post_id?state.posts.find(p=>p.id===item.post_id):null;
   const assets=post?.assets||[];
   const preview=assets.length?'<div class="calendar-detail-media">'+assets.map(a=>'<img src="/api/assets/'+a.id+'/preview" alt="'+esc(a.filename)+'">').join('')+'</div>':'<div class="calendar-detail-empty">'+(post?.format==='text'?'Post tekstowy':'Materiał jest jeszcze w produkcji albo nie został przypisany.')+'</div>';
