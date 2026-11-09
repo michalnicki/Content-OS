@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Content OS</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261109-updater-v1" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261109-terminarz-v3" />
   <link rel="stylesheet" href="/static/facebook-history.css?v=1" />
   <link rel="stylesheet" href="/static/review.css?v=20261109-copy-chat-v2" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
@@ -127,49 +127,75 @@
 
       <section id="calendarView" class="view">
         <div class="calendar-hero">
-          <div><span class="eyebrow">PUBLISHING CONTROL</span><h2>Terminarz</h2><p>Tu zarządzasz tym, co już zatwierdzone, zaplanowane, opublikowane albo wymaga obsługi.</p></div>
-          <div class="calendar-toolbar">
-            <button id="calendarPrev" class="button secondary">←</button>
-            <button id="calendarToday" class="button secondary">Dzisiaj</button>
-            <strong id="calendarTitle"></strong>
-            <button id="calendarNext" class="button secondary">→</button>
-          </div>
+          <div><span class="eyebrow">PUBLISHING CONTROL</span><h2>Terminarz</h2><p>Kalendarz służy do planowania. Lista Posty służy do zarządzania publikacjami i historią.</p></div>
         </div>
 
-        <div class="schedule-controls">
-          <div class="schedule-range-tabs" id="scheduleRangeTabs">
-            <button class="active" data-schedule-range="7" type="button">7 dni</button>
-            <button data-schedule-range="14" type="button">14 dni</button>
-            <button data-schedule-range="30" type="button">30 dni</button>
-            <button data-schedule-range="custom" type="button">Własny zakres</button>
-          </div>
-          <div id="scheduleCustomRange" class="schedule-custom-range" hidden>
-            <label>Od <input id="scheduleRangeStart" type="date"></label>
-            <label>Do <input id="scheduleRangeEnd" type="date"></label>
-          </div>
-          <label class="schedule-status-filter">Status
-            <select id="scheduleStatusFilter">
-              <option value="all">Wszystkie</option>
-              <option value="scheduled">Zaplanowane</option>
-              <option value="published">Opublikowane</option>
-              <option value="problem">Wymaga uwagi</option>
-              <option value="unscheduled">Bez terminu</option>
-            </select>
-          </label>
+        <div class="terminarz-tabs" id="terminarzTabs">
+          <button class="active" data-terminarz-tab="calendar" type="button">Kalendarz</button>
+          <button data-terminarz-tab="posts" type="button">Posty</button>
         </div>
-        <div id="scheduleRangeSummary" class="schedule-range-summary"></div>
-        <div id="scheduleList" class="schedule-list"></div>
 
-        <div class="schedule-month-head">
-          <div><span class="eyebrow">WIDOK MIESIĄCA</span><h3>Plan na osi czasu</h3></div>
+        <div id="terminarzCalendarPane" class="terminarz-pane active">
+          <div class="calendar-control-bar">
+            <div class="calendar-view-tabs" id="calendarViewTabs">
+              <button class="active" data-calendar-mode="7" type="button">7 dni</button>
+              <button data-calendar-mode="14" type="button">14 dni</button>
+              <button data-calendar-mode="month" type="button">Miesiąc</button>
+            </div>
+            <div class="calendar-toolbar">
+              <button id="calendarPrev" class="button secondary">←</button>
+              <button id="calendarToday" class="button secondary">Dzisiaj</button>
+              <strong id="calendarTitle"></strong>
+              <button id="calendarNext" class="button secondary">→</button>
+            </div>
+          </div>
           <div class="calendar-legend">
             <span class="planned">Plan</span><span class="production">Produkcja</span><span class="review">Review</span><span class="scheduled">Zaplanowane</span><span class="published">Opublikowane</span><span class="problem">Problem</span>
           </div>
+          <div id="calendarGrid" class="calendar-grid"></div>
         </div>
-        <div class="calendar-weekdays">
-          <span>Pon</span><span>Wt</span><span>Śr</span><span>Czw</span><span>Pt</span><span>Sob</span><span>Nd</span>
+
+        <div id="terminarzPostsPane" class="terminarz-pane">
+          <div class="post-manager-head">
+            <div>
+              <span class="eyebrow">POST MANAGEMENT</span>
+              <h3>Posty i historia</h3>
+              <p>Przeglądaj przyszłe publikacje albo historię zaciągniętą z Meta. Zakres tej listy nie wpływa na kalendarz.</p>
+            </div>
+            <button id="scheduleHistorySync" class="button secondary" type="button">Odśwież dane z Meta</button>
+          </div>
+
+          <div class="post-manager-controls">
+            <div class="post-direction-tabs" id="postDirectionTabs">
+              <button class="active" data-post-direction="future" type="button">Nadchodzące</button>
+              <button data-post-direction="past" type="button">Historia</button>
+              <button data-post-direction="custom" type="button">Własny zakres</button>
+            </div>
+            <div class="post-range-tabs" id="postRangeTabs">
+              <button class="active" data-post-range="7" type="button">7 dni</button>
+              <button data-post-range="14" type="button">14 dni</button>
+              <button data-post-range="30" type="button">30 dni</button>
+              <button data-post-range="90" type="button">90 dni</button>
+            </div>
+            <div id="postCustomRange" class="schedule-custom-range" hidden>
+              <label>Od <input id="postRangeStart" type="date"></label>
+              <label>Do <input id="postRangeEnd" type="date"></label>
+            </div>
+            <label class="schedule-status-filter">Status
+              <select id="scheduleStatusFilter">
+                <option value="all">Wszystkie</option>
+                <option value="scheduled">Zaplanowane</option>
+                <option value="published">Opublikowane</option>
+                <option value="problem">Wymaga uwagi</option>
+                <option value="unscheduled">Bez terminu</option>
+              </select>
+            </label>
+          </div>
+
+          <div id="scheduleStats" class="schedule-stats"></div>
+          <div id="scheduleRangeSummary" class="schedule-range-summary"></div>
+          <div id="scheduleList" class="schedule-list"></div>
         </div>
-        <div id="calendarGrid" class="calendar-grid"></div>
       </section>
 
       <section id="libraryView" class="view">
@@ -559,7 +585,7 @@
   <script src="/static/review.js?v=20261109-copy-chat-v2"></script>
   <script src="/static/drive-library.js?v=20261031-ads1"></script>
   <script src="/static/quality-library.js?v=20261109-vision-v2"></script>
-  <script src="/static/visuals.js?v=20261109-range-v2"></script>
+  <script src="/static/visuals.js?v=20261109-terminarz-v3"></script>
   <script src="/static/onboarding.js?v=20261102-c3"></script>
   <script src="/static/first-use.js?v=20261107-acceptance-v1"></script>
   <script src="/static/facebook-history-ui.js?v=1"></script>
