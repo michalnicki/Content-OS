@@ -37,20 +37,33 @@ def build_calendar(db:Session,profile_id:str,month:str|None=None)->dict:
         Post.publish_at<grid_end
     ).order_by(Post.publish_at)).all()
     items=[]
+    now=local_now()
     for x in slots:
+        slot_status=x.status
+        # Planning slots are not proof of publication. A future slot can never
+        # render as PUBLISHED unless it is backed by a linked Post/Meta object.
+        if x.scheduled_for and x.scheduled_for>now and slot_status=="PUBLISHED":
+            slot_status="PLANNED"
         items.append({
             "kind":"slot","id":x.id,"post_id":x.post_id,"at":x.scheduled_for,
             "theme":x.theme,"format":x.format,"content_tier":x.content_tier,"platform":x.platform,
-            "status":x.status,"objective":x.objective,"lane":x.lane
+            "status":slot_status,"objective":x.objective,"lane":x.lane
         })
     for p in posts:
         if p.id in slot_post_ids:continue
+        confirmed_published=bool(
+            p.published_at or any(x.state=="PUBLISHED" for x in p.distributions)
+        )
+        display_status=p.status
+        if display_status=="PUBLISHED" and not confirmed_published:
+            display_status="SCHEDULED" if p.publish_at and p.publish_at>now else "PUBLISH_UNKNOWN"
         items.append({
             "kind":"post","id":p.id,"post_id":p.id,"at":p.publish_at,
             "theme":p.title or p.category or "Post","format":p.format,"content_tier":p.content_tier,
             "platform":"facebook" if '"facebook"' in (p.platforms or "") else "instagram",
-            "status":p.status,"objective":"","lane":"manual",
+            "status":display_status,"objective":"","lane":"manual",
             "meta_scheduled":any(x.state == "REMOTE_SCHEDULED" for x in p.distributions),
+            "published_confirmed":confirmed_published,
             "distributions":[distribution_service.serialize(x) for x in p.distributions],
         })
     # Imported history appears in the same calendar without turning remote
