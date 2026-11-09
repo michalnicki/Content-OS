@@ -818,7 +818,12 @@ function clearLibrarySelection(){librarySelection.clear();renderAssets();renderL
 
 function applyLibraryDensity(){
   const root=$('#assetGrid');
-  if(root)root.style.setProperty('--library-columns',String(libraryGridColumns));
+  if(root){
+    root.style.setProperty('--library-columns',String(libraryGridColumns));
+    root.style.gridTemplateColumns=libraryViewMode==='grid'
+      ? 'repeat('+libraryGridColumns+', minmax(0, 1fr))'
+      : '';
+  }
   const slider=$('#libraryDensity');
   if(slider&&Number(slider.value)!==libraryGridColumns)slider.value=String(libraryGridColumns);
   const label=$('#libraryDensityValue');
@@ -957,12 +962,6 @@ function renderShellStatus(){
   if(pendingDecisions){label.textContent='Czeka na Ciebie';detail.textContent=pendingDecisions+' propozycji do decyzji';return;}
   label.textContent='System online';detail.textContent=state.assets.length?state.assets.length+' materiałów w bibliotece':'Brak podpiętych mediów';
 }
-window.openAssetDetail=openAssetDetail;window.closeAssetDetail=closeAssetDetail;
-window.toggleLibrarySelection=toggleLibrarySelection;
-document.addEventListener('click',e=>{
-  const tab=e.target.closest?.('#libraryTabs button:not([disabled])');
-  if(tab){libraryFilter=tab.dataset.filter||'all';$$('#libraryTabs button').forEach(x=>x.classList.toggle('active',x===tab));renderAssets();}
-});
 async function setStatus(id,status){
   await api(`/api/posts/${id}/status`,{method:'PATCH',body:JSON.stringify({status})}); toast(status==='APPROVED'?'Zatwierdzone':'Status zmieniony'); await refresh();
 }
