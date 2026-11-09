@@ -685,6 +685,10 @@ let libraryFilter='all';
 let librarySearch='';
 let librarySort='newest';
 let libraryViewMode='grid';
+let libraryMediaFilter='all';
+let libraryAnalysisFilter='all';
+let libraryUsageFilter='all';
+let libraryQualityFilter='all';
 let activeLibraryAssetId=null;
 const librarySelection=new Set();
 
@@ -731,6 +735,16 @@ function visibleAssets(){
     return true;
   });
   if(librarySearch)rows=rows.filter(a=>assetSearchText(a).includes(librarySearch));
+  if(libraryMediaFilter!=='all')rows=rows.filter(a=>a.media_type===libraryMediaFilter);
+  if(libraryAnalysisFilter!=='all')rows=rows.filter(a=>assetAnalysisState(a).cls===libraryAnalysisFilter);
+  if(libraryUsageFilter!=='all')rows=rows.filter(a=>{
+    const used=assetUsageCount(a.id)>0;
+    return libraryUsageFilter==='used'?used:!used;
+  });
+  if(libraryQualityFilter!=='all'){
+    const min=Number(libraryQualityFilter||0);
+    rows=rows.filter(a=>Number(a.ai_score||0)>=min);
+  }
   rows=[...rows].sort((a,b)=>{
     if(librarySort==='quality')return Number(b.ai_score||-1)-Number(a.ai_score||-1);
     if(librarySort==='name')return String(a.filename||'').localeCompare(String(b.filename||''),'pl');
@@ -893,6 +907,20 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('#librarySort')?.addEventListener('change',e=>{librarySort=e.target.value||'newest';renderAssets();});
   $('#libraryGridView')?.addEventListener('click',()=>{libraryViewMode='grid';$('#libraryGridView').classList.add('active');$('#libraryListView')?.classList.remove('active');renderAssets();});
   $('#libraryListView')?.addEventListener('click',()=>{libraryViewMode='list';$('#libraryListView').classList.add('active');$('#libraryGridView')?.classList.remove('active');renderAssets();});
+  $('#libraryFiltersBtn')?.addEventListener('click',()=>{
+    const panel=$('#libraryFilterPanel');if(!panel)return;
+    panel.hidden=!panel.hidden;
+    $('#libraryFiltersBtn')?.setAttribute('aria-expanded',String(!panel.hidden));
+  });
+  $('#libraryMediaFilter')?.addEventListener('change',e=>{libraryMediaFilter=e.target.value||'all';renderAssets();});
+  $('#libraryAnalysisFilter')?.addEventListener('change',e=>{libraryAnalysisFilter=e.target.value||'all';renderAssets();});
+  $('#libraryUsageFilter')?.addEventListener('change',e=>{libraryUsageFilter=e.target.value||'all';renderAssets();});
+  $('#libraryQualityFilter')?.addEventListener('change',e=>{libraryQualityFilter=e.target.value||'all';renderAssets();});
+  $('#libraryClearFilters')?.addEventListener('click',()=>{
+    libraryMediaFilter='all';libraryAnalysisFilter='all';libraryUsageFilter='all';libraryQualityFilter='all';
+    for(const id of ['libraryMediaFilter','libraryAnalysisFilter','libraryUsageFilter','libraryQualityFilter']){const el=$('#'+id);if(el)el.value='all';}
+    renderAssets();
+  });
 });
 
 function renderShellStatus(){

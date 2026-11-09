@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Content OS</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261109-library-v2" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261109-library-toolbar-v3" />
   <link rel="stylesheet" href="/static/facebook-history.css?v=1" />
   <link rel="stylesheet" href="/static/review.css?v=20261109-copy-chat-v2" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
@@ -213,15 +213,38 @@
         </div>
 
         <div class="library-searchbar">
-          <input id="librarySearchInput" type="search" placeholder="Szukaj po nazwie, tagach, opisie AI...">
-          <select id="librarySort">
-            <option value="newest">Sortuj: Najnowsze</option>
-            <option value="quality">Sortuj: Jakość AI</option>
-            <option value="name">Sortuj: Nazwa</option>
-          </select>
-          <div class="library-view-toggle">
-            <button id="libraryGridView" class="active" type="button" title="Siatka">▦</button>
-            <button id="libraryListView" type="button" title="Lista">☰</button>
+          <input id="librarySearchInput" type="search" placeholder="Szukaj po opisie, scenie, obiekcie, tagach...">
+          <button id="libraryFiltersBtn" class="library-filter-button" type="button" aria-expanded="false" title="Filtry">☷</button>
+          <div id="libraryFilterPanel" class="library-filter-panel" hidden>
+            <label>Typ
+              <select id="libraryMediaFilter">
+                <option value="all">Wszystkie</option>
+                <option value="image">Zdjęcia</option>
+                <option value="video">Wideo</option>
+              </select>
+            </label>
+            <label>Analiza AI
+              <select id="libraryAnalysisFilter">
+                <option value="all">Wszystkie</option>
+                <option value="ready">Gotowe</option>
+                <option value="pending">Do analizy</option>
+              </select>
+            </label>
+            <label>Wykorzystanie
+              <select id="libraryUsageFilter">
+                <option value="all">Wszystkie</option>
+                <option value="used">Użyte</option>
+                <option value="unused">Nieużyte</option>
+              </select>
+            </label>
+            <label>Jakość
+              <select id="libraryQualityFilter">
+                <option value="all">Dowolna</option>
+                <option value="85">Q ≥ 85</option>
+                <option value="70">Q ≥ 70</option>
+              </select>
+            </label>
+            <button id="libraryClearFilters" class="button secondary" type="button">Wyczyść filtry</button>
           </div>
         </div>
 
@@ -251,7 +274,17 @@
           <main class="library-v2-main">
             <div class="library-main-toolbar">
               <strong id="libraryVisibleCount">0 zasobów</strong>
-              <div class="library-first-actions">
+              <div class="library-main-controls">
+                <select id="librarySort">
+                  <option value="newest">Sortuj: Najnowsze</option>
+                  <option value="quality">Sortuj: Jakość AI</option>
+                  <option value="name">Sortuj: Nazwa</option>
+                </select>
+                <span>Widok:</span>
+                <div class="library-view-toggle">
+                  <button id="libraryGridView" class="active" type="button" title="Siatka">▦</button>
+                  <button id="libraryListView" type="button" title="Lista">☰</button>
+                </div>
                 <button id="libraryGenerateBtn" class="button primary" type="button">✦ Generuj obraz</button>
               </div>
             </div>
@@ -579,7 +612,7 @@
       </section>
     </main>
   </div>
-  <script src="/static/app.js?v=20261109-updater-preflight-v1"></script>
+  <script src="/static/app.js?v=20261109-library-toolbar-v3"></script>
   <script src="/static/showcase.js?v=20261102-v2demo"></script>
   <script src="/static/review.js?v=20261109-acceptance-v5"></script>
   <script src="/static/drive-library.js?v=20261031-ads1"></script>
