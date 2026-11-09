@@ -2,7 +2,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.database import Base
-from app.models import Asset, Post, PostAsset, Profile, User, Workspace
+from app.models import Asset, Post, PostAsset, Profile, User, Workspace, WorkspaceRole
 from app.services import library_service
 from app.services.tenancy import TenantContext
 
@@ -19,7 +19,7 @@ def _seed(db):
     db.flush()
     db.add(Profile(id="p1", workspace_id="w1", name="Profile"))
     db.commit()
-    return TenantContext(user_id="u1", workspace_id="w1", role="OWNER")
+    return TenantContext(user_id="u1", workspace_id="w1", role=WorkspaceRole.OWNER.value)
 
 
 def test_delete_unused_asset_removes_library_record_but_not_source_file(tmp_path):
