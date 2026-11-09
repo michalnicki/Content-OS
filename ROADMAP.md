@@ -48,6 +48,14 @@
 - [ ] optional desktop wrapper
 
 
+## Active milestone — 2026-11-09
+
+**Rolling Autonomy / Content Orchestration is ACTIVE.**
+
+Core Daily Workflow v1 is acceptance-closed and now maintenance-only unless a regression blocks the active milestone.
+
+Current scope, architecture decisions and implementation order live in `docs/CURRENT_MILESTONE.md`. Read it before selecting new work.
+
 ## Canonical implementation order
 
 Detailed acceptance criteria and remaining work live in `docs/EXECUTION_PLAN.md`.
