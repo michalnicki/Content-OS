@@ -123,9 +123,7 @@ try:
         provider_grid.wait_for(state="visible")
         expect(provider_grid).to_contain_text("Demo Instagram")
         assert "Połączone" in provider_grid.inner_text()
-        comfy_card=page.locator("#comfyEngineCard")
-        comfy_card.wait_for(state="visible")
-        assert "Generuj asset przez ComfyUI" in comfy_card.inner_text()
+        assert page.locator("#comfyEngineCard").count() == 0
         page.locator("#configureIntegrationsBtn").click()
         page.locator("#onboardingModal").wait_for(state="visible")
         onboarding_text=page.locator("#onboardingRoot").inner_text()
@@ -177,7 +175,7 @@ try:
         mobile_provider_grid.wait_for(state="visible")
         expect(mobile_provider_grid).to_contain_text("Demo Instagram")
         assert "Połączone" in mobile_provider_grid.inner_text()
-        assert mobile.locator("#comfyEngineCard").is_visible()
+        assert mobile.locator("#comfyEngineCard").count() == 0
         assert not mobile_errors, mobile_errors
         mobile.screenshot(path="artifacts/ui-mobile.png",full_page=True)
 
