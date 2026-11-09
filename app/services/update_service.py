@@ -58,6 +58,13 @@ def _git(*args: str, timeout: int = 20) -> str:
     return result.stdout.strip()
 
 
+
+try:
+    RUNTIME_SHA = _git("rev-parse", "HEAD")
+except Exception:
+    RUNTIME_SHA = ""
+
+
 def _write_env_value(name: str, value: str) -> None:
     lines = ENV_FILE.read_text(encoding="utf-8-sig").splitlines() if ENV_FILE.exists() else []
     prefix = f"{name}="
@@ -104,45 +111,6 @@ def _write_progress(payload: dict[str, Any]) -> None:
     STATUS_FILE.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
-def _log_tail(limit: int = 4000) -> str:
-    try:
-        text = LOG_FILE.read_text(encoding="utf-8", errors="replace")
-        return text[-limit:]
-    except Exception:
-        return ""
-
-
-def _process_alive(pid: int | None) -> bool:
-    if not pid or pid <= 0:
-        return False
-    if os.name == "nt":
-        try:
-            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-            handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
-            if not handle:
-                return False
-            ctypes.windll.kernel32.CloseHandle(handle)
-            return True
-        except Exception:
-            return False
-    try:
-        os.kill(int(pid), 0)
-        return True
-    except OSError:
-        return False
-
-
-def _powershell_executable() -> str:
-    found = shutil.which("powershell.exe") or shutil.which("powershell")
-    if found:
-        return found
-    system_root = os.getenv("SystemRoot", r"C:\Windows")
-    candidate = Path(system_root) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
-    if candidate.is_file():
-        return str(candidate)
-    raise RuntimeError("Nie znaleziono powershell.exe potrzebnego do aktualizacji Content OS.")
-
-
 def _read_progress() -> dict[str, Any] | None:
     try:
         return json.loads(STATUS_FILE.read_text(encoding="utf-8-sig"))
@@ -181,6 +149,7 @@ def status(*, refresh_remote: bool = False) -> dict[str, Any]:
             "branch_match": branch_match,
             "dirty": dirty,
             "local_sha": local_sha,
+            "runtime_sha": RUNTIME_SHA,
             "remote_sha": remote_sha,
             "update_available": update_available,
             "can_apply": can_apply,
@@ -194,6 +163,7 @@ def status(*, refresh_remote: bool = False) -> dict[str, Any]:
             "branch_match": False,
             "dirty": False,
             "local_sha": "",
+            "runtime_sha": RUNTIME_SHA,
             "remote_sha": "",
             "update_available": False,
             "can_apply": False,
@@ -254,12 +224,18 @@ def launch_update() -> dict[str, Any]:
             )
         _write_progress({
             "state": "complete",
-            "message": "Content OS zaktualizowany do " + after_sha[:7] + ".",
+            "message": "Pliki Content OS zaktualizowane do " + after_sha[:7] + ". Czekam na restart backendu.",
             "before_sha": before_sha,
             "target_sha": target_sha,
             "sha": after_sha,
             "dependencies_changed": dependencies_changed,
         })
+        # Always force a Uvicorn reload after a successful pull. Git HEAD changing
+        # does not prove the already-running Python process loaded the new code.
+        try:
+            os.utime(ROOT / "app" / "main.py", None)
+        except Exception as exc:
+            raise RuntimeError(f"Pliki zostały zaktualizowane, ale nie udało się wymusić restartu backendu: {exc}") from exc
         return {
             "started": True,
             "completed": True,

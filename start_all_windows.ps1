@@ -221,6 +221,62 @@ function Start-CmdWindow([string]$Title, [string]$Command, [string]$WorkingDirec
     Start-Process -FilePath "cmd.exe" -ArgumentList @("/k", "title $Title && $Command") -WorkingDirectory $WorkingDirectory | Out-Null
 }
 
+function Stop-ContentOsBackend() {
+    $pidFile = Join-Path $Root ".runtime\backend.pid"
+    $candidatePid = 0
+
+    if (Test-Path $pidFile) {
+        try {
+            $candidatePid = [int](Get-Content -LiteralPath $pidFile -Raw).Trim()
+        } catch {
+            $candidatePid = 0
+        }
+    }
+
+    if ($candidatePid -le 0) {
+        try {
+            $listener = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction Stop | Select-Object -First 1
+            if ($listener) {
+                $candidatePid = [int]$listener.OwningProcess
+            }
+        } catch {
+            $candidatePid = 0
+        }
+    }
+
+    if ($candidatePid -le 0) {
+        return $false
+    }
+
+    try {
+        $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$candidatePid" -ErrorAction Stop
+        $current = $proc
+        $safePid = 0
+
+        for ($i = 0; $i -lt 5 -and $current; $i++) {
+            $cmd = [string]$current.CommandLine
+            if ($cmd -match "(?i)(run\.py|uvicorn)" -or ([string]$current.ExecutablePath).StartsWith((Join-Path $Root ".venv"), [System.StringComparison]::OrdinalIgnoreCase)) {
+                $safePid = [int]$current.ProcessId
+            }
+            if (-not $current.ParentProcessId -or $current.ParentProcessId -eq $current.ProcessId) { break }
+            $current = Get-CimInstance Win32_Process -Filter "ProcessId=$($current.ParentProcessId)" -ErrorAction SilentlyContinue
+        }
+
+        if ($safePid -le 0) {
+            Write-Host "[UPDATE] Nie zatrzymuję procesu PID $candidatePid, bo nie potwierdzono że to Content OS." -ForegroundColor Yellow
+            return $false
+        }
+
+        Write-Host "[UPDATE] Zatrzymuję starą instancję Content OS (PID $safePid)..." -ForegroundColor Cyan
+        & taskkill /PID $safePid /T /F | Out-Null
+        Start-Sleep -Milliseconds 800
+        return $true
+    } catch {
+        Write-Host "[UPDATE] Nie udało się zatrzymać starego backendu: $($_.Exception.Message)" -ForegroundColor Yellow
+        return $false
+    }
+}
+
 Write-Host ""
 Write-Host "=========================================="
 Write-Host "       Content OS - start wszystkiego"
@@ -234,11 +290,17 @@ if ($AutoUpdateOnStart -in @("1", "true", "yes", "on")) {
     if (Test-Path $Updater) {
         $CurrentBranch = (& git branch --show-current 2>$null).Trim()
         if ($LASTEXITCODE -eq 0 -and $CurrentBranch -eq $UpdateBranch) {
+            $BeforeUpdateSha = (& git rev-parse HEAD 2>$null).Trim()
             Write-Host "[UPDATE] Sprawdzam aktualizacje Content OS..." -ForegroundColor Cyan
             & powershell -NoProfile -ExecutionPolicy Bypass -File $Updater -Root $Root -Branch $UpdateBranch
             if ($LASTEXITCODE -ne 0) {
                 Write-Host "[UPDATE] Automatyczna aktualizacja pominieta. Startuje obecna wersje." -ForegroundColor Yellow
             } else {
+                $AfterUpdateSha = (& git rev-parse HEAD 2>$null).Trim()
+                if ($BeforeUpdateSha -and $AfterUpdateSha -and $BeforeUpdateSha -ne $AfterUpdateSha) {
+                    Write-Host "[UPDATE] Kod zmieniony: $($BeforeUpdateSha.Substring(0,7)) -> $($AfterUpdateSha.Substring(0,7))" -ForegroundColor Green
+                    [void](Stop-ContentOsBackend)
+                }
                 Write-Host "[OK] Aktualizacja startowa zakonczona." -ForegroundColor Green
             }
         } else {
