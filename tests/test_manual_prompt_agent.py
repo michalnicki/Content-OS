@@ -26,8 +26,10 @@ def db():
 
 def response(positive):
     result=Mock()
-    result.json.return_value={'choices':[{'message':{'content':json.dumps({
-        'items':[{'positive':positive,'negative':'no text'}], 'global_negative':'artifacts'})}}]}
+    result.json.return_value={'output':[{'type':'message','content':json.dumps({
+        'session_title':'Test session',
+        'items':[{'key':'shot-01','positive':positive,'negative':'no text','seed_hint':None,'notes':''}],
+        'global_negative':'artifacts'})}]}
     return result
 
 
@@ -39,9 +41,10 @@ def test_fresh_brief_profile_brand_context_and_final_debug(db, monkeypatch):
          patch('app.services.lmstudio_manager.unload_managed') as unload:
         a=prompt_agent.generate_manual(db,'food','Brief A: pasta','post',client_id='a')
         b=prompt_agent.generate_manual(db,'food','Brief B: cake','square',client_id='b')
-    first, second=[call.kwargs['json']['messages'] for call in lm.call_args_list]
-    assert len(first)==len(second)==2
-    context=json.loads(second[1]['content'])
+    first, second=[call.kwargs['json'] for call in lm.call_args_list]
+    assert first['reasoning']==second['reasoning']=='off'
+    assert first['store'] is second['store'] is False
+    context=json.loads(second['input'])
     assert context['profile']['tone']=='Natural'
     assert context['profile']['brand_kit']['brand_voice']=='Warm restaurant light'
     assert context['slot']['user_brief']=='Brief B: cake'
@@ -73,8 +76,10 @@ def test_no_lm_or_invalid_result_never_submits_to_comfy(db, monkeypatch, failure
 
 
 
-def test_prompt_agent_enforces_json_schema_and_auth(db, monkeypatch):
+def test_prompt_agent_uses_native_fast_path_and_auth(db, monkeypatch):
     monkeypatch.setenv('CONTENT_OS_PLANNER_MODEL','local-model')
+    monkeypatch.setenv('CONTENT_OS_PLANNER_BASE_URL','http://127.0.0.1:1234/v1')
+    monkeypatch.delenv('LM_STUDIO_NATIVE_BASE_URL',raising=False)
     monkeypatch.setenv('LM_STUDIO_API_TOKEN','secret-token')
     with patch.object(prompt_agent.httpx,'post',return_value=response('approved visual')) as lm, \
          patch.object(comfy_engine.comfyui_api,'queue_prompt',return_value={'prompt_id':'schema-test'}), \
@@ -83,14 +88,15 @@ def test_prompt_agent_enforces_json_schema_and_auth(db, monkeypatch):
         prompt_agent.generate_manual(db,'food','Brief cake','post',client_id='x')
 
     call=lm.call_args
+    assert call.args[0]=='http://127.0.0.1:1234/api/v1/chat'
     assert call.kwargs['headers']['Authorization']=='Bearer secret-token'
     payload=call.kwargs['json']
-    assert payload['response_format']['type']=='json_schema'
-    schema=payload['response_format']['json_schema']['schema']
-    assert schema['additionalProperties'] is False
-    assert schema['properties']['items']['minItems']==1
-    assert schema['properties']['items']['maxItems']==1
-    assert payload['max_tokens']==2200
+    assert payload['reasoning']=='off'
+    assert payload['store'] is False
+    assert payload['context_length']==8192
+    assert payload['max_output_tokens']==900
+    assert 'Brief cake' in payload['input']
+    assert 'response_format' not in payload
 
 
 def test_prompt_agent_error_keeps_real_cause(db, monkeypatch):
