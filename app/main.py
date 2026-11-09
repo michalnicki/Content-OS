@@ -1603,15 +1603,16 @@ def quality_batch(profile_id: str, limit: int = Query(10, ge=1, le=50),
     assets = db.scalars(select(Asset).where(
         Asset.profile_id == profile_id, Asset.media_type == "image"
     ).order_by(Asset.id).limit(1000)).all()
-    completed = skipped = 0
+    completed = skipped = attempted = 0
     errors = []
     for asset in assets:
-        if completed >= limit:
+        if attempted >= limit:
             break
         cached = json.loads(asset.tags or "[]")
         if isinstance(cached, dict) and cached.get("quality_version") == 1 and (not use_vision or cached.get("vision") is not None):
             skipped += 1
             continue
+        attempted += 1
         try:
             result = ai_quality.assess(asset, profile.description, use_vision)
             asset.tags = ai_quality.merge_quality_tags(asset, result)
@@ -1623,8 +1624,8 @@ def quality_batch(profile_id: str, limit: int = Query(10, ge=1, le=50),
         except Exception as exc:
             db.rollback()
             errors.append({"asset_id": asset.id, "error": str(exc)})
-    return {"profile_id": profile_id, "completed": completed, "skipped": skipped, "errors": errors,
-            "note": "Batch synchroniczny, maksymalnie 50 zdjęć na wywołanie."}
+    return {"profile_id": profile_id, "attempted": attempted, "completed": completed, "skipped": skipped, "errors": errors,
+            "note": "Batch synchroniczny, limit dotyczy prób analizy, maksymalnie 50 zdjęć na wywołanie."}
 
 
 @app.post("/api/quality/profile/{profile_id}/selected")
