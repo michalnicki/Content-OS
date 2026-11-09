@@ -1,0 +1,306 @@
+/* Interaction polish layer. Deliberately isolated from feature/domain styles. */
+
+/* Native select popup readability on Windows/light native menus. */
+select{color-scheme:dark}
+select option{
+  background:#11161b;
+  color:#edf2f7;
+}
+
+/* Library source badge must never collide with batch-select control. */
+.library-media-card .media-select{
+  top:8px!important;
+  right:8px!important;
+  left:auto!important;
+  bottom:auto!important;
+}
+.library-media-card .library-source-badge{
+  left:8px;
+  right:auto;
+  max-width:calc(100% - 52px);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+/* Sliding segmented-control indicator. */
+.ui-segmented-enhanced{
+  position:relative!important;
+  isolation:isolate;
+}
+.ui-segmented-enhanced>.ui-segment-indicator{
+  position:absolute;
+  z-index:0;
+  top:var(--ui-indicator-top,4px);
+  left:0;
+  width:0;
+  height:var(--ui-indicator-height,calc(100% - 8px));
+  border-radius:10px;
+  background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 78%,#fff));
+  box-shadow:0 7px 22px color-mix(in srgb,var(--accent) 16%,transparent),inset 0 1px rgba(255,255,255,.16);
+  transform:translateX(0);
+  transition:transform .32s cubic-bezier(.22,.72,.2,1),width .32s cubic-bezier(.22,.72,.2,1),opacity .18s ease;
+  pointer-events:none;
+}
+.ui-segmented-enhanced>button{
+  position:relative;
+  z-index:1;
+  transition:color .22s ease,transform .18s ease,background .22s ease!important;
+}
+.ui-segmented-enhanced>button.active{
+  background:transparent!important;
+  color:var(--accent-ink)!important;
+}
+.ui-segmented-enhanced>button:not(.active):hover{
+  transform:translateY(-1px);
+}
+
+/* Content movement without distracting perpetual motion. */
+.library-media-card{
+  will-change:transform;
+  transition:transform .24s cubic-bezier(.2,.72,.2,1),border-color .2s ease,box-shadow .24s ease!important;
+}
+.library-media-card:hover{
+  transform:translateY(-4px) scale(1.008)!important;
+  box-shadow:0 16px 38px rgba(0,0,0,.2);
+}
+.library-media-card:hover .library-media-visual img{
+  transform:scale(1.035);
+}
+.library-media-visual img{
+  transition:transform .42s cubic-bezier(.2,.72,.2,1),filter .25s ease;
+}
+.library-media-card.ui-card-enter{
+  animation:uiCardIn .34s cubic-bezier(.2,.72,.2,1) both;
+}
+@keyframes uiCardIn{
+  from{opacity:.25;transform:translateY(12px) scale(.985)}
+  to{opacity:1;transform:none}
+}
+
+.library-detail-pane{
+  transition:transform .34s cubic-bezier(.2,.72,.2,1),opacity .25s ease,box-shadow .3s ease,width .3s ease;
+}
+.library-detail-pane .library-detail-preview img{
+  transition:transform .45s cubic-bezier(.2,.72,.2,1);
+}
+.library-detail-pane:hover .library-detail-preview img{
+  transform:scale(1.012);
+}
+
+/* Double-click Library focus mode: use the real detail pane, do not duplicate data. */
+.library-focus-backdrop{
+  position:fixed;
+  z-index:410;
+  inset:0;
+  border:0;
+  background:rgba(3,5,7,.76);
+  backdrop-filter:blur(11px) saturate(.8);
+  animation:uiFadeIn .18s ease both;
+}
+.library-detail-pane.library-focus-mode{
+  position:fixed!important;
+  z-index:420!important;
+  top:50%!important;
+  left:50%!important;
+  right:auto!important;
+  bottom:auto!important;
+  width:min(920px,calc(100vw - 52px))!important;
+  max-height:min(88vh,960px)!important;
+  min-height:0!important;
+  overflow:auto!important;
+  transform:translate(-50%,-50%)!important;
+  border-radius:20px!important;
+  border-color:rgba(255,255,255,.13)!important;
+  background:rgba(12,16,20,.96)!important;
+  box-shadow:0 36px 120px rgba(0,0,0,.62),inset 0 1px rgba(255,255,255,.045)!important;
+  animation:uiFocusIn .28s cubic-bezier(.2,.72,.2,1) both;
+}
+.library-detail-pane.library-focus-mode .library-detail-preview{
+  max-height:62vh;
+}
+.library-detail-pane.library-focus-mode .library-detail-preview img{
+  object-fit:contain;
+}
+body.library-focus-open{
+  overflow:hidden;
+}
+@keyframes uiFocusIn{
+  from{opacity:0;transform:translate(-50%,calc(-50% + 18px)) scale(.975)}
+  to{opacity:1;transform:translate(-50%,-50%) scale(1)}
+}
+@keyframes uiFadeIn{from{opacity:0}to{opacity:1}}
+
+/* Calendar details are a centered decision modal, not a side drawer. */
+.calendar-modal.open{
+  display:block;
+}
+.calendar-modal .asset-modal-backdrop{
+  background:rgba(3,5,7,.74);
+  backdrop-filter:blur(10px);
+  animation:uiFadeIn .18s ease both;
+}
+.calendar-modal .calendar-drawer{
+  left:50%!important;
+  right:auto!important;
+  top:50%!important;
+  bottom:auto!important;
+  width:min(920px,calc(100vw - 52px))!important;
+  max-height:min(88vh,960px)!important;
+  border:1px solid rgba(255,255,255,.12)!important;
+  border-radius:20px!important;
+  transform:translate(-50%,-50%)!important;
+  background:rgba(12,16,20,.97)!important;
+  box-shadow:0 36px 120px rgba(0,0,0,.62)!important;
+  animation:uiFocusIn .28s cubic-bezier(.2,.72,.2,1) both;
+}
+.calendar-modal .calendar-detail-media{
+  max-height:52vh;
+  overflow:hidden;
+}
+.calendar-modal .calendar-detail-media img{
+  max-height:52vh;
+  object-fit:contain;
+}
+
+/* Drag-and-drop should feel physical. */
+.calendar-item[draggable="true"]{
+  transition:transform .2s cubic-bezier(.2,.72,.2,1),box-shadow .2s ease,opacity .2s ease,border-color .2s ease;
+}
+.calendar-item.dragging{
+  opacity:.72!important;
+  transform:scale(1.035) rotate(.35deg)!important;
+  box-shadow:0 20px 44px rgba(0,0,0,.35);
+  z-index:20;
+}
+.calendar-day{
+  transition:transform .2s cubic-bezier(.2,.72,.2,1),background .2s ease,box-shadow .2s ease;
+}
+.calendar-day.drag-over{
+  transform:scale(1.012);
+  box-shadow:inset 0 0 0 2px var(--accent-border),0 12px 30px rgba(0,0,0,.14)!important;
+}
+.schedule-row{
+  transition:transform .2s cubic-bezier(.2,.72,.2,1),border-color .18s ease,background .18s ease,box-shadow .2s ease!important;
+}
+.schedule-row:hover{
+  transform:translateX(4px);
+  box-shadow:0 10px 30px rgba(0,0,0,.13);
+}
+
+/* Profile / Brand Kit editor */
+.profile-edit-btn{
+  width:38px;
+  min-width:38px;
+  padding:0!important;
+  display:grid!important;
+  place-items:center;
+  font-size:15px;
+}
+.profile-editor-modal{
+  position:fixed;
+  z-index:520;
+  inset:0;
+  display:none;
+}
+.profile-editor-modal.open{display:block}
+.profile-editor-backdrop{
+  position:absolute;
+  inset:0;
+  border:0;
+  background:rgba(3,5,7,.78);
+  backdrop-filter:blur(12px);
+  animation:uiFadeIn .18s ease both;
+}
+.profile-editor-card{
+  position:absolute;
+  left:50%;
+  top:50%;
+  width:min(980px,calc(100vw - 52px));
+  max-height:min(90vh,980px);
+  overflow:auto;
+  transform:translate(-50%,-50%);
+  border:1px solid rgba(255,255,255,.12);
+  border-radius:22px;
+  background:linear-gradient(180deg,rgba(20,25,31,.98),rgba(12,16,20,.985));
+  box-shadow:0 40px 140px rgba(0,0,0,.64),inset 0 1px rgba(255,255,255,.05);
+  animation:uiFocusIn .28s cubic-bezier(.2,.72,.2,1) both;
+}
+.profile-editor-head{
+  position:sticky;
+  z-index:3;
+  top:0;
+  display:flex;
+  justify-content:space-between;
+  gap:18px;
+  align-items:flex-start;
+  padding:20px 22px 16px;
+  border-bottom:1px solid rgba(255,255,255,.075);
+  background:rgba(16,20,25,.93);
+  backdrop-filter:blur(16px);
+}
+.profile-editor-head h2{margin:4px 0 3px;font-size:22px}
+.profile-editor-head p{margin:0;color:var(--muted);font-size:11px}
+.profile-editor-close{
+  width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.1);
+  background:#12171c;color:#e7edf2;font-size:19px;cursor:pointer;
+}
+.profile-editor-content{
+  display:grid;
+  grid-template-columns:minmax(0,1.3fr) minmax(270px,.7fr);
+  gap:18px;
+  padding:20px 22px 24px;
+}
+.profile-editor-form{display:grid;gap:12px}
+.profile-editor-form label{display:grid;gap:6px;color:var(--muted);font-size:10px}
+.profile-editor-form input,.profile-editor-form textarea{
+  width:100%;box-sizing:border-box;background:#11161b;color:var(--text);
+  border:1px solid #2c353e;border-radius:10px;padding:10px 11px;font:inherit;
+}
+.profile-editor-form textarea{resize:vertical;min-height:96px}
+.profile-editor-colors,.profile-editor-fonts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.profile-editor-fonts{grid-template-columns:repeat(2,minmax(0,1fr))}
+.profile-editor-colors input[type="color"]{height:44px;padding:4px}
+.profile-editor-readonly{
+  display:grid;gap:5px;padding:10px 12px;border:1px solid #28313a;border-radius:11px;background:#101419;
+}
+.profile-editor-readonly span{font-size:8px;text-transform:uppercase;letter-spacing:.07em;color:#72808c}
+.profile-editor-readonly strong{font-size:12px}
+.profile-editor-preview{
+  position:sticky;top:83px;align-self:start;padding:14px;border:1px solid #28313a;border-radius:16px;background:#101419;
+}
+.profile-editor-preview-card{
+  min-height:290px;border-radius:15px;padding:22px;display:flex;flex-direction:column;justify-content:flex-end;
+  background:linear-gradient(160deg,var(--brand-primary,#f2a07b),var(--brand-secondary,#1e252b));
+  color:#fff;box-shadow:inset 0 1px rgba(255,255,255,.16);
+}
+.profile-editor-preview-card small{opacity:.8}
+.profile-editor-preview-card h3{font-size:26px;margin:8px 0 5px}
+.profile-editor-preview-card p{margin:0 0 18px;line-height:1.45}
+.profile-editor-preview-card span{
+  width:max-content;padding:8px 11px;border-radius:9px;background:var(--brand-accent,#c9f27b);color:#111;font-size:10px;font-weight:800;
+}
+.profile-editor-actions{
+  grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px;padding-top:4px;
+}
+.profile-editor-status{margin-right:auto;color:var(--muted);font-size:10px;align-self:center}
+
+@media(max-width:800px){
+  .profile-editor-content{grid-template-columns:1fr}
+  .profile-editor-preview{position:static}
+  .profile-editor-colors{grid-template-columns:1fr 1fr 1fr}
+  .calendar-modal .calendar-drawer,.library-detail-pane.library-focus-mode,.profile-editor-card{
+    width:calc(100vw - 24px)!important;
+    max-height:94vh!important;
+  }
+}
+@media(max-width:560px){
+  .profile-editor-colors,.profile-editor-fonts{grid-template-columns:1fr}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .ui-segmented-enhanced>.ui-segment-indicator,
+  .library-media-card,.schedule-row,.calendar-day,.calendar-item{
+    transition:none!important;
+  }
+}
