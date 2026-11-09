@@ -109,6 +109,11 @@ def process_batch(db:Session,profile_id:str,limit:int=16)->dict:
 
     done=[];errors=[]
     for asset in pending:
+        if asset.ai_score is not None and not _needs_vision(asset):
+            mark_done(asset)
+            db.commit()
+            done.append(asset.id)
+            continue
         asset.index_status="INDEXING"
         asset.index_error=""
         db.commit()
