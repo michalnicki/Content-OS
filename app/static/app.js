@@ -838,9 +838,31 @@ async function buildCalendarNow(){
   const btn=$('#buildCalendarBtn');if(!btn)return;
   btn.disabled=true;const previous=btn.textContent;btn.textContent='Sprawdzam…';
   try{
-    const status=await api('/api/autonomy/status');
-    if(!status.enabled){
-      toast('Autonomia globalna jest OFF. Włącz CONTENT_OS_AUTONOMY_ENABLED=true po preflight.');
+    const status=await api('/api/autonomy/status?profile_id='+encodeURIComponent(state.profileId));
+    const target=status.target||{};
+    if(!status.global_enabled||!target.profile_autonomy_enabled||!target.eligible){
+      const reasons=(target.reasons||[]);
+      const summary=reasons.length?reasons.join('\n'):'Profil nie jest gotowy do autonomicznego cyklu.';
+      showError(new Error(summary),{
+        title:'Autonomia nie może uruchomić cyklu',
+        context:'Review / Uzupełnij kalendarz',
+        message:summary,
+        action:'Content OS sprawdził globalny worker i politykę aktualnego profilu. Co najmniej jeden warunek nie jest spełniony.',
+        hint:'Otwórz System → Polityka profilu i Gotowość systemu. Szczegóły poniżej pokazują dokładnie, który poziom blokuje autonomię.',
+        technical:'Globalny worker: '+(status.global_enabled?'ON':'OFF')+
+          '\nAutonomia profilu: '+(target.profile_autonomy_enabled?'ON':'OFF')+
+          '\nProfil eligible: '+(target.eligible?'TAK':'NIE')+
+          '\nPowody: '+summary
+      });
+      return;
+    }
+    if(target.active){
+      toast('Ten profil ma już aktywny cykl.');
+      return;
+    }
+    const minimum=status.profiles?.minimum_days||21;
+    if((target.coverage_days||0)>=minimum){
+      toast('Kalendarz ma już wystarczające pokrycie.');
       return;
     }
     btn.textContent='Uruchamiam…';
@@ -852,7 +874,12 @@ async function buildCalendarNow(){
       const row=(result.profiles||[]).find(x=>x.profile_id===state.profileId);
       if(row?.active) toast('Ten profil ma już aktywny cykl.');
       else if((row?.coverage_days||0)>=(result.minimum_days||21)) toast('Kalendarz ma już wystarczające pokrycie.');
-      else toast('Nie utworzono nowego cyklu. Sprawdź Stan systemu.');
+      else showError(new Error('Autonomia nie utworzyła nowego cyklu mimo gotowego profilu.'),{
+        title:'Cykl nie został utworzony',
+        context:'Review / Uzupełnij kalendarz',
+        action:'Warunki wejściowe przeszły, ale replenish nie utworzył sesji.',
+        hint:'Otwórz System → Diagnostyka. Nie klikaj wielokrotnie, dopóki nie sprawdzimy stanu kolejki.'
+      });
     }
     await loadSessions();
     await refresh();
@@ -1290,7 +1317,7 @@ function renderProfileBootstrap(){
 
 async function saveProfilePolicy(){
   const formats=$$('.policyFormat').filter(x=>x.checked).map(x=>x.value);
-  if(!formats.length){toast('Wybierz co najmniej jeden format');return;}
+  if(!formats.length){showError(new Error('Wybierz co najmniej jeden format.'),{title:'Nie można zapisać polityki profilu',context:'System / Polityka profilu'});return;}
   const body={
     autonomy_enabled:$('#policyAutonomy').checked,
     publishing_enabled:$('#policyPublishing').checked,
@@ -1307,7 +1334,7 @@ async function saveProfilePolicy(){
     state.policy=await api('/api/profiles/'+state.profileId+'/policy',{method:'PATCH',body:JSON.stringify(body)});
     toast('Polityka profilu zapisana');
     await loadProfilePolicy();await loadIntegrations();
-  }catch(e){toast(e.message||'Nie udało się zapisać polityki');}
+  }catch(e){showError(e,{title:'Nie udało się zapisać polityki profilu',context:'System / Polityka profilu'});}
 }
 
 
