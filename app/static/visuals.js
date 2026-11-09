@@ -24,6 +24,91 @@ function statusClass(s=''){
   if(s.includes('error')||s.includes('gap')||s.includes('reject')||s.includes('unknown'))return 'problem';
   return 'planned';
 }
+
+let scheduleRangeMode='7';
+
+function scheduleBounds(){
+  const now=new Date(); now.setHours(0,0,0,0);
+  if(scheduleRangeMode==='custom'){
+    const startRaw=document.getElementById('scheduleRangeStart')?.value;
+    const endRaw=document.getElementById('scheduleRangeEnd')?.value;
+    const start=startRaw?new Date(startRaw+'T00:00:00'):now;
+    const end=endRaw?new Date(endRaw+'T23:59:59'):new Date(now.getTime()+6*86400000);
+    return {start,end};
+  }
+  const days=Number(scheduleRangeMode||7);
+  return {start:now,end:new Date(now.getTime()+(days-1)*86400000+86399999)};
+}
+
+function schedulePostBucket(post){
+  const status=String(post.status||'').toUpperCase();
+  const distribution=(post.distributions||[]).find(x=>x.platform==='facebook');
+  const remote=String(distribution?.state||'').toUpperCase();
+  if(status==='PUBLISHED'||remote==='PUBLISHED')return 'published';
+  if(['ERROR','PUBLISH_UNKNOWN','UNKNOWN'].includes(status)||['UNKNOWN','ERROR'].includes(remote))return 'problem';
+  if(['SCHEDULED','APPROVED'].includes(status)||remote==='REMOTE_SCHEDULED')return 'scheduled';
+  if(!post.publish_at&&['APPROVED','SCHEDULED'].includes(status))return 'unscheduled';
+  return 'other';
+}
+
+window.renderScheduleList=function(){
+  const root=document.getElementById('scheduleList');
+  const summary=document.getElementById('scheduleRangeSummary');
+  if(!root)return;
+  const {start,end}=scheduleBounds();
+  const filter=document.getElementById('scheduleStatusFilter')?.value||'all';
+  const rows=(state.posts||[])
+    .filter(p=>p.status!=='WAITING_FOR_HUMAN'&&p.status!=='REJECTED'&&p.status!=='ARCHIVED'&&p.status!=='CANCELLED')
+    .filter(p=>{
+      const bucket=schedulePostBucket(p);
+      if(filter!=='all'&&bucket!==filter)return false;
+      if(bucket==='unscheduled')return filter==='unscheduled'||filter==='all';
+      const at=p.publish_at?new Date(p.publish_at):null;
+      return at&&at>=start&&at<=end;
+    })
+    .sort((a,b)=>{
+      if(!a.publish_at&&!b.publish_at)return Number(b.id)-Number(a.id);
+      if(!a.publish_at)return 1;if(!b.publish_at)return -1;
+      return new Date(a.publish_at)-new Date(b.publish_at);
+    });
+
+  if(summary){
+    const fmt=d=>new Intl.DateTimeFormat('pl-PL',{day:'2-digit',month:'short'}).format(d);
+    summary.textContent=fmt(start)+' – '+fmt(end)+' · '+rows.length+' postów';
+  }
+  if(!rows.length){
+    root.innerHTML='<div class="schedule-empty">Brak postów w wybranym zakresie.</div>';
+    return;
+  }
+  root.innerHTML=rows.map(p=>{
+    const asset=(p.assets||[])[0];
+    const bucket=schedulePostBucket(p);
+    const when=p.publish_at?new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(p.publish_at)):'Bez terminu';
+    const thumb=asset?'<img src="/api/assets/'+asset.id+'/preview" alt="" loading="lazy">':'<div class="schedule-thumb-placeholder">•</div>';
+    return '<button class="schedule-row" type="button" onclick="openDailyPost('+p.id+')">'+
+      '<span class="schedule-thumb">'+thumb+'</span>'+
+      '<span class="schedule-main"><strong>'+esc(p.title||'Post')+'</strong><small>'+esc((p.caption||'').slice(0,110))+'</small></span>'+
+      '<span class="schedule-when">'+esc(when)+'</span>'+
+      '<span class="asset-state '+statusClass(bucket)+'">'+esc(dailyStateLabel(p.status))+'</span>'+
+    '</button>';
+  }).join('');
+};
+
+function bindScheduleControls(){
+  document.querySelectorAll('[data-schedule-range]').forEach(button=>{
+    button.addEventListener('click',()=>{
+      scheduleRangeMode=button.dataset.scheduleRange||'7';
+      document.querySelectorAll('[data-schedule-range]').forEach(x=>x.classList.toggle('active',x===button));
+      const custom=document.getElementById('scheduleCustomRange');
+      if(custom)custom.hidden=scheduleRangeMode!=='custom';
+      window.renderScheduleList?.();
+    });
+  });
+  document.getElementById('scheduleRangeStart')?.addEventListener('change',()=>window.renderScheduleList?.());
+  document.getElementById('scheduleRangeEnd')?.addEventListener('change',()=>window.renderScheduleList?.());
+  document.getElementById('scheduleStatusFilter')?.addEventListener('change',()=>window.renderScheduleList?.());
+}
+document.addEventListener('DOMContentLoaded',bindScheduleControls);
 window.renderVisualCalendar=function(){
   const data=state.calendar,root=document.getElementById('calendarGrid');
   if(!data||!root)return;
@@ -54,6 +139,7 @@ window.renderVisualCalendar=function(){
   }
   root.innerHTML=html;
   bindCalendarDragDrop(root);
+  window.renderScheduleList?.();
 };
 
 function sameClockOnDate(originalValue,dateKey){
