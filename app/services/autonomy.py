@@ -84,10 +84,12 @@ def ensure_replenishment(db:Session,dry_run:bool=False,workspace_id:str|None=Non
         status.append({"profile_id":profile.id,"coverage_days":coverage,"active":bool(active),"recent_cycle":recent})
     return {"enabled":True,"minimum_days":minimum,"created":created,"profiles":status,"dry_run":dry_run}
 
-def collect_external(db:Session,limit:int=4,workspace_id:str|None=None)->dict:
-    stmt=select(PipelineJob)
+def collect_external(db:Session,limit:int=4,workspace_id:str|None=None,operator_only:bool=False)->dict:
+    stmt=select(PipelineJob).join(ContentSession).where(ContentSession.status.notin_(["PAUSED", "CANCELLED"]))
     if workspace_id:
         stmt=stmt.join(Profile,Profile.id==PipelineJob.profile_id).where(Profile.workspace_id==workspace_id)
+    if operator_only:
+        stmt=stmt.where(ContentSession.kind=="content_run")
     jobs=db.scalars(stmt.where(
         PipelineJob.status=="WAITING_EXTERNAL",
         PipelineJob.job_type=="MEDIA_SELECT_OR_GENERATE"
@@ -169,9 +171,9 @@ def maintenance_index(db:Session,workspace_id:str|None=None)->dict|None:
             return result
     return None
 
-def tick(db:Session,workspace_id:str|None=None)->dict:
-    external=collect_external(db,workspace_id=workspace_id)
-    job=job_queue.claim_next(db,workspace_id=workspace_id)
+def tick(db:Session,workspace_id:str|None=None,operator_only:bool=False)->dict:
+    external=collect_external(db,workspace_id=workspace_id,operator_only=operator_only)
+    job=job_queue.claim_next(db,workspace_id=workspace_id,operator_only=operator_only)
     ran=None
     maintenance=None
     if job:
@@ -181,6 +183,6 @@ def tick(db:Session,workspace_id:str|None=None)->dict:
             ran={"job_id":job.id,"type":job.job_type,"error":str(exc)}
         session=db.get(ContentSession,job.session_id)
         if session:job_queue.refresh_session_status(db,session)
-    elif not external.get("pending"):
+    elif not operator_only and not external.get("pending"):
         maintenance=maintenance_index(db,workspace_id=workspace_id)
     return {"external":external,"ran":ran,"maintenance":maintenance}
