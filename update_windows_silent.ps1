@@ -25,43 +25,43 @@ try {
     Write-Status "checking" "Sprawdzam repozytorium..."
 
     $currentBranch = (git branch --show-current).Trim()
-    if ($LASTEXITCODE -ne 0) { throw "Nie udało się odczytać aktualnego brancha." }
+    if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie odczytac aktualnego brancha." }
     if ($currentBranch -ne $Branch) {
-        throw "Aktualizacja działa tylko na branchu '$Branch'. Aktualny branch: '$currentBranch'."
+        throw "Aktualizacja dziala tylko na branchu '$Branch'. Aktualny branch: '$currentBranch'."
     }
 
     $dirty = git status --porcelain
-    if ($LASTEXITCODE -ne 0) { throw "Nie udało się sprawdzić lokalnych zmian." }
+    if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie sprawdzic lokalnych zmian." }
     if ($dirty) {
-        throw "Repozytorium ma lokalne zmiany. Aktualizacja została zatrzymana."
+        throw "Repozytorium ma lokalne zmiany. Aktualizacja zostala zatrzymana."
     }
 
-    Write-Status "fetching" "Pobieram najnowszą wersję..."
+    Write-Status "fetching" "Pobieram najnowsza wersje..."
     git fetch origin $Branch
-    if ($LASTEXITCODE -ne 0) { throw "git fetch nie powiódł się." }
+    if ($LASTEXITCODE -ne 0) { throw "git fetch nie powiodl sie." }
 
     $before = (git rev-parse HEAD).Trim()
     $remote = (git rev-parse "origin/$Branch").Trim()
 
     if ($before -eq $remote) {
-        Write-Status "up_to_date" "Content OS jest już aktualny." $before
+        Write-Status "up_to_date" "Content OS jest juz aktualny." $before
         exit 0
     }
 
     git merge-base --is-ancestor $before $remote
     if ($LASTEXITCODE -ne 0) {
-        throw "Lokalny branch nie jest prostym przodkiem origin/$Branch. Aktualizacja wymaga ręcznego sprawdzenia."
+        throw "Lokalny branch nie jest prostym przodkiem origin/$Branch. Aktualizacja wymaga recznego sprawdzenia."
     }
 
-    Write-Status "updating" "Aktualizuję Content OS..."
+    Write-Status "updating" "Aktualizuje Content OS..."
     git pull --ff-only origin $Branch
-    if ($LASTEXITCODE -ne 0) { throw "git pull --ff-only nie powiódł się." }
+    if ($LASTEXITCODE -ne 0) { throw "git pull --ff-only nie powiodl sie." }
 
     $python = Join-Path $Root ".venv\Scripts\python.exe"
     if (Test-Path $python) {
-        Write-Status "dependencies" "Sprawdzam zależności..."
+        Write-Status "dependencies" "Sprawdzam zaleznosci..."
         & $python -m pip install -r (Join-Path $Root "requirements.txt") --disable-pip-version-check | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "Aktualizacja zależności nie powiodła się." }
+        if ($LASTEXITCODE -ne 0) { throw "Aktualizacja zaleznosci nie powiodla sie." }
     }
 
     $after = (git rev-parse HEAD).Trim()
@@ -75,7 +75,7 @@ try {
         (Get-Item $mainPy).LastWriteTime = Get-Date
     }
 
-    Write-Status "complete" "Aktualizacja zakończona. Przeładowuję Content OS..." $after
+    Write-Status "complete" "Aktualizacja zakonczona. Przeladowuje Content OS..." $after
 } catch {
     Write-Status "error" $_.Exception.Message
     exit 1
