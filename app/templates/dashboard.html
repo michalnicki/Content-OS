@@ -4,9 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Content OS</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261109-errors-v1" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261109-schedule-v1" />
   <link rel="stylesheet" href="/static/facebook-history.css?v=1" />
-  <link rel="stylesheet" href="/static/review.css?v=20261031-ads1" />
+  <link rel="stylesheet" href="/static/review.css?v=20261109-review-v3" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/showcase.css?v=20261102-v2demo" />
   <link rel="stylesheet" href="/static/first-use.css?v=1" />
@@ -17,7 +17,7 @@
       <div class="brand">CONTENT <span>OS</span></div>
       <nav>
         <button class="nav active" data-view="dashboard"><span class="nav-icon">◈</span><span>Review</span></button>
-        <button class="nav" data-view="calendar"><span class="nav-icon">▦</span><span>Kalendarz</span></button>
+        <button class="nav" data-view="calendar"><span class="nav-icon">▦</span><span>Terminarz</span></button>
         <button class="nav" data-view="library"><span class="nav-icon">▧</span><span>Biblioteka</span></button>
         <button class="nav" data-view="analytics"><span class="nav-icon">⌁</span><span>Analityka</span></button>
         <button class="nav" data-view="ads" title="Moduł w budowie, część funkcji wymaga integracji Ads"><span class="nav-icon">◎</span><span>Ads (beta)</span></button>
@@ -41,7 +41,7 @@
     </aside>
     <div class="mobile-nav">
       <button class="nav active" data-view="dashboard"><span>◈</span><small>Review</small></button>
-      <button class="nav" data-view="calendar"><span>▦</span><small>Kalendarz</small></button>
+      <button class="nav" data-view="calendar"><span>▦</span><small>Terminarz</small></button>
       <button class="nav" data-view="library"><span>▧</span><small>Biblioteka</small></button>
       <button class="nav" data-view="analytics"><span>⌁</span><small>Analityka</small></button>
       <button class="nav" data-view="ads"><span>◎</span><small>Ads</small></button>
@@ -109,15 +109,12 @@
           <div>
             <span class="eyebrow">HUMAN CHECKPOINT</span>
             <h2>Review</h2>
-            <p>Gotowe propozycje i aktualny stan produkcji w jednym miejscu.</p>
+            <p>Jedna propozycja na ekranie. Odrzuć, edytuj albo zaakceptuj i przejdź dalej.</p>
           </div>
           <div class="review-summary">
             <span><strong id="waitingCount">0</strong> do decyzji</span>
-            <span><strong id="scheduledCount">0</strong> zaplanowane</span>
-            <span><strong id="publishedCount">0</strong> opublikowane</span>
           </div>
         </div>
-        <div id="manualPostQueue" class="queue"></div>
         <div id="queue" class="queue"></div>
       </section>
 
@@ -130,7 +127,7 @@
 
       <section id="calendarView" class="view">
         <div class="calendar-hero">
-          <div><span class="eyebrow">EDITORIAL CONTROL</span><h2>Kalendarz</h2><p>Plan, produkcja, Review i publikacja w jednej osi czasu.</p></div>
+          <div><span class="eyebrow">PUBLISHING CONTROL</span><h2>Terminarz</h2><p>Tu zarządzasz tym, co już zatwierdzone, zaplanowane, opublikowane albo wymaga obsługi.</p></div>
           <div class="calendar-toolbar">
             <button id="calendarPrev" class="button secondary">←</button>
             <button id="calendarToday" class="button secondary">Dzisiaj</button>
@@ -138,8 +135,36 @@
             <button id="calendarNext" class="button secondary">→</button>
           </div>
         </div>
-        <div class="calendar-legend">
-          <span class="planned">Plan</span><span class="production">Produkcja</span><span class="review">Review</span><span class="scheduled">Zaplanowane</span><span class="published">Opublikowane</span><span class="problem">Problem</span>
+
+        <div class="schedule-controls">
+          <div class="schedule-range-tabs" id="scheduleRangeTabs">
+            <button class="active" data-schedule-range="7" type="button">7 dni</button>
+            <button data-schedule-range="14" type="button">14 dni</button>
+            <button data-schedule-range="30" type="button">30 dni</button>
+            <button data-schedule-range="custom" type="button">Własny zakres</button>
+          </div>
+          <div id="scheduleCustomRange" class="schedule-custom-range" hidden>
+            <label>Od <input id="scheduleRangeStart" type="date"></label>
+            <label>Do <input id="scheduleRangeEnd" type="date"></label>
+          </div>
+          <label class="schedule-status-filter">Status
+            <select id="scheduleStatusFilter">
+              <option value="all">Wszystkie</option>
+              <option value="scheduled">Zaplanowane</option>
+              <option value="published">Opublikowane</option>
+              <option value="problem">Wymaga uwagi</option>
+              <option value="unscheduled">Bez terminu</option>
+            </select>
+          </label>
+        </div>
+        <div id="scheduleRangeSummary" class="schedule-range-summary"></div>
+        <div id="scheduleList" class="schedule-list"></div>
+
+        <div class="schedule-month-head">
+          <div><span class="eyebrow">WIDOK MIESIĄCA</span><h3>Plan na osi czasu</h3></div>
+          <div class="calendar-legend">
+            <span class="planned">Plan</span><span class="production">Produkcja</span><span class="review">Review</span><span class="scheduled">Zaplanowane</span><span class="published">Opublikowane</span><span class="problem">Problem</span>
+          </div>
         </div>
         <div class="calendar-weekdays">
           <span>Pon</span><span>Wt</span><span>Śr</span><span>Czw</span><span>Pt</span><span>Sob</span><span>Nd</span>
@@ -490,12 +515,12 @@
       </section>
     </main>
   </div>
-  <script src="/static/app.js?v=20261109-errors-v1"></script>
+  <script src="/static/app.js?v=20261109-review-schedule-v1"></script>
   <script src="/static/showcase.js?v=20261102-v2demo"></script>
-  <script src="/static/review.js?v=20261031-ads1"></script>
+  <script src="/static/review.js?v=20261109-review-v3"></script>
   <script src="/static/drive-library.js?v=20261031-ads1"></script>
   <script src="/static/quality-library.js?v=20261109-vision-v2"></script>
-  <script src="/static/visuals.js?v=20261107-acceptance-v1"></script>
+  <script src="/static/visuals.js?v=20261109-schedule-v1"></script>
   <script src="/static/onboarding.js?v=20261102-c3"></script>
   <script src="/static/first-use.js?v=20261107-acceptance-v1"></script>
   <script src="/static/facebook-history-ui.js?v=1"></script>
