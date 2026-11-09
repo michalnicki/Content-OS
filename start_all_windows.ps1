@@ -41,6 +41,134 @@ function Test-Endpoint([string]$Url) {
     }
 }
 
+function Get-LmHeaders() {
+    $headers = @{}
+    $token = Get-Config "LM_STUDIO_API_TOKEN" ""
+    if ($token) {
+        $headers["Authorization"] = "Bearer $token"
+    }
+    return $headers
+}
+
+function Get-LmModels([string]$NativeBase) {
+    try {
+        $response = Invoke-RestMethod -Method Get -Uri "$NativeBase/api/v1/models" -Headers (Get-LmHeaders) -TimeoutSec 15
+    } catch {
+        throw "LM Studio odpowiada, ale nie udalo sie odczytac /api/v1/models. Content OS wymaga LM Studio 0.4+ z native REST API. Szczegoly: $($_.Exception.Message)"
+    }
+    if ($null -eq $response.models) {
+        throw "LM Studio /api/v1/models zwrocil nieoczekiwany format odpowiedzi."
+    }
+    return @($response.models)
+}
+
+function Test-LmModelLoaded($Model, [string]$RequestedName) {
+    if (-not $Model) { return $false }
+    $key = [string]$Model.key
+    foreach ($instance in @($Model.loaded_instances)) {
+        $instanceId = [string]$instance.id
+        if ($key -eq $RequestedName -or $instanceId -eq $RequestedName) {
+            return $true
+        }
+    }
+    return $false
+}
+
+function Set-DotEnvValue([string]$Path, [string]$Name, [string]$Value) {
+    $lines = @()
+    if (Test-Path $Path) {
+        $lines = @(Get-Content -LiteralPath $Path)
+    }
+
+    $escapedName = [Regex]::Escape($Name)
+    $replacement = "$Name=$Value"
+    $updated = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match "^\s*$escapedName\s*=") {
+            $lines[$i] = $replacement
+            $updated = $true
+            break
+        }
+    }
+
+    if (-not $updated) {
+        if ($lines.Count -gt 0 -and $lines[-1].Trim()) {
+            $lines += ""
+        }
+        $lines += $replacement
+    }
+
+    Set-Content -LiteralPath $Path -Value $lines -Encoding UTF8
+}
+
+function Ensure-PlannerModel([string]$NativeBase) {
+    $models = @(Get-LmModels $NativeBase)
+    $llms = @($models | Where-Object { [string]$_.type -eq "llm" })
+    if ($llms.Count -eq 0) {
+        throw "LM Studio nie ma zadnego dostepnego modelu LLM. Pobierz model w LM Studio i uruchom start_all ponownie."
+    }
+
+    $requested = (Get-Config "CONTENT_OS_PLANNER_MODEL" "").Trim()
+
+    if (-not $requested) {
+        $loadedLlms = @($llms | Where-Object { @($_.loaded_instances).Count -gt 0 })
+
+        if ($loadedLlms.Count -eq 1) {
+            $requested = [string]$loadedLlms[0].key
+        } elseif ($loadedLlms.Count -eq 0 -and $llms.Count -eq 1) {
+            $requested = [string]$llms[0].key
+        } else {
+            $choices = ($llms | ForEach-Object {
+                $state = if (@($_.loaded_instances).Count -gt 0) { "loaded" } else { "available" }
+                " - $($_.key) [$state]"
+            }) -join [Environment]::NewLine
+            throw "CONTENT_OS_PLANNER_MODEL nie jest ustawiony, a LM Studio ma kilka mozliwych modeli. Wybierz model planujacy w .env. Dostepne modele:`n$choices"
+        }
+
+        Set-DotEnvValue (Join-Path $Root ".env") "CONTENT_OS_PLANNER_MODEL" $requested
+        Write-Host "[CONFIG] Ustawiono CONTENT_OS_PLANNER_MODEL=$requested w .env" -ForegroundColor Yellow
+    }
+
+    $matching = @($llms | Where-Object {
+        ([string]$_.key -eq $requested) -or
+        (@($_.loaded_instances | Where-Object { [string]$_.id -eq $requested }).Count -gt 0)
+    })
+
+    if ($matching.Count -eq 0) {
+        $available = ($llms | ForEach-Object { [string]$_.key }) -join ", "
+        throw "Skonfigurowany CONTENT_OS_PLANNER_MODEL='$requested' nie istnieje w LM Studio. Dostepne LLM: $available"
+    }
+
+    foreach ($model in $matching) {
+        if (Test-LmModelLoaded $model $requested) {
+            Write-Host "[OK] Model planujacy jest zaladowany: $requested" -ForegroundColor Green
+            return
+        }
+    }
+
+    Write-Host "[LOAD] Ladowanie modelu planujacego: $requested" -ForegroundColor Cyan
+    try {
+        $payload = @{ model = $requested; flash_attention = $true; echo_load_config = $true } | ConvertTo-Json
+        Invoke-RestMethod -Method Post -Uri "$NativeBase/api/v1/models/load" -Headers (Get-LmHeaders) -ContentType "application/json" -Body $payload -TimeoutSec 180 | Out-Null
+    } catch {
+        throw "Nie udalo sie zaladowac modelu planujacego '$requested' w LM Studio. Szczegoly: $($_.Exception.Message)"
+    }
+
+    $modelsAfterLoad = @(Get-LmModels $NativeBase)
+    $verified = @($modelsAfterLoad | Where-Object {
+        ([string]$_.type -eq "llm") -and
+        (([string]$_.key -eq $requested) -or (@($_.loaded_instances | Where-Object { [string]$_.id -eq $requested }).Count -gt 0))
+    })
+    foreach ($model in $verified) {
+        if (Test-LmModelLoaded $model $requested) {
+            Write-Host "[OK] Model planujacy zaladowany: $requested" -ForegroundColor Green
+            return
+        }
+    }
+
+    throw "LM Studio zakonczyl zadanie ladowania, ale model '$requested' nadal nie jest widoczny jako loaded. Content OS nie zostanie uruchomiony."
+}
+
 function Wait-Endpoint([string]$Name, [string]$Url, [int]$TimeoutSeconds) {
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
@@ -75,6 +203,14 @@ $env:CONTENT_OS_LMSTUDIO_MODEL_MANAGEMENT = "true"
 
 $PlannerBase = (Get-Config "CONTENT_OS_PLANNER_BASE_URL" "http://127.0.0.1:1234/v1").TrimEnd("/")
 $LmHealth = "$PlannerBase/models"
+$LmNativeBase = (Get-Config "LM_STUDIO_NATIVE_BASE_URL" "").TrimEnd("/")
+if (-not $LmNativeBase) {
+    if ($PlannerBase.EndsWith("/v1")) {
+        $LmNativeBase = $PlannerBase.Substring(0, $PlannerBase.Length - 3).TrimEnd("/")
+    } else {
+        $LmNativeBase = $PlannerBase
+    }
+}
 
 if (Test-Endpoint $LmHealth) {
     Write-Host "[OK] LM Studio juz dziala." -ForegroundColor Green
@@ -98,6 +234,10 @@ if (Test-Endpoint $LmHealth) {
     }
     Wait-Endpoint "LM Studio" $LmHealth 90
 }
+
+# Readiness gate: a listening LM Studio server is not enough.
+# Content OS must have one unambiguous planner model configured and loaded.
+Ensure-PlannerModel $LmNativeBase
 
 $ComfyBase = (Get-Config "COMFYUI_URL" "http://127.0.0.1:8188").TrimEnd("/")
 $ComfyHealth = "$ComfyBase/system_stats"
