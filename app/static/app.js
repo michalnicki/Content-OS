@@ -126,6 +126,13 @@ function renderUpdateStatus(data){
     if(apply)apply.disabled=true;
     return;
   }
+  if(data?.local_sha&&data?.runtime_sha&&data.local_sha!==data.runtime_sha){
+    text.textContent='Pliki są zaktualizowane, ale backend nadal działa na starszej wersji.';
+    badge.textContent='restart wymagany';
+    if(detail)detail.textContent='Pliki '+shortSha(data.local_sha)+' · backend '+shortSha(data.runtime_sha)+'. Uruchom ponownie Content OS.';
+    if(apply){apply.disabled=true;apply.textContent='Restart wymagany';}
+    return;
+  }
   if(!data?.branch_match){
     text.textContent='Automatyczna aktualizacja jest wstrzymana na tym branchu.';
     badge.textContent=data?.current_branch||'branch';
