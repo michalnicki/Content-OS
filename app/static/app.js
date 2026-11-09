@@ -20,7 +20,65 @@ async function api(url, options={}) {
   }
   return res.status===204 ? null : res.json();
 }
-function toast(msg){ const el=$('#toast'); el.textContent=msg; el.classList.add('show'); setTimeout(()=>el.classList.remove('show'),2600); }
+function toast(msg){ const el=$('#toast'); if(!el)return; el.textContent=msg; el.classList.add('show'); setTimeout(()=>el.classList.remove('show'),2600); }
+
+function classifyError(message=''){
+  const text=String(message||'').trim();
+  const lower=text.toLowerCase();
+  let action='Funkcja nie mogła dokończyć operacji.';
+  let hint='Zamknij okno, popraw wskazany problem i spróbuj ponownie.';
+  if(lower.includes('lm studio')||lower.includes('model')||lower.includes('vision')){
+    action='Lokalny model AI nie jest gotowy albo jego konfiguracja jest niepoprawna.';
+    hint='Sprawdź LM Studio i konfigurację modelu w System. Po naprawie ponów operację.';
+  }else if(lower.includes('comfy')){
+    action='ComfyUI nie odpowiedziało poprawnie albo generowanie nie mogło wystartować.';
+    hint='Sprawdź ComfyUI i jego job/logi, a potem ponów generowanie.';
+  }else if(lower.includes('facebook')||lower.includes('meta')||lower.includes('provider')){
+    action='Operacja na połączonym koncie Meta/Facebook nie została potwierdzona.';
+    hint='Sprawdź połączenie, wybraną stronę i stan obiektu w Meta Business Suite. Nie ponawiaj publikacji w ciemno.';
+  }else if(lower.includes('permission')||lower.includes('uprawnie')){
+    action='Brakuje wymaganych uprawnień do wykonania tej operacji.';
+    hint='Sprawdź połączenie konta i zakres uprawnień w System.';
+  }else if(lower.includes('network')||lower.includes('fetch')||lower.includes('połączyć')||lower.includes('odpowied')){
+    action='Content OS nie może skontaktować się z wymaganym serwisem.';
+    hint='Sprawdź, czy lokalne usługi działają i czy połączenie sieciowe jest dostępne.';
+  }
+  return {action,hint};
+}
+
+function showError(error, options={}){
+  const dialog=$('#errorDialog'); if(!dialog)return;
+  const raw=error instanceof Error ? (error.message||String(error)) : String(error||'Nieznany błąd');
+  const title=options.title||'Nie udało się wykonać operacji';
+  const classified=classifyError(raw);
+  $('#errorDialogTitle').textContent=title;
+  $('#errorDialogMessage').textContent=options.message||raw;
+  $('#errorDialogAction').textContent=options.action||classified.action;
+  $('#errorDialogHint').textContent=options.hint||classified.hint;
+  const technical=[options.context?('Kontekst: '+options.context):'',raw,options.technical||''].filter(Boolean).join('\n\n');
+  $('#errorDialogTechnical').textContent=technical;
+  $('#errorDialogDetails').open=false;
+  dialog.hidden=false;
+  document.body.classList.add('error-dialog-open');
+  setTimeout(()=>$('#errorDialogClose')?.focus(),0);
+}
+
+function closeError(){
+  const dialog=$('#errorDialog'); if(dialog)dialog.hidden=true;
+  document.body.classList.remove('error-dialog-open');
+}
+window.showError=showError;
+window.closeError=closeError;
+
+document.addEventListener('DOMContentLoaded',()=>{
+  $('#errorDialogClose')?.addEventListener('click',closeError);
+  $('#errorDialogCopy')?.addEventListener('click',async()=>{
+    const text=$('#errorDialogTechnical')?.textContent||'';
+    try{await navigator.clipboard.writeText(text);toast('Skopiowano szczegóły błędu');}
+    catch(_){$('#errorDialogDetails').open=true;}
+  });
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#errorDialog')?.hidden)closeError();});
+});
 
 function applyTheme(name){
   const allowed=['soft-ember','sage-berry','terracotta-calm','indigo-mist'];
@@ -234,7 +292,7 @@ async function generateAdsRecommendations(){
     const result=await api('/api/ads/'+encodeURIComponent(state.profileId)+'/recommendations/generate?platform=meta&days=30&limit=12',{method:'POST'});
     toast((result.created||[]).length?'Dodano '+result.created.length+' rekomendacji paid':'Brak nowych kandydatów spełniających warunki');
     await refresh();
-  }catch(e){toast(e.message||'Nie udało się wygenerować rekomendacji Ads');}
+  }catch(e){showError(e,{title:'Nie udało się wygenerować rekomendacji Ads',context:'Ads'});}
   finally{if(btn){btn.disabled=false;btn.textContent='Znajdź kandydatów do promocji';}}
 }
 
@@ -254,7 +312,7 @@ async function saveAdsPolicy(){
     await api('/api/ads/'+encodeURIComponent(state.profileId)+'/policy',{method:'PATCH',body:JSON.stringify(body)});
     toast('Limity Ads zapisane');
     await refresh();
-  }catch(e){toast(e.message||'Nie udało się zapisać polityki Ads');}
+  }catch(e){showError(e,{title:'Nie udało się zapisać ustawień Ads',context:'Ads'});}
 }
 
 async function decideAdsRecommendation(id,decision){
@@ -262,7 +320,7 @@ async function decideAdsRecommendation(id,decision){
     const result=await api('/api/ads/recommendations/'+id+'/decision',{method:'POST',body:JSON.stringify({decision,note:''})});
     toast(decision==='APPROVE'?(result.external_action==='NOT_EXECUTED'?'Test zatwierdzony. Zewnętrzny write pozostaje wyłączony.':'Test zatwierdzony'):'Rekomendacja odrzucona');
     await refresh();
-  }catch(e){toast(e.message||'Nie udało się zapisać decyzji');}
+  }catch(e){showError(e,{title:'Nie udało się zapisać decyzji',context:'Ads'});}
 }
 window.decideAdsRecommendation=decideAdsRecommendation;
 
@@ -322,7 +380,7 @@ async function sendChat(){
     $('#aiThinking')?.remove();
     state.chat=state.chat.filter(m=>m.id);
     renderChat();
-    toast(e.message||'Błąd OpenAI API');
+    showError(e,{title:'AI Chat nie odpowiedział',context:'AI Chat'});
     console.error(e);
   }finally{
     input.disabled=!state.aiStatus?.connected; $('#chatSendBtn').disabled=!state.aiStatus?.connected; input.focus();
@@ -364,11 +422,11 @@ function renderQueue(groups){
 }
 async function approveReviewOption(id){
   try{await api('/api/review/options/'+id+'/approve',{method:'POST'});toast('Wariant zatwierdzony');await refresh();}
-  catch(e){toast(e.message||'Nie udało się zatwierdzić');}
+  catch(e){showError(e,{title:'Nie udało się zatwierdzić propozycji',context:'Review'});}
 }
 async function rejectReviewOption(id){
   try{await api('/api/review/options/'+id+'/reject',{method:'POST'});toast('Wariant odrzucony');await refresh();}
-  catch(e){toast(e.message||'Nie udało się odrzucić');}
+  catch(e){showError(e,{title:'Nie udało się odrzucić propozycji',context:'Review'});}
 }
 async function regenerateReviewCopy(id){
   try{
@@ -376,7 +434,7 @@ async function regenerateReviewCopy(id){
     await api('/api/review/options/'+id+'/regenerate-copy',{method:'POST'});
     await refresh();
     toast('Dodano nowe copy dla tej samej kreacji');
-  }catch(e){toast(e.message||'Nie udało się wygenerować nowego copy');}
+  }catch(e){showError(e,{title:'Nie udało się wygenerować nowego copy',context:'Review'});}
 }
 async function editReviewCopy(id,current){
   const caption=prompt('Edytuj copy',current||'');
@@ -386,7 +444,7 @@ async function editReviewCopy(id,current){
   try{
     await api('/api/review/options/'+id,{method:'PATCH',body:JSON.stringify({caption:clean,note:'Manual edit in Review'})});
     await refresh();toast('Copy zapisane');
-  }catch(e){toast(e.message||'Nie udało się zapisać copy');}
+  }catch(e){showError(e,{title:'Nie udało się zapisać copy',context:'Review'});}
 }
 window.approveReviewOption=approveReviewOption;
 window.rejectReviewOption=rejectReviewOption;
@@ -462,7 +520,7 @@ async function prepareSelectedForReview(){
     switchView('dashboard');
     toast(result.copy_error?'Review gotowe. Copy wymaga ręcznej edycji.':'Review gotowe');
   }catch(e){
-    toast(e.message||'Nie udało się przygotować Review');
+    showError(e,{title:'Nie udało się przygotować Review',context:'Library → Review'});
   }finally{
     if(btn){btn.disabled=false;btn.textContent='Przygotuj do Review';}
   }
@@ -480,7 +538,7 @@ async function analyzeSelectedAssets(){
     librarySelection.clear();
     await refresh();
     renderLibrarySelection();
-  }catch(e){toast(e.message||'Nie udało się przeanalizować zaznaczonych');}
+  }catch(e){showError(e,{title:'Nie udało się przeanalizować materiałów',context:'Library / Media Intelligence'});}
   finally{if(btn){btn.disabled=false;btn.textContent='Analizuj zaznaczone';}}
 }
 function clearLibrarySelection(){librarySelection.clear();renderAssets();renderLibrarySelection();}
@@ -600,7 +658,7 @@ async function buildCalendarNow(){
     }
     await loadSessions();
     await refresh();
-  }catch(e){toast(e.message||'Nie udało się uruchomić cyklu');}
+  }catch(e){showError(e,{title:'Nie udało się uruchomić cyklu Content OS',context:'Core workflow'});}
   finally{btn.disabled=false;btn.textContent=previous;}
 }
 
@@ -618,14 +676,14 @@ async function setFolder(){
 async function scanFolder(){
   $('#scanBtn').disabled=true; $('#scanBtn').textContent='Skanuję…';
   try{const r=await api(`/api/ingest/${state.profileId}/scan`,{method:'POST'}); toast(`Dodano ${r.added}, pominięto ${r.skipped}`); await refresh();}
-  catch(e){toast('Błąd skanowania'); console.error(e)} finally{$('#scanBtn').disabled=false;$('#scanBtn').textContent='Skanuj folder';}
+  catch(e){showError(e,{title:'Nie udało się przeskanować folderu',context:'Library'}); console.error(e)} finally{$('#scanBtn').disabled=false;$('#scanBtn').textContent='Skanuj folder';}
 }
 function esc(s=''){return String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
 window.setStatus=setStatus;window.applyTheme=applyTheme;
 window.addEventListener('focus',()=>{
   if(document.getElementById('calendarView')?.classList.contains('active'))reconcileMetaCalendar();
 });
-init().catch(e=>{console.error(e);toast('Nie udało się załadować dashboardu')});
+init().catch(e=>{console.error(e);showError(e,{title:'Content OS nie uruchomił interfejsu',context:'Startup dashboardu',action:'Aplikacja nie mogła załadować wymaganych danych startowych.',hint:'Sprawdź uruchomione usługi i szczegóły techniczne poniżej. Po naprawie odśwież stronę.'});});
 
 
 
@@ -715,7 +773,7 @@ async function testComfyEngine(){
     state.comfyStatus=await api('/api/profiles/'+encodeURIComponent(state.profileId)+'/comfy/status');
     renderComfyEngine();
     toast(state.comfyStatus.connected?'ComfyUI działa':'ComfyUI offline: '+(state.comfyStatus.detail||'brak połączenia'));
-  }catch(e){toast(e.message||'Nie udało się połączyć z ComfyUI');}
+  }catch(e){showError(e,{title:'Nie udało się połączyć z ComfyUI',context:'ComfyUI'});}
   finally{if(btn)btn.disabled=false;}
 }
 
@@ -752,7 +810,7 @@ async function generateComfyAsset(){
     renderComfyEngine();
     startComfyPolling();
     toast('Job wysłany do ComfyUI');
-  }catch(e){toast(e.message||'Generowanie nie wystartowało');}
+  }catch(e){showError(e,{title:'Generowanie nie wystartowało',context:'ComfyUI'});}
   finally{if(btn){btn.disabled=false;btn.textContent='Generuj w ComfyUI';}}
 }
 
@@ -830,7 +888,7 @@ async function pollComfyPrompt(){
       return;
     }
   }catch(e){
-    toast(e.message||'Nie udało się automatycznie sprawdzić joba');
+    showError(e,{title:'Nie udało się sprawdzić zadania ComfyUI',context:'ComfyUI'});
     return;
   }
   comfyPollTimer=setTimeout(()=>pollComfyPrompt(),2500);
@@ -843,7 +901,7 @@ async function checkComfyPrompt(){
     renderComfyEngine();
     if((state.comfyPrompt.outputs||[]).length) await loadComfyPreview();
     toast(state.comfyPrompt.status==='completed'?'Generowanie zakończone':'Status: '+state.comfyPrompt.status);
-  }catch(e){toast(e.message||'Nie udało się sprawdzić joba');}
+  }catch(e){showError(e,{title:'Nie udało się sprawdzić zadania',context:'ComfyUI'});}
 }
 
 async function collectComfyPrompt(silent=false){
