@@ -230,8 +230,8 @@ FORMATS = {"post": (1024, 1280), "square": (1024, 1024), "story": (768, 1344), "
 
 def generate_manual(db, profile_id: str, brief: str, image_format: str, *, client_id: str):
     """Fresh context per call, one local LM call, no raw-text fallback."""
-    from ..models import BrandKit, Profile, ProfilePolicy
-    from . import brand_kit, comfy_engine, lmstudio_manager
+    from ..models import Profile, ProfilePolicy
+    from . import comfy_engine, lmstudio_manager
     if len(brief.strip()) < 3:
         raise ValueError("Opisz pomysł na obraz.")
     profile = db.get(Profile, profile_id)
