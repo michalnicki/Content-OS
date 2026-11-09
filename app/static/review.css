@@ -152,3 +152,22 @@ display:flex;flex-direction:column;align-items:center;justify-content:center;tex
   .review-action{height:46px;font-size:11px}
   .review-shortcuts{display:none}
 }
+
+
+/* Review 3.0: focused decision deck */
+.review-card{width:min(1180px,100%)}
+.review-card-layout{grid-template-columns:minmax(0,1.35fr) minmax(360px,.65fr)}
+.review-card-media{min-height:620px;max-height:74vh}
+.review-card-media img,.review-video{width:100%;height:100%;max-height:74vh;object-fit:contain;background:#090b0e}
+.review-video{display:block}
+.review-media-nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:58px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(9,11,14,.68);color:#fff;font-size:34px;line-height:1;cursor:pointer;backdrop-filter:blur(8px)}
+.review-media-nav.prev{left:14px}.review-media-nav.next{right:14px}
+.review-media-nav:hover{background:rgba(20,24,29,.88)}
+.review-copy{font-size:15px;line-height:1.65;max-height:240px}
+.review-actions-bar{grid-template-columns:1fr 1fr 1fr}
+.review-action.more{display:none!important}
+.review-shortcuts{font-size:10px}
+@media(max-width:900px){
+  .review-card-media{min-height:380px;max-height:58vh}
+  .review-card-media img,.review-video{max-height:58vh}
+}
