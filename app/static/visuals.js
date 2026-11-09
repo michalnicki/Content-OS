@@ -321,7 +321,7 @@ function bindScheduleControls(){
   document.getElementById('scheduleStatusFilter')?.addEventListener('change',()=>window.renderScheduleList?.());
   document.getElementById('scheduleHistorySync')?.addEventListener('click',syncPostHistory);
 }
-document.addEventListener('DOMContentLoaded',()=>{bindScheduleControls();loadCalendarRange().catch(console.warn);});
+document.addEventListener('DOMContentLoaded',bindScheduleControls);
 
 function sameClockOnDate(originalValue,dateKey){
   const raw=String(originalValue||'');
