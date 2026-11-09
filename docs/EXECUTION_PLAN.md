@@ -1,7 +1,9 @@
 # Content OS — execution plan
 
-Updated: 2026-11-04
+Updated: 2026-11-09
 Purpose: implementation order and acceptance criteria. PRODUCT_CONTRACT.md remains the product source of truth.
+
+**Current active milestone:** Rolling Autonomy / Content Orchestration. Binding current scope and slice order live in `docs/CURRENT_MILESTONE.md`. Older stage descriptions below remain architectural history/context unless they conflict with the active milestone document.
 
 ## North star
 The user should only need to review/approve content. Everything before Review and, once explicitly enabled, everything after Review should be autonomous.
@@ -10,7 +12,7 @@ Canonical loop:
 Brief -> Research -> Performance ingest -> Strategy -> Funnel -> Concepts / Scripts -> Production plan -> Media acquisition (Library / record / stock / generation / hybrid) -> Quality -> Compliance -> Review -> editable Creative / Video assembly -> Final QA -> Pre-publish compliance recheck -> Publish / Ads -> Analytics / Revenue -> feedback -> replenishment.
 
 ## Stage A — Sunday-ready vertical slice
-Status: active.
+Status: acceptance-closed / maintenance context. It no longer blocks Rolling Autonomy unless a regression directly blocks the active milestone.
 
 Acceptance criteria:
 - application boots after update_windows.bat/start_windows.bat;
