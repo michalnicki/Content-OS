@@ -34,6 +34,35 @@
     sync();
   }
 
+  function animateLibraryLoad(){
+    setTimeout(()=>{
+      const cards=$('#assetGrid .library-media-card');
+      cards.forEach((card,index)=>{
+        card.classList.remove('ui-library-load-in');
+        void card.offsetWidth;
+        card.style.setProperty('--ui-load-delay',Math.min(index,14)*18+'ms');
+        card.classList.add('ui-library-load-in');
+        card.addEventListener('animationend',()=>{
+          card.classList.remove('ui-library-load-in');
+          card.style.removeProperty('--ui-load-delay');
+        },{once:true});
+      });
+    },40);
+  }
+
+  function bindScopedLibraryMotion(){
+    document.addEventListener('click',event=>{
+      if(event.target.closest?.('.nav[data-view="library"]'))animateLibraryLoad();
+      if(event.target.closest?.('#libraryTabs button'))animateLibraryLoad();
+      if(event.target.closest?.('[data-library-shortcut]'))animateLibraryLoad();
+      if(event.target.closest?.('#libraryGridView,#libraryListView'))animateLibraryLoad();
+    });
+    for(const id of ['librarySort','libraryMediaFilter','libraryAnalysisFilter','libraryUsageFilter','libraryQualityFilter']){
+      $('#'+id)?.addEventListener('change',animateLibraryLoad);
+    }
+    $('#profileSelect')?.addEventListener('change',()=>setTimeout(animateLibraryLoad,180));
+  }
+
   let libraryPaneHome=null;
   function closeLibraryFocus(){
     const pane=$('#libraryDetailPane');
@@ -216,6 +245,7 @@
     ].forEach(enhanceSegmented);
     bindLibraryFocus();
     bindProfileEditor();
+    bindScopedLibraryMotion();
 
     $('#profileSelect')?.addEventListener('change',()=>{
       setTimeout(()=>$$('.ui-segmented-enhanced').forEach(syncIndicator),120);
