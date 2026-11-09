@@ -1,7 +1,7 @@
 from __future__ import annotations
 import json
 from datetime import datetime, timedelta
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from ..models import ContentSession, EditorialSlot, PipelineJob, Profile
 
@@ -22,9 +22,11 @@ def enqueue(db:Session, session:ContentSession, job_key:str, job_type:str, paylo
                     not_before=not_before)
     db.add(job);db.commit();db.refresh(job);return job
 
-def claim_next(db:Session,workspace_id:str|None=None)->PipelineJob|None:
+def claim_next(db:Session,workspace_id:str|None=None,operator_only:bool=False)->PipelineJob|None:
     now=datetime.utcnow()
     stmt=select(PipelineJob)
+    if operator_only:
+        stmt=stmt.join(ContentSession).where(ContentSession.kind=="content_run")
     if workspace_id:
         stmt=stmt.join(Profile,Profile.id==PipelineJob.profile_id).where(Profile.workspace_id==workspace_id)
     candidates=db.scalars(stmt.where(
@@ -32,18 +34,29 @@ def claim_next(db:Session,workspace_id:str|None=None)->PipelineJob|None:
         (PipelineJob.not_before.is_(None)) | (PipelineJob.not_before<=now)
     ).order_by(PipelineJob.priority.asc(),PipelineJob.created_at.asc()).limit(100)).all()
     for job in candidates:
+        session=db.get(ContentSession,job.session_id)
+        if session.status in {"PAUSED", "CANCELLED"}:
+            continue
         blockers=db.scalar(select(PipelineJob.id).where(
             PipelineJob.session_id==job.session_id,
-            PipelineJob.status!="DONE",
+            PipelineJob.status.notin_(["DONE", "FAILED"] if session.kind=="content_run" and job.priority>=40 else ["DONE"]),
             (
                 (PipelineJob.priority<job.priority)
                 | ((PipelineJob.priority==job.priority) & (PipelineJob.id<job.id))
             )
         ).limit(1))
-        if blockers:
+        critical_failure=db.scalar(select(PipelineJob.id).where(
+            PipelineJob.session_id==job.session_id, PipelineJob.priority<40, PipelineJob.status=="FAILED").limit(1))
+        if blockers or critical_failure:
             continue
-        job.status="RUNNING";job.started_at=now;job.attempts+=1
-        db.commit();db.refresh(job);return job
+        claimed=db.execute(update(PipelineJob).where(PipelineJob.id==job.id, PipelineJob.status=="PENDING",
+            PipelineJob.session_id.in_(select(ContentSession.id).where(ContentSession.status.notin_(["PAUSED","CANCELLED"])))).values(
+            status="RUNNING", started_at=now, attempts=PipelineJob.attempts+1)).rowcount
+        if claimed and session.kind=="content_run":
+            session.status="RUNNING"
+        db.commit()
+        if claimed:
+            db.refresh(job);return job
     return None
 
 def finish(db:Session,job:PipelineJob,result:dict|None=None):
@@ -52,17 +65,41 @@ def finish(db:Session,job:PipelineJob,result:dict|None=None):
 
 def fail(db:Session,job:PipelineJob,error:str,retry_delay_seconds:int=60):
     job.error=error[:4000]
-    if job.attempts<job.max_attempts:
+    session=db.get(ContentSession,job.session_id)
+    payload=json.loads(job.payload_json or "{}")
+    ambiguous_generation=session.kind=="content_run" and payload.get("mode") in {"fixed_comfy_session","fixed_comfy_workflow"}
+    if job.attempts<job.max_attempts and not ambiguous_generation:
         job.status="PENDING";job.not_before=datetime.utcnow()+timedelta(seconds=retry_delay_seconds)
     else:
         job.status="FAILED";job.finished_at=datetime.utcnow()
+    if job.status=="FAILED" and session.kind=="content_run":
+        stages={"MEDIA": ("MEDIA_GAP", {"PLANNED","MEDIA_QUEUED"}),
+                "QUALITY": ("QUALITY_GAP", {"MEDIA_SELECTED","GENERATED"}),
+                "COPY": ("COPY_GAP", {"QUALITY_READY"})}
+        if job.job_type=="MEDIA_SELECT_OR_GENERATE":
+            ids=payload.get("slot_ids") or [payload.get("slot_id")]
+            for slot in db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session.id, EditorialSlot.id.in_(ids))).all():
+                if slot.status not in {"WAITING_FOR_HUMAN","APPROVED","SCHEDULED","PUBLISHED"}:
+                    slot.status="MEDIA_GAP"
+        elif job.job_type in stages:
+            gap,states=stages[job.job_type]
+            for slot in db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session.id, EditorialSlot.status.in_(states))).all():
+                slot.status=gap
     db.commit()
 
 def refresh_session_status(db:Session,session:ContentSession):
+    if session.status in {"PAUSED", "CANCELLED"}:
+        return session
     jobs=db.scalars(select(PipelineJob).where(PipelineJob.session_id==session.id)).all()
     if not jobs:return session
     statuses={j.status for j in jobs}
-    if any(s=="FAILED" for s in statuses):
+    if session.kind=="content_run" and all(s in TERMINAL for s in statuses):
+        slots=db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session.id)).all()
+        has_gaps=any(j.status=="FAILED" for j in jobs) or any(s.status.endswith("_GAP") for s in slots) or len(slots)<json.loads(session.context_json)["target_count"]
+        session.status="WAITING_FOR_HUMAN" if any(s.status=="WAITING_FOR_HUMAN" for s in slots) else ("COMPLETED_WITH_GAPS" if has_gaps else "DONE")
+        if session.finished_at is None:session.finished_at=datetime.utcnow()
+        db.commit();return session
+    if any(j.status=="FAILED" and (session.kind!="content_run" or j.priority<40) for j in jobs):
         session.status="ERROR"
     elif all(s=="DONE" for s in statuses):
         waiting=db.scalar(select(EditorialSlot.id).where(
@@ -71,6 +108,8 @@ def refresh_session_status(db:Session,session:ContentSession):
         ).limit(1))
         session.status="WAITING_FOR_HUMAN" if waiting else "DONE"
         if not waiting: session.finished_at=datetime.utcnow()
+    elif session.kind=="content_run" and "WAITING_EXTERNAL" in statuses:
+        session.status="WAITING_EXTERNAL"
     elif any(s in {"RUNNING","WAITING_EXTERNAL"} for s in statuses):
         session.status="RUNNING"
     else:

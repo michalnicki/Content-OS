@@ -267,6 +267,8 @@ class ChatMessage(Base):
 
 class ContentSession(Base):
     __tablename__ = "content_sessions"
+    __table_args__ = (UniqueConstraint("profile_id", "request_key", name="uq_session_request"),)
+    request_key: Mapped[str | None] = mapped_column(String(120), nullable=True)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
     campaign_id: Mapped[int | None] = mapped_column(ForeignKey("campaigns.id", ondelete="SET NULL"), nullable=True, index=True)

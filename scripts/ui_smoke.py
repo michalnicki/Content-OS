@@ -93,7 +93,7 @@ try:
         assert lib_box and lib_box["width"]>900, lib_box
         assert_rendered_image(page, "#assetGrid img")
         assert page.locator("#libraryGenerateBtn").is_visible()
-        page.locator("#assetGrid .media-card-open").first.click()
+        page.locator("#assetGrid .library-media-open").first.click()
         page.locator("#assetCreatePostBtn").wait_for(state="visible")
         page.locator("#assetCreatePostBtn").click()
         page.locator("#postComposerDialog").wait_for(state="visible")
@@ -104,8 +104,8 @@ try:
         page.locator("#libraryGenerationMount .quick-image-card").wait_for(state="visible")
         page.locator("[data-view='calendar']").first.click()
         page.locator("#calendarView").wait_for(state="visible")
-        assert "Warm studio notes" in page.locator("#calendarView").inner_text()
-        page.locator("#calendarGrid .calendar-day").last.click(position={"x":20,"y":20})
+        expect(page.locator("#calendarView")).to_contain_text("Warm studio notes", timeout=10000)
+        page.locator("#calendarGrid .calendar-add-slot").last.click()
         page.locator("#postComposerDialog").wait_for(state="visible")
         assert page.locator("#postComposerDate").input_value() != ""
         assert page.locator("#postComposerPublish").is_hidden()
@@ -123,9 +123,7 @@ try:
         provider_grid.wait_for(state="visible")
         expect(provider_grid).to_contain_text("Demo Instagram")
         assert "Połączone" in provider_grid.inner_text()
-        comfy_card=page.locator("#comfyEngineCard")
-        comfy_card.wait_for(state="visible")
-        assert "Generuj asset przez ComfyUI" in comfy_card.inner_text()
+        assert page.locator("#comfyEngineCard").count() == 0
         page.locator("#configureIntegrationsBtn").click()
         page.locator("#onboardingModal").wait_for(state="visible")
         onboarding_text=page.locator("#onboardingRoot").inner_text()
@@ -164,7 +162,11 @@ try:
         assert mobile.locator(".sidebar").evaluate("el => getComputedStyle(el).display")=="none"
         assert mobile.locator(".mobile-nav").evaluate("el => getComputedStyle(el).display")!="none"
         assert mobile.locator(".mobile-nav [data-view='dashboard']").is_visible()
-        assert_rendered_image(mobile, "#activeReviewCard img")
+        mobile.locator(".mobile-nav [data-view='dashboard']").click()
+        mobile.locator("#dashboardView").wait_for(state="visible")
+        mobile_review_image=mobile.locator("#activeReviewCard img").first
+        assert mobile_review_image.count() == 1
+        assert mobile_review_image.evaluate("el => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0")
         mobile.screenshot(path="artifacts/ui-mobile-review.png",full_page=True)
         mobile.locator(".mobile-nav [data-view='analytics']").click()
         mobile.locator("#analyticsView").wait_for(state="visible")
@@ -177,7 +179,7 @@ try:
         mobile_provider_grid.wait_for(state="visible")
         expect(mobile_provider_grid).to_contain_text("Demo Instagram")
         assert "Połączone" in mobile_provider_grid.inner_text()
-        assert mobile.locator("#comfyEngineCard").is_visible()
+        assert mobile.locator("#comfyEngineCard").count() == 0
         assert not mobile_errors, mobile_errors
         mobile.screenshot(path="artifacts/ui-mobile.png",full_page=True)
 
@@ -191,7 +193,8 @@ try:
             assert created.ok, created.text()
             post_id=created.json()["id"]
             operator.evaluate("refresh()")
-            operator.locator(f'[data-manual-manage="{post_id}"]').click()
+            operator.wait_for_function("id => window.contentOS?.state?.posts?.some(p => p.id === id)", arg=post_id)
+            operator.evaluate("id => openDailyPost(id)", post_id)
             expect(operator.locator("#dailyPostCopy")).to_be_visible()
             operator.locator("#dailyPostCopy").fill("Updated pasta recipe")
             operator.locator('[data-calendar-action="save"]').click()

@@ -51,6 +51,17 @@
   }
 
   function bindScopedLibraryMotion(){
+    const libraryView=$('#libraryView');
+    if(libraryView){
+      let wasActive=libraryView.classList.contains('active');
+      new MutationObserver(()=>{
+        const active=libraryView.classList.contains('active');
+        if(active&&!wasActive){
+          requestAnimationFrame(()=>requestAnimationFrame(animateLibraryLoad));
+        }
+        wasActive=active;
+      }).observe(libraryView,{attributes:true,attributeFilter:['class']});
+    }
     document.addEventListener('click',event=>{
       if(event.target.closest?.('.nav[data-view="library"]'))animateLibraryLoad();
       if(event.target.closest?.('#libraryTabs button'))animateLibraryLoad();

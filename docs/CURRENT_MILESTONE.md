@@ -410,3 +410,12 @@ Do not let these displace the orchestration core:
 **Previous milestone is closed. Rolling Autonomy / Content Orchestration is active now.**
 
 The immediate engineering goal is not “add more buttons”. It is to make one operator intent create durable, quality-gated, Review-ready work with minimal manual intervention, while preserving a strict default human approval boundary and an architecture that can scale to scripts, production workflows and multiple profiles.
+
+## Slice A/C implementation: operator Content Run
+
+`docs/CONTENT_RUN_V1.md` records the first operator-triggered API slice over
+ContentSession/PipelineJob, its approval-first boundary, progress, restart behavior
+and local acceptance requirements. It supports a bounded single-profile batch to
+Review without adding a Command Center UI or another orchestration engine. This
+implements part of A/C; it does not close the whole Rolling Autonomy milestone or
+claim the parallel Automatic Asset Intelligence work is complete.
