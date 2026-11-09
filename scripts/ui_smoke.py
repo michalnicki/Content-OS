@@ -164,7 +164,9 @@ try:
         assert mobile.locator(".mobile-nav [data-view='dashboard']").is_visible()
         mobile.locator(".mobile-nav [data-view='dashboard']").click()
         mobile.locator("#dashboardView").wait_for(state="visible")
-        assert_rendered_image(mobile, "#activeReviewCard img")
+        mobile_review_image=mobile.locator("#activeReviewCard img").first
+        assert mobile_review_image.count() == 1
+        assert mobile_review_image.evaluate("el => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0")
         mobile.screenshot(path="artifacts/ui-mobile-review.png",full_page=True)
         mobile.locator(".mobile-nav [data-view='analytics']").click()
         mobile.locator("#analyticsView").wait_for(state="visible")
