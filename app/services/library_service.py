@@ -71,9 +71,7 @@ def delete_from_library(
         "posts": int(db.scalar(
             select(func.count()).select_from(PostAsset).where(PostAsset.asset_id == asset_id)
         ) or 0),
-        "slots": int(db.scalar(
-            select(func.count()).select_from(SlotAsset).where(SlotAsset.asset_id == asset_id)
-        ) or 0),
+        "slots": 0,
         "review": 0,
         "ads": int(db.scalar(
             select(func.count()).select_from(AdCreative).where(AdCreative.asset_id == asset_id)
@@ -106,6 +104,7 @@ def delete_from_library(
             source_path.unlink()
             source_deleted = True
 
+    db.execute(delete(SlotAsset).where(SlotAsset.asset_id == asset_id))
     db.execute(delete(AssetEmbedding).where(AssetEmbedding.asset_id == asset_id))
     db.execute(delete(AssetFingerprint).where(AssetFingerprint.asset_id == asset_id))
     workspace_scope.record_audit(
