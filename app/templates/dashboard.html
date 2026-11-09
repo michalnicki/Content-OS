@@ -6,7 +6,7 @@
   <title>Content OS</title>
   <link rel="stylesheet" href="/static/styles.css?v=20261109-schedule-v1" />
   <link rel="stylesheet" href="/static/facebook-history.css?v=1" />
-  <link rel="stylesheet" href="/static/review.css?v=20261109-review-v3" />
+  <link rel="stylesheet" href="/static/review.css?v=20261109-copy-chat-v1" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/showcase.css?v=20261102-v2demo" />
   <link rel="stylesheet" href="/static/first-use.css?v=1" />
@@ -484,6 +484,26 @@
         </div>
       </section>
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
+      <section id="copyChatDialog" class="copy-chat-dialog" hidden aria-labelledby="copyChatTitle">
+        <div class="copy-chat-backdrop" aria-hidden="true"></div>
+        <div class="copy-chat-card" role="dialog" aria-modal="true">
+          <header class="copy-chat-head">
+            <div><span class="eyebrow">COPY WORKSPACE</span><h2 id="copyChatTitle">Dopracuj copy</h2><p>Wybierz wariant albo napisz, co zmienić.</p></div>
+            <button id="copyChatClose" class="copy-chat-close" type="button" aria-label="Zamknij">×</button>
+          </header>
+          <div id="copyChatVariants" class="copy-chat-variants"></div>
+          <div id="copyChatMessages" class="copy-chat-messages"></div>
+          <form id="copyChatForm" class="copy-chat-form">
+            <textarea id="copyChatInput" rows="2" maxlength="2000" placeholder="Np. krócej, bardziej sprzedażowo, bez emoji, zostaw cenę i zmień hook..."></textarea>
+            <button id="copyChatSend" class="button primary" type="submit">Wyślij</button>
+          </form>
+          <footer class="copy-chat-foot">
+            <span id="copyChatStatus">Zmiany są tymczasowe, dopóki nie wybierzesz finalnej wersji.</span>
+            <button id="copyChatApply" class="button primary" type="button" disabled>Użyj tego copy</button>
+          </footer>
+        </div>
+      </section>
+
       <section id="errorDialog" class="error-dialog" hidden aria-labelledby="errorDialogTitle" aria-describedby="errorDialogMessage">
         <div class="error-dialog-backdrop" aria-hidden="true"></div>
         <div class="error-dialog-card" role="alertdialog" aria-modal="true">
@@ -517,7 +537,7 @@
   </div>
   <script src="/static/app.js?v=20261109-review-schedule-v1"></script>
   <script src="/static/showcase.js?v=20261102-v2demo"></script>
-  <script src="/static/review.js?v=20261109-review-v3"></script>
+  <script src="/static/review.js?v=20261109-copy-chat-v1"></script>
   <script src="/static/drive-library.js?v=20261031-ads1"></script>
   <script src="/static/quality-library.js?v=20261109-vision-v2"></script>
   <script src="/static/visuals.js?v=20261109-schedule-v1"></script>
