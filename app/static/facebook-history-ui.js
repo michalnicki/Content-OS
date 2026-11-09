@@ -11,12 +11,13 @@
    let cursor='';
    try{cursor=sessionStorage.getItem(cursorKey(profileId))||'';}catch(_){}
    busy=true;button.disabled=true;
-   let received=0,created=0,updated=0,pages=0,hasMore=false;
+   let received=0,created=0,updated=0,pages=0,hasMore=false,degraded=false;
    try{
      for(let page=0;page<10;page++){
        const query=cursor?'?after='+encodeURIComponent(cursor):'';
        const data=await api('/api/facebook/'+encodeURIComponent(profileId)+'/history/sync'+query,{method:'POST'});
        pages++;received+=data.received||0;created+=data.created||0;updated+=data.updated||0;
+       degraded=degraded||!!data.degraded_fields;
        cursor=data.next_cursor||'';hasMore=!!cursor;
        status.textContent='Pobrano '+received+' wpisów w '+pages+' partiach. Nowe: '+created+', odświeżone: '+updated+'.';
        if(!cursor||c().state.profileId!==profileId)break;
@@ -30,10 +31,17 @@
        const range=Number($('facebookAnalyticsRange')?.value||90);
        c().state.analytics=await api('/api/analytics/'+encodeURIComponent(profileId)+'?days='+range);
        window.renderAnalyticsDashboard?.();
-       status.textContent+=' '+(hasMore?'Pozostały kolejne wpisy. Kliknij ponownie, aby kontynuować.':'Wszystkie udostępnione strony historii zostały pobrane.');
+       status.textContent+=' '+(hasMore?'Pozostały kolejne wpisy. Kliknij ponownie, aby kontynuować.':'Wszystkie udostępnione strony historii zostały pobrane.')+
+         (degraded?' Meta udostępniło tylko podstawowe pola; część metryk może być niedostępna.':'');
      }
    }catch(err){
-     status.textContent='Import przerwany: '+(err.message||'błąd')+'. Pobrane wpisy pozostają zapisane.';
+     status.textContent='Import przerwany. Pobrane wcześniej wpisy pozostają zapisane.';
+     window.showError?.(err,{
+       title:'Nie udało się zsynchronizować historii Facebooka',
+       context:'Analytics / Facebook',
+       action:'Meta odrzuciło odczyt historii lub wymaganych pól.',
+       hint:'Sprawdź szczegóły techniczne. Content OS nie usunie wcześniej pobranych danych.'
+     });
    }finally{busy=false;button.disabled=false;}
  }
  async function selectRange(){
