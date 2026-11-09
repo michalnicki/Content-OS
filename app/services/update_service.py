@@ -8,8 +8,6 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import shutil
-import ctypes
 from pathlib import Path
 from typing import Any
 
@@ -156,15 +154,6 @@ def status(*, refresh_remote: bool = False) -> dict[str, Any]:
     cfg = settings()
     branch = cfg["branch"]
     progress = _read_progress() or {}
-    pid = int(progress.get("pid") or 0) if str(progress.get("pid") or "").isdigit() else 0
-    process_alive = _process_alive(pid)
-    if progress.get("state") in {"launching", "checking", "fetching", "updating", "dependencies"} and pid and not process_alive:
-        progress = {
-            **progress,
-            "state": "error",
-            "message": "Proces aktualizatora zakończył się przed ukończeniem aktualizacji.",
-        }
-        _write_progress(progress)
     try:
         current_branch = _git("branch", "--show-current")
         dirty_rows = _git("status", "--porcelain")
@@ -176,32 +165,31 @@ def status(*, refresh_remote: bool = False) -> dict[str, Any]:
             remote_sha = _git("rev-parse", f"origin/{branch}")
         except RuntimeError:
             remote_sha = ""
-        update_available = bool(
-            remote_sha
-            and local_sha != remote_sha
-            and _git("merge-base", "--is-ancestor", local_sha, remote_sha) == ""
-        )
+        update_available = False
+        if remote_sha and local_sha != remote_sha:
+            try:
+                _git("merge-base", "--is-ancestor", local_sha, remote_sha)
+                update_available = True
+            except RuntimeError:
+                update_available = False
         branch_match = current_branch == branch
-        can_apply = branch_match and not dirty and bool(remote_sha)
+        can_apply = branch_match and not dirty and bool(remote_sha) and update_available
         return {
             **cfg,
-            "supported": os.name == "nt",
+            "supported": True,
             "current_branch": current_branch,
             "branch_match": branch_match,
             "dirty": dirty,
             "local_sha": local_sha,
             "remote_sha": remote_sha,
             "update_available": update_available,
-            "can_apply": can_apply and os.name == "nt",
+            "can_apply": can_apply,
             "progress": progress,
-            "updater_pid": pid or None,
-            "updater_running": process_alive,
-            "log_tail": _log_tail() if progress.get("state") == "error" else "",
         }
     except Exception as exc:
         return {
             **cfg,
-            "supported": os.name == "nt",
+            "supported": True,
             "current_branch": "",
             "branch_match": False,
             "dirty": False,
@@ -210,81 +198,83 @@ def status(*, refresh_remote: bool = False) -> dict[str, Any]:
             "update_available": False,
             "can_apply": False,
             "progress": progress,
-            "updater_pid": pid or None,
-            "updater_running": process_alive,
-            "log_tail": _log_tail(),
             "error": str(exc),
         }
 
 
 def launch_update() -> dict[str, Any]:
+    """Apply a fast-forward update synchronously.
+
+    Uvicorn may reload the app while this request is in flight. The frontend
+    therefore captures remote_sha before calling this endpoint and treats a
+    temporary connection drop as expected while it waits for that SHA.
+    """
     snapshot = status(refresh_remote=True)
-    if not snapshot.get("supported"):
-        raise RuntimeError("Aktualizacja z interfejsu jest obecnie obsługiwana dla lokalnej instalacji Windows.")
+    if snapshot.get("error"):
+        raise RuntimeError(snapshot["error"])
     if snapshot.get("dirty"):
-        raise RuntimeError("Repozytorium ma lokalne zmiany. Automatyczna aktualizacja została zatrzymana, żeby niczego nie nadpisać.")
+        raise RuntimeError(
+            "Repozytorium ma lokalne zmiany. Automatyczna aktualizacja została zatrzymana, żeby niczego nie nadpisać."
+        )
     if not snapshot.get("branch_match"):
         raise RuntimeError(
             f"Automatyczna aktualizacja działa tylko na branchu {snapshot.get('branch')}. "
             f"Aktualny branch: {snapshot.get('current_branch') or 'nieznany'}."
         )
     if not snapshot.get("update_available"):
-        return {"started": False, "message": "Content OS jest już aktualny.", "status": snapshot}
+        return {
+            "started": False,
+            "completed": True,
+            "message": "Content OS jest już aktualny.",
+            "status": snapshot,
+        }
 
-    script = ROOT / "update_windows_silent.ps1"
-    if not script.exists():
-        raise RuntimeError("Brakuje update_windows_silent.ps1. Wykonaj jeszcze jeden ręczny update.")
-
-    RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-    LOG_FILE.write_text("", encoding="utf-8")
-    _write_progress({
-        "state": "launching",
-        "message": "Uruchamiam aktualizator...",
-        "target_sha": snapshot.get("remote_sha", ""),
-    })
-    creationflags = 0
-    if os.name == "nt":
-        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
-    powershell = _powershell_executable()
-    log_handle = LOG_FILE.open("a", encoding="utf-8")
+    before_sha = snapshot["local_sha"]
+    target_sha = snapshot["remote_sha"]
+    branch = snapshot["branch"]
     try:
-        process = subprocess.Popen(
-            [
-                powershell,
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-                str(script),
-                "-Root",
-                str(ROOT),
-                "-Branch",
-                str(snapshot["branch"]),
-            ],
-            cwd=ROOT,
-            stdout=log_handle,
-            stderr=subprocess.STDOUT,
-            creationflags=creationflags,
-        )
-    except Exception as exc:
-        log_handle.close()
-        _write_progress({"state": "error", "message": f"Nie udało się uruchomić aktualizatora: {exc}"})
-        raise RuntimeError(f"Nie udało się uruchomić aktualizatora: {exc}") from exc
-    finally:
-        try:
-            log_handle.close()
-        except Exception:
-            pass
+        changed = _git("diff", "--name-only", before_sha, target_sha)
+        dependencies_changed = "requirements.txt" in {line.strip() for line in changed.splitlines() if line.strip()}
+    except Exception:
+        dependencies_changed = False
+
     _write_progress({
-        "state": "launching",
-        "message": "Aktualizator został uruchomiony.",
-        "pid": process.pid,
-        "target_sha": snapshot.get("remote_sha", ""),
+        "state": "updating",
+        "message": "Aktualizuję Content OS do " + target_sha[:7] + "...",
+        "before_sha": before_sha,
+        "target_sha": target_sha,
     })
-    return {
-        "started": True,
-        "message": "Aktualizator został uruchomiony.",
-        "pid": process.pid,
-        "status": {**snapshot, "progress": _read_progress() or {}},
-    }
+
+    try:
+        pull_output = _git("pull", "--ff-only", "origin", branch, timeout=120)
+        after_sha = _git("rev-parse", "HEAD")
+        if after_sha != target_sha:
+            raise RuntimeError(
+                f"Git zakończył aktualizację na {after_sha[:7]}, ale oczekiwano {target_sha[:7]}."
+            )
+        _write_progress({
+            "state": "complete",
+            "message": "Content OS zaktualizowany do " + after_sha[:7] + ".",
+            "before_sha": before_sha,
+            "target_sha": target_sha,
+            "sha": after_sha,
+            "dependencies_changed": dependencies_changed,
+        })
+        return {
+            "started": True,
+            "completed": True,
+            "message": "Content OS zaktualizowany.",
+            "before_sha": before_sha,
+            "after_sha": after_sha,
+            "target_sha": target_sha,
+            "dependencies_changed": dependencies_changed,
+            "git_output": pull_output[-1500:],
+        }
+    except Exception as exc:
+        _write_progress({
+            "state": "error",
+            "message": str(exc),
+            "before_sha": before_sha,
+            "target_sha": target_sha,
+        })
+        raise RuntimeError(f"Aktualizacja nie powiodła się: {exc}") from exc
