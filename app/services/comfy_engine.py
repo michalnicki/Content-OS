@@ -366,9 +366,23 @@ def collect_to_library(
             Asset.profile_id == profile_id,
             Asset.content_hash == digest,
         ))
-        tags = ["generated", "comfyui", f"prompt:{prompt_id}"]
+        generation_tags = ["generated", "comfyui", f"prompt:{prompt_id}"]
         if template_id:
-            tags.append(f"template:{template_id}")
+            generation_tags.append(f"template:{template_id}")
+        metadata = {
+            "generated_metadata_version": 1,
+            "generation": {
+                "source": "comfyui",
+                "prompt_id": prompt_id,
+                "template_id": template_id,
+            },
+            "vision": {
+                "subject": "Generated media",
+                "tags": generation_tags,
+                "issues": [],
+                "suggested_formats": [],
+            },
+        }
 
         if not asset:
             suffix = dest.suffix.lower()
@@ -380,7 +394,7 @@ def collect_to_library(
                 filename=dest.name,
                 media_type=media_type,
                 content_hash=digest,
-                tags=json.dumps(tags, ensure_ascii=False),
+                tags=json.dumps(metadata, ensure_ascii=False),
             )
             db.add(asset)
             db.flush()
@@ -389,8 +403,14 @@ def collect_to_library(
                 existing = json.loads(asset.tags or "[]")
             except Exception:
                 existing = []
-            merged = list(dict.fromkeys([*(existing if isinstance(existing, list) else []), *tags]))
-            asset.tags = json.dumps(merged, ensure_ascii=False)
+            if isinstance(existing, dict):
+                existing.setdefault("generation", {}).update(metadata["generation"])
+                vision=existing.setdefault("vision", {})
+                vision.setdefault("subject", metadata["vision"]["subject"])
+                vision["tags"]=list(dict.fromkeys([*(vision.get("tags") or []), *generation_tags]))
+                asset.tags=json.dumps(existing,ensure_ascii=False)
+            else:
+                asset.tags=json.dumps(metadata,ensure_ascii=False)
             db.add(asset)
 
         registered.append({
