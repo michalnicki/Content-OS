@@ -32,7 +32,7 @@ from .schemas import (
 )
 from .seed import seed
 from .services.tenancy import TenantAccessDenied, TenantContext, configured_fake_identity, resolve_context
-from .services import workspace_scope
+from .services import workspace_scope, content_runs
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
@@ -114,10 +114,10 @@ async def _autonomy_loop():
                 if replenish_elapsed>=replenish_every:
                     await asyncio.to_thread(autonomy.ensure_replenishment,db)
                     replenish_elapsed=0
-                if intelligence_elapsed>=intelligence_every:
+                if autonomy.enabled() and intelligence_elapsed>=intelligence_every:
                     await asyncio.to_thread(autonomy.refresh_intelligence,db)
                     intelligence_elapsed=0
-                await asyncio.to_thread(autonomy.tick,db)
+                await asyncio.to_thread(autonomy.tick,db,operator_only=not autonomy.enabled())
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -158,12 +158,13 @@ async def lifespan(app: FastAPI):
     with SessionLocal() as db:
         seed(db)
         publication_service.recover_interrupted(db)
+        content_runs.recover(db)
     tasks=[]
     if scheduler.enabled():
         tasks.append(asyncio.create_task(_scheduler_loop()))
     if os.getenv("CONTENT_OS_META_RECONCILE_ENABLED","true").strip().lower() in {"1","true","yes"}:
         tasks.append(asyncio.create_task(_meta_reconcile_loop()))
-    if autonomy.enabled():
+    if os.getenv("CONTENT_OS_PIPELINE_WORKER_ENABLED","true").lower() in {"1","true","yes"}:
         tasks.append(asyncio.create_task(_autonomy_loop()))
     if mobile_review.enabled():
         tasks.append(asyncio.create_task(_telegram_review_loop()))
@@ -1795,6 +1796,48 @@ def search_quality_assets(profile_id: str, q: str = Query(min_length=2, max_leng
             "method": "keyword over AI-generated visual metadata; semantic embeddings not yet enabled"}
 
 
+@app.post("/api/content-runs")
+def create_content_run(payload: content_runs.RunRequest, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    try:
+        return content_runs.describe(db, content_runs.create(db, context, payload))
+    except TenantAccessDenied as exc:
+        raise HTTPException(404, "Resource not found") from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+
+
+@app.get("/api/content-runs")
+def list_content_runs(db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    rows=db.scalars(select(ContentSession).join(Profile).where(
+        Profile.workspace_id==context.workspace_id, ContentSession.kind==content_runs.KIND
+    ).order_by(ContentSession.id.desc()).limit(100)).all()
+    return [content_runs.describe(db, row) for row in rows]
+
+
+@app.get("/api/content-runs/{run_id}")
+def get_content_run(run_id: int, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    try:
+        return content_runs.describe(db, content_runs.get(db, context, run_id))
+    except (TenantAccessDenied, ValueError) as exc:
+        raise HTTPException(404, "Resource not found") from exc
+
+
+@app.post("/api/content-runs/{run_id}/{action}")
+def control_content_run(run_id: int, action: str, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    try:
+        workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+        row=content_runs.get(db, context, run_id)
+    except (TenantAccessDenied, ValueError) as exc:
+        raise HTTPException(404, "Resource not found") from exc
+    if action not in {"pause", "resume", "cancel"}:
+        raise HTTPException(404, "Unknown action")
+    try:
+        content_runs.control(db, row, action)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+    return content_runs.describe(db, row)
+
+
 @app.post("/api/sessions")
 def create_content_session(
     profile_id: str,
@@ -1980,6 +2023,9 @@ def queue_media_for_session(session_id:int, db:Session=Depends(get_db)):
 def run_pipeline_job(job_id:int, db:Session=Depends(get_db)):
     job=db.get(PipelineJob,job_id)
     if not job: raise HTTPException(404,"Job not found")
+    session=db.get(ContentSession,job.session_id)
+    if session and session.kind==content_runs.KIND:
+        raise HTTPException(409,"Content Run stages are driven by the pipeline worker")
     try:
         result=job_runner.run_job(db,job)
         session=db.get(ContentSession,job.session_id)
