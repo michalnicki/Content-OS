@@ -244,7 +244,8 @@ async function generateCopyChatOptions(instruction,initial=false){
       })
     });
     copyChatState.options=result.options||[];
-    copyChatState.selectedIndex=0;
+    copyChatState.selectedIndex=copyChatState.options.length?0:-1;
+    if(copyChatState.options[0]?.caption)copyChatState.currentCaption=copyChatState.options[0].caption;
     const summary=copyChatState.options.map((o,i)=>(i+1)+'. '+(o.caption||'')).join('\n\n');
     copyChatState.messages.push({role:'assistant',text:summary});
   }catch(e){
@@ -360,6 +361,10 @@ async function moreLikeCurrent(){
   }catch(e){window.showError?.(e,{title:'Nie udało się zapisać feedbacku',context:'Review'});}
 }
 document.addEventListener('keydown',e=>{
+  if(copyChatState){
+    if(e.key==='Escape'){e.preventDefault();closeCopyChat();}
+    return;
+  }
   if(!document.querySelector('#dashboardView')?.classList.contains('active'))return;
   const typing=e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement||e.target?.isContentEditable;
   if(typing){
