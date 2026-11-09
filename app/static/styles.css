@@ -738,3 +738,26 @@ body.error-dialog-open{overflow:hidden}
   .calendar-agenda-day{min-height:auto}
   .schedule-stats{grid-template-columns:1fr 1fr}
 }
+
+
+/* Terminarz media-first cards */
+.calendar-grid.mode-14 .calendar-fortnight-day{min-height:360px;padding:10px}
+.calendar-fortnight-items{display:grid;gap:10px}
+.calendar-grid.mode-14 .calendar-item{display:grid;grid-template-columns:1fr;gap:8px;padding:8px;min-height:0}
+.calendar-grid.mode-14 .calendar-item-thumb{width:100%;height:190px;border-radius:10px;overflow:hidden;background:#090c0f}
+.calendar-grid.mode-14 .calendar-item-thumb img{width:100%;height:100%;object-fit:contain;display:block;background:#090c0f}
+.calendar-grid.mode-14 .calendar-item-copy{display:grid;gap:3px}
+.calendar-grid.mode-14 .calendar-item-copy strong{font-size:12px;white-space:normal;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.calendar-grid.mode-14 .calendar-item-copy small{font-size:9px;white-space:normal;line-height:1.35}
+.calendar-grid.mode-14 .calendar-item-time{font-size:9px}
+.calendar-grid.mode-14 .calendar-add-slot{min-height:120px}
+.calendar-grid.mode-7 .calendar-item-thumb{width:100%;height:150px}
+.calendar-grid.mode-7 .calendar-item{grid-template-columns:1fr}
+.calendar-grid.mode-7 .calendar-item-thumb img{object-fit:contain;background:#090c0f}
+.calendar-grid.mode-7 .calendar-item-copy strong{font-size:13px}
+@media(max-width:1500px){
+  .calendar-grid.mode-14 .calendar-item-thumb{height:160px}
+}
+@media(max-width:1200px){
+  .calendar-grid.mode-14 .calendar-item-thumb{height:180px}
+}
