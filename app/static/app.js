@@ -897,8 +897,9 @@ async function openAssetDetail(id){
   if(a.media_type==='image'){
     const actions=$('#assetPostActions');
     if(actions){
-      actions.innerHTML='<button class="button primary" id="assetCreatePostBtn">+ Utwórz post z tym zdjęciem</button><button class="button secondary" id="assetMarkReferenceBtn" disabled title="Reference Library będzie podłączona w kolejnym kroku">☆ Oznacz jako referencję</button>';
+      actions.innerHTML='<button class="button primary" id="assetCreatePostBtn">+ Utwórz post z tym zdjęciem</button><button class="button secondary" id="assetMarkReferenceBtn" disabled title="Reference Library będzie podłączona w kolejnym kroku">☆ Oznacz jako referencję</button><button class="button danger" id="assetDeleteBtn">Usuń z Library</button>';
       $('#assetCreatePostBtn')?.addEventListener('click',()=>window.openPostComposer?.({assetId:a.id}));
+      $('#assetDeleteBtn')?.addEventListener('click',()=>deleteLibraryAsset(a.id));
     }
   }
   try{
@@ -910,6 +911,62 @@ async function openAssetDetail(id){
     }
   }catch(_){}
 }
+async function deleteLibraryAsset(id){
+  const asset=state.assets.find(x=>x.id===id);
+  if(!asset)return;
+  const ok=window.confirm('Usunąć "'+asset.filename+'" z Library?\n\nOryginalny plik na dysku / Drive nie zostanie usunięty.');
+  if(!ok)return;
+  try{
+    await api('/api/assets/'+id,{method:'DELETE'});
+    librarySelection.delete(id);
+    if(activeLibraryAssetId===id)closeAssetDetail();
+    state.assets=state.assets.filter(x=>x.id!==id);
+    renderAssets();
+    renderLibraryStats();
+    renderLibrarySelection();
+    toast('Usunięto z Library');
+  }catch(e){
+    showError(e,{
+      title:'Nie można usunąć assetu',
+      context:'Library',
+      action:'Asset jest nadal używany przez Content OS albo operacja została zablokowana.',
+      hint:'Odłącz go od postów, Review, slotów produkcyjnych lub Ads i spróbuj ponownie.'
+    });
+  }
+}
+async function deleteSelectedLibraryAssets(){
+  const ids=[...librarySelection];
+  if(!ids.length)return;
+  const ok=window.confirm('Usunąć '+ids.length+' zaznaczonych assetów z Library?\n\nOryginalne pliki na dysku / Drive nie zostaną usunięte.');
+  if(!ok)return;
+  const blocked=[];
+  let deleted=0;
+  for(const id of ids){
+    try{
+      await api('/api/assets/'+id,{method:'DELETE'});
+      state.assets=state.assets.filter(x=>x.id!==id);
+      librarySelection.delete(id);
+      if(activeLibraryAssetId===id)activeLibraryAssetId=null;
+      deleted++;
+    }catch(e){
+      blocked.push({id,message:e.message||String(e)});
+    }
+  }
+  renderAssets();
+  renderLibraryStats();
+  renderLibrarySelection();
+  if(deleted)toast('Usunięto z Library: '+deleted);
+  if(blocked.length){
+    showError(new Error(blocked.map(x=>'#'+x.id+': '+x.message).join('\n')),{
+      title:'Nie wszystkie assety można usunąć',
+      context:'Library',
+      message:'Usunięto '+deleted+'. Zablokowano '+blocked.length+'.',
+      action:'Część assetów jest nadal używana przez Content OS.',
+      hint:'Odłącz je od postów, Review, slotów produkcyjnych lub Ads, a potem spróbuj ponownie.'
+    });
+  }
+}
+
 function closeAssetDetail(){
   activeLibraryAssetId=null;
   renderAssets();
@@ -961,6 +1018,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('#libraryAnalysisFilter')?.addEventListener('change',e=>{libraryAnalysisFilter=e.target.value||'all';renderAssets();});
   $('#libraryUsageFilter')?.addEventListener('change',e=>{libraryUsageFilter=e.target.value||'all';renderAssets();});
   $('#libraryQualityFilter')?.addEventListener('change',e=>{libraryQualityFilter=e.target.value||'all';renderAssets();});
+  $('#libraryDeleteSelected')?.addEventListener('click',deleteSelectedLibraryAssets);
   $('#libraryClearFilters')?.addEventListener('click',()=>{
     libraryMediaFilter='all';libraryAnalysisFilter='all';libraryUsageFilter='all';libraryQualityFilter='all';
     for(const id of ['libraryMediaFilter','libraryAnalysisFilter','libraryUsageFilter','libraryQualityFilter']){const el=$('#'+id);if(el)el.value='all';}
