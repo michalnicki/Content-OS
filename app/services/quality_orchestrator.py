@@ -36,8 +36,14 @@ def _relevance(slot:EditorialSlot,asset:Asset)->float:
 
 def _ensure_quality(db:Session,slot:EditorialSlot,row:SlotAsset,profile_description:str)->tuple[float,float,dict]:
     asset=db.get(Asset,row.asset_id)
-    if not asset:
+    if not asset or asset.profile_id!=slot.profile_id:
         raise RuntimeError(f"Brak assetu {row.asset_id}")
+    from ..models import ContentSession
+    session=db.get(ContentSession,slot.session_id)
+    if session and session.kind=="content_run":
+        ai_quality.resolve_image(asset)
+        if asset.source=="comfyui" and not generative_qa.available():
+            raise RuntimeError("Generated-media QA model is unavailable")
     detail={}
     if asset.ai_score is None or not _vision(asset):
         if asset.media_type=="video":
@@ -98,6 +104,12 @@ def _bundles(ranked:list[SlotAsset],fmt:str)->list[list[SlotAsset]]:
     return bundles
 
 def build_review_candidates(db:Session,slot:EditorialSlot,profile_description:str)->dict:
+    from ..models import ContentSession
+    session=db.get(ContentSession,slot.session_id)
+    if session and session.kind=="content_run":
+        existing=db.scalars(select(ReviewOption).where(ReviewOption.slot_id==slot.id)).all()
+        if existing:
+            return {"slot_id":slot.id,"options":len(existing),"option_ids":[o.id for o in existing],"resumed":True}
     rows=db.scalars(select(SlotAsset).where(SlotAsset.slot_id==slot.id).order_by(
         SlotAsset.final_score.desc().nullslast(),SlotAsset.rank.asc().nullslast(),SlotAsset.id
     )).all()
@@ -128,6 +140,8 @@ def build_review_candidates(db:Session,slot:EditorialSlot,profile_description:st
         row.rank=idx
     db.commit()
     qualified=[x for x in ranked if (x.quality_score or 0)>=55 and (x.final_score or 0)>=0.42]
+    if session and session.kind=="content_run":
+        qualified=[x for x in qualified if (x.relevance_score or 0)>0 and _vision(db.get(Asset,x.asset_id))]
     bundles=_bundles(qualified,slot.format)
     db.query(ReviewOption).filter(
         ReviewOption.slot_id==slot.id,
