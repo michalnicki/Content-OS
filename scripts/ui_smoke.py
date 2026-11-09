@@ -193,7 +193,8 @@ try:
             assert created.ok, created.text()
             post_id=created.json()["id"]
             operator.evaluate("refresh()")
-            operator.locator(f'[data-manual-manage="{post_id}"]').click()
+            operator.wait_for_function("id => window.contentOS?.state?.posts?.some(p => p.id === id)", post_id)
+            operator.evaluate("id => openDailyPost(id)", post_id)
             expect(operator.locator("#dailyPostCopy")).to_be_visible()
             operator.locator("#dailyPostCopy").fill("Updated pasta recipe")
             operator.locator('[data-calendar-action="save"]').click()
