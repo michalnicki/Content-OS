@@ -150,7 +150,8 @@ async function refresh(){
     $('#adsView')?.classList.contains('active')?api(`/api/ads/${state.profileId}/recommendations?status=PENDING&limit=50`):Promise.resolve([])
   ]);
   state.posts=posts; state.assets=assets; state.review=review; state.calendar=calendar; state.analytics=analytics; state.trends=trends; state.sessions=sessions; state.ads=ads; state.adsRecommendations=adsRecommendations;
-  $('#waitingCount').textContent=review.length;
+  const manualReviewCount=posts.filter(p=>(p.platforms||[]).includes('facebook')&&p.status==='WAITING_FOR_HUMAN').length;
+  $('#waitingCount').textContent=review.length+manualReviewCount;
   $('#scheduledCount').textContent=(overview.counts.SCHEDULED||0)+(overview.counts.APPROVED||0);
   $('#publishedCount').textContent=(overview.counts.PUBLISHED||0)+(overview.counts.ANALYZED||0);
   $('#assetCount').textContent=overview.total_assets;
@@ -562,7 +563,9 @@ function renderShellStatus(){
   const label=$('#sidebarSystemLabel'),detail=$('#sidebarSystemDetail'); if(!label||!detail)return;
   const active=(state.sessions||[]).find(s=>['NEW','QUEUED','RUNNING','STRATEGY_READY','PLANNED'].includes(String(s.status||'')));
   if(active){label.textContent='System pracuje';detail.textContent='Produkcja treści w toku';return;}
-  if(state.review?.length){label.textContent='Czeka na Ciebie';detail.textContent=state.review.length+' propozycji do decyzji';return;}
+  const manualReview=(state.posts||[]).filter(p=>(p.platforms||[]).includes('facebook')&&p.status==='WAITING_FOR_HUMAN').length;
+  const pendingDecisions=(state.review?.length||0)+manualReview;
+  if(pendingDecisions){label.textContent='Czeka na Ciebie';detail.textContent=pendingDecisions+' propozycji do decyzji';return;}
   label.textContent='System online';detail.textContent=state.assets.length?state.assets.length+' materiałów w bibliotece':'Brak podpiętych mediów';
 }
 window.openAssetDetail=openAssetDetail;window.closeAssetDetail=closeAssetDetail;
