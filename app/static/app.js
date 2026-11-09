@@ -1,6 +1,6 @@
 const initialNow=new Date();
 const initialMonth=`${initialNow.getFullYear()}-${String(initialNow.getMonth()+1).padStart(2,'0')}-01`;
-const state = { workspaces: [], workspaceId: '', profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, trends: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], providerConnections: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null, comfyTemplates: [], comfyOptions: {}, comfyPrompt: null, comfyStatus: null, comfyPreviewUrls: [] };
+const state = { workspaces: [], workspaceId: '', profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, trends: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], providerConnections: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null, comfyTemplates: [], comfyOptions: {}, comfyPrompt: null, comfyStatus: null, comfyPreviewUrls: [], libraryIntelligence: null };
 let comfyPollTimer=null;
 let activeMutationCount=0;
 let updatePollTimer=null;
@@ -338,6 +338,7 @@ async function init(){
   $$('[data-theme-choice]').forEach(b=>b.addEventListener('click',()=>applyTheme(b.dataset.themeChoice)));
   $('#libraryPrepareReview')?.addEventListener('click',prepareSelectedForReview);
   $('#libraryAnalyzeSelected')?.addEventListener('click',analyzeSelectedAssets);
+  $('#qualityBatchBtn')?.addEventListener('click',retryLibraryIntelligence);
   $('#libraryClearSelection')?.addEventListener('click',clearLibrarySelection);
   $('#adsGenerateBtn')?.addEventListener('click',generateAdsRecommendations);
   $('#adsPolicySaveBtn')?.addEventListener('click',saveAdsPolicy);
@@ -405,7 +406,7 @@ async function refresh(){
   const profile=state.profiles.find(p=>p.id===state.profileId);
   $('#profileDescription').textContent=profile?.description||'';
   const month=state.calendarMonth;
-  const [overview,posts,assets,review,calendar,analytics,trends,sessions,ads,adsRecommendations]=await Promise.all([
+  const [overview,posts,assets,review,calendar,analytics,trends,sessions,ads,adsRecommendations,libraryIntelligence]=await Promise.all([
     api(`/api/overview/${state.profileId}`),
     api(`/api/posts?profile_id=${state.profileId}&limit=500`),
     api(`/api/assets?profile_id=${state.profileId}`),
@@ -415,9 +416,10 @@ async function refresh(){
     $('#analyticsView')?.classList.contains('active')?api(`/api/research/${state.profileId}/trends?window_days=30&limit=12`).catch(()=>({items:[]})):Promise.resolve({items:[]}),
     api(`/api/sessions?profile_id=${state.profileId}&limit=8`),
     $('#adsView')?.classList.contains('active')?api(`/api/ads/${state.profileId}/summary?days=30`):Promise.resolve(null),
-    $('#adsView')?.classList.contains('active')?api(`/api/ads/${state.profileId}/recommendations?status=PENDING&limit=50`):Promise.resolve([])
+    $('#adsView')?.classList.contains('active')?api(`/api/ads/${state.profileId}/recommendations?status=PENDING&limit=50`):Promise.resolve([]),
+    api(`/api/library/${state.profileId}/intelligence`).catch(()=>null)
   ]);
-  state.posts=posts; state.assets=assets; state.review=review; state.calendar=calendar; state.analytics=analytics; state.trends=trends; state.sessions=sessions; state.ads=ads; state.adsRecommendations=adsRecommendations;
+  state.posts=posts; state.assets=assets; state.review=review; state.calendar=calendar; state.analytics=analytics; state.trends=trends; state.sessions=sessions; state.ads=ads; state.adsRecommendations=adsRecommendations; state.libraryIntelligence=libraryIntelligence;
   const manualReviewCount=posts.filter(p=>(p.platforms||[]).includes('facebook')&&p.status==='WAITING_FOR_HUMAN').length;
   if($('#waitingCount'))$('#waitingCount').textContent=review.length+manualReviewCount;
   if($('#assetCount'))$('#assetCount').textContent=overview.total_assets;
@@ -761,6 +763,16 @@ function renderLibraryStats(){
     ['libraryVideoCount',all.filter(a=>a.media_type==='video').length],
   ];
   for(const [id,value] of pairs){const el=$('#'+id);if(el)el.textContent=value;}
+  const progress=$('#qualityProgress'),intel=state.libraryIntelligence;
+  if(progress&&intel){
+    const active=Number(intel.pending||0)+Number(intel.indexing||0);
+    progress.textContent=intel.total
+      ? ('AI: '+Number(intel.done||0).toLocaleString('pl-PL')+' / '+Number(intel.total||0).toLocaleString('pl-PL')+
+         ' · '+Number(intel.percent||0).toFixed(1)+'%'+
+         (active?' · w kolejce '+active:'')+
+         (intel.failed?' · błędy '+intel.failed:''))
+      : 'Brak mediów do analizy.';
+  }
 }
 function renderLibrarySelection(){
   const bar=$('#librarySelectionBar'),count=$('#librarySelectionCount');
@@ -796,6 +808,16 @@ async function prepareSelectedForReview(){
   }finally{
     if(btn){btn.disabled=false;btn.textContent='Przygotuj do Review';}
   }
+}
+
+async function retryLibraryIntelligence(){
+  const btn=$('#qualityBatchBtn');if(btn){btn.disabled=true;btn.textContent='Ponawiam…';}
+  try{
+    const result=await api('/api/library/'+encodeURIComponent(state.profileId)+'/intelligence/retry',{method:'POST'});
+    toast(result.queued?'Ponowiono '+result.queued+' błędnych analiz':'Brak błędnych analiz do ponowienia');
+    await refresh();
+  }catch(e){showError(e,{title:'Nie udało się ponowić analizy',context:'Library / Media Intelligence'});}
+  finally{if(btn){btn.disabled=false;btn.textContent='Ponów błędy analizy';}}
 }
 
 async function analyzeSelectedAssets(){
