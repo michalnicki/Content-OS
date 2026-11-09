@@ -46,13 +46,14 @@ def _recently_used_asset_ids(db: Session, profile_id: str, days: int = 60) -> di
         counts[aid] = counts.get(aid, 0) + 1
     return counts
 
-def rank_assets(db: Session, slot: EditorialSlot, candidate_limit: int = 80) -> list[dict]:
+def rank_assets(db: Session, slot: EditorialSlot, candidate_limit: int = 80, excluded_ids: set[int] | None = None) -> list[dict]:
     query_tokens = _tokens(slot.media_query + " " + slot.theme)
     used = _recently_used_asset_ids(db, slot.profile_id)
     desired_media_type="video" if slot.format=="reel" else "image"
     assets = db.scalars(
         select(Asset).where(
             Asset.profile_id == slot.profile_id,
+            Asset.id.notin_(excluded_ids or set()),
             Asset.media_type == desired_media_type,
             Asset.ai_score.is_not(None),
         ).order_by(Asset.ai_score.desc()).limit(1000)
@@ -144,9 +145,9 @@ def select_diverse(candidates: list[dict], count: int = 3, similarity_threshold:
                     break
     return chosen
 
-def select_for_slot(db: Session, slot: EditorialSlot, count: int | None = None) -> dict:
+def select_for_slot(db: Session, slot: EditorialSlot, count: int | None = None, excluded_ids: set[int] | None = None) -> dict:
     desired = count or (5 if slot.format == "carousel" else 1)
-    candidates = rank_assets(db, slot)
+    candidates = rank_assets(db, slot, excluded_ids=excluded_ids)
     selected = select_diverse(candidates, desired)
     coverage = "good" if len(selected) >= desired and selected and selected[0]["score"] >= 0.45 else "weak"
     return {

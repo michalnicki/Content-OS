@@ -50,7 +50,8 @@ def _run_research(db:Session,job:PipelineJob)->dict:
 
 def _run_strategy(db:Session,job:PipelineJob)->dict:
     session=db.get(ContentSession,job.session_id)
-    strategy=strategy_engine.build_strategy(db,job.profile_id,30)
+    horizon=json.loads(session.context_json or "{}").get("horizon_days",30) if session else 30
+    strategy=strategy_engine.build_strategy(db,job.profile_id,horizon)
     if session:
         current={}
         try:current=json.loads(session.plan_json or "{}")
@@ -63,7 +64,11 @@ def _run_strategy(db:Session,job:PipelineJob)->dict:
 def _run_plan(db:Session,job:PipelineJob)->dict:
     session=db.get(ContentSession,job.session_id)
     if not session:raise RuntimeError("Session not found")
-    plan=session_planner.build_session_plan(db,session,30)
+    existing=db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session.id)).all()
+    if session.kind=="content_run" and existing:
+        return {"slots":len(existing),"resumed":True}
+    horizon=json.loads(session.context_json).get("horizon_days",30)
+    plan=session_planner.build_session_plan(db,session,horizon)
     stored=session_planner.persist_plan(db,session,plan)
     return {"slots":len(stored),"plan":plan}
 
@@ -115,6 +120,7 @@ def _run_quality(db:Session,job:PipelineJob)->dict:
             ))
         except Exception as exc:
             db.rollback();errors.append({"slot_id":slot.id,"error":str(exc)})
+            slot.status="QUALITY_GAP";db.commit()
     return {"processed":len(done),"results":done,"errors":errors}
 
 def _run_copy(db:Session,job:PipelineJob)->dict:
@@ -124,9 +130,14 @@ def _run_copy(db:Session,job:PipelineJob)->dict:
     ).order_by(EditorialSlot.scheduled_for)).all()
     results=[];errors=[]
     for slot in slots:
-        try:results.append(copy_agent.write_slot_copy(db,slot))
+        try:
+            result=copy_agent.write_slot_copy(db,slot)
+            if not result.get("updated"):
+                slot.status="COPY_GAP";db.commit()
+            results.append(result)
         except Exception as exc:
             db.rollback();errors.append({"slot_id":slot.id,"error":str(exc)})
+            slot.status="COPY_GAP";db.commit()
     return {"processed":len(results),"results":results,"errors":errors}
 
 def _run_review(db:Session,job:PipelineJob)->dict:
@@ -140,6 +151,17 @@ def _run_review(db:Session,job:PipelineJob)->dict:
     return {"ready_slots":len(ready),"slot_ids":[x.id for x in ready]}
 
 def run_job(db:Session,job:PipelineJob)->dict:
+    session=db.get(ContentSession,job.session_id)
+    if session and session.kind=="content_run":
+        from .content_runs import ALLOWED_STAGES
+        if session.status in {"PAUSED", "CANCELLED"}:
+            raise RuntimeError("Content Run is paused or cancelled")
+        if job.job_type not in ALLOWED_STAGES:
+            raise RuntimeError("Content Run terminates at Review; stage not permitted")
+        if job.status=="DONE":
+            return json.loads(job.result_json or "{}")
+        if job.status in {"FAILED", "CANCELLED", "WAITING_EXTERNAL"}:
+            raise RuntimeError("Job cannot be replayed; reconcile or resume its persisted state")
     if job.job_type not in SUPPORTED:
         raise RuntimeError(f"Brak wykonawcy dla job_type={job.job_type}")
     try:
@@ -178,5 +200,6 @@ def run_job(db:Session,job:PipelineJob)->dict:
             job_queue.finish(db,job,result)
         return {"deferred":deferred,**result}
     except Exception as exc:
+        db.rollback()
         job_queue.fail(db,job,str(exc))
         raise
