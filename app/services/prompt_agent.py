@@ -4,8 +4,13 @@ import os
 import httpx
 
 def _cfg() -> dict:
+    compat_base = os.getenv("CONTENT_OS_PLANNER_BASE_URL", "http://127.0.0.1:1234/v1").rstrip("/")
+    native_base = os.getenv("LM_STUDIO_NATIVE_BASE_URL", "").strip().rstrip("/")
+    if not native_base:
+        native_base = compat_base[:-3].rstrip("/") if compat_base.endswith("/v1") else compat_base
     return {
-        "base_url": os.getenv("CONTENT_OS_PLANNER_BASE_URL", "http://127.0.0.1:1234/v1").rstrip("/"),
+        "base_url": compat_base,
+        "native_base": native_base,
         "model": os.getenv("CONTENT_OS_PLANNER_MODEL", "").strip(),
     }
 
@@ -16,41 +21,36 @@ def _headers() -> dict:
     token = os.getenv("LM_STUDIO_API_TOKEN", "").strip()
     return {"Authorization": f"Bearer {token}"} if token else {}
 
-def _prompt_batch_response_format(candidates: int) -> dict:
-    minimum = 1 if candidates == 1 else max(3, min(candidates, 6))
-    item_schema = {
-        "type": "object",
-        "properties": {
-            "key": {"type": "string"},
-            "positive": {"type": "string"},
-            "negative": {"type": "string"},
-            "seed_hint": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
-            "notes": {"type": "string"},
+def _native_chat(cfg: dict, system: str, user: dict, *, max_output_tokens: int) -> str:
+    response = httpx.post(
+        cfg["native_base"] + "/api/v1/chat",
+        headers=_headers(),
+        json={
+            "model": cfg["model"],
+            "system_prompt": system,
+            "input": json.dumps(user, ensure_ascii=False),
+            "reasoning": "off",
+            "temperature": 0.25,
+            "max_output_tokens": max_output_tokens,
+            "context_length": 8192,
+            "store": False,
         },
-        "required": ["key", "positive", "negative", "seed_hint", "notes"],
-        "additionalProperties": False,
-    }
-    return {
-        "type": "json_schema",
-        "json_schema": {
-            "name": "content_os_prompt_batch",
-            "schema": {
-                "type": "object",
-                "properties": {
-                    "session_title": {"type": "string"},
-                    "global_negative": {"type": "string"},
-                    "items": {
-                        "type": "array",
-                        "items": item_schema,
-                        "minItems": minimum,
-                        "maxItems": candidates,
-                    },
-                },
-                "required": ["session_title", "global_negative", "items"],
-                "additionalProperties": False,
-            },
-        },
-    }
+        timeout=90,
+    )
+    response.raise_for_status()
+    data = response.json()
+    output = data.get("output") if isinstance(data, dict) else None
+    if not isinstance(output, list):
+        raise ValueError("Prompt Agent: LM Studio zwróciło niepoprawny format odpowiedzi")
+    raw = "".join(
+        str(item.get("content") or "")
+        for item in output
+        if isinstance(item, dict) and item.get("type") == "message"
+    ).strip()
+    if not raw:
+        raise ValueError("Prompt Agent: LM Studio nie zwróciło treści")
+    return raw
+
 
 def build_prompt_batch(slot: dict, profile: dict, candidates: int = 12) -> dict:
     cfg = _cfg()
@@ -85,26 +85,12 @@ def build_prompt_batch(slot: dict, profile: dict, candidates: int = 12) -> dict:
             },
         },
     }
-    response = httpx.post(
-        cfg["base_url"] + "/chat/completions",
-        headers=_headers(),
-        json={
-            "model": cfg["model"],
-            "temperature": 0.35,
-            "max_tokens": 2200 if candidates == 1 else 3500,
-            "response_format": _prompt_batch_response_format(candidates),
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": json.dumps(user, ensure_ascii=False)},
-            ],
-        },
-        timeout=180,
+    raw = _native_chat(
+        cfg,
+        system + " Do not use Markdown fences. Output the JSON object immediately.",
+        user,
+        max_output_tokens=900 if candidates == 1 else 2800,
     )
-    response.raise_for_status()
-    raw = response.json()["choices"][0]["message"]["content"]
-    if isinstance(raw, list):
-        raw = "".join(x.get("text", "") for x in raw if isinstance(x, dict))
-    raw = str(raw).strip()
     if raw.startswith("```"):
         raw = raw.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
     data = json.loads(raw)
@@ -175,22 +161,12 @@ def build_session_prompt_batch(slots:list[dict],profile:dict)->dict:
             }
         }
     }
-    response=httpx.post(
-        cfg["base_url"]+"/chat/completions",
-        json={
-            "model":cfg["model"],"temperature":0.45,"max_tokens":12000,
-            "messages":[
-                {"role":"system","content":system},
-                {"role":"user","content":json.dumps(user,ensure_ascii=False)}
-            ]
-        },
-        timeout=300,
+    raw=_native_chat(
+        cfg,
+        system + " Do not use Markdown fences. Output the JSON object immediately.",
+        user,
+        max_output_tokens=8000,
     )
-    response.raise_for_status()
-    raw=response.json()["choices"][0]["message"]["content"]
-    if isinstance(raw,list):
-        raw="".join(x.get("text","") for x in raw if isinstance(x,dict))
-    raw=str(raw).strip()
     fence=chr(96)*3
     if raw.startswith(fence):
         raw=raw.split("\n",1)[-1].rsplit(fence,1)[0].strip()
