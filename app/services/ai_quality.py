@@ -67,15 +67,22 @@ def technical_quality(path: Path, source_width: int | None = None, source_height
 
 
 def vision_quality(path: Path, profile_description: str = "") -> dict[str, Any]:
-    base_url = os.getenv("CONTENT_OS_VISION_BASE_URL", "http://127.0.0.1:1234/v1").rstrip("/")
+    compat_base = os.getenv("CONTENT_OS_VISION_BASE_URL", "http://127.0.0.1:1234/v1").rstrip("/")
+    native_base = os.getenv("LM_STUDIO_NATIVE_BASE_URL", "").rstrip("/")
+    if not native_base:
+        native_base = compat_base[:-3].rstrip("/") if compat_base.endswith("/v1") else compat_base
     model = os.getenv("CONTENT_OS_VISION_MODEL", "").strip()
     if not model:
         raise RuntimeError("Ustaw CONTENT_OS_VISION_MODEL na nazwę lokalnego modelu vision w .env")
+
+    # QA does not need full-resolution input or chain-of-thought. Smaller images
+    # materially reduce VLM prefill time while preserving enough detail for
+    # composition, subject and publishability checks.
     with Image.open(path) as original:
         im = ImageOps.exif_transpose(original).convert("RGB")
-        im.thumbnail((1024, 1024))
+        im.thumbnail((768, 768))
         buffer = io.BytesIO()
-        im.save(buffer, "JPEG", quality=82)
+        im.save(buffer, "JPEG", quality=78, optimize=True)
     image_url = "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
     prompt = (
         "Oceń zdjęcie dla Content OS. Profil: " + profile_description[:500] +
@@ -87,22 +94,62 @@ def vision_quality(path: Path, profile_description: str = "") -> dict[str, Any]:
         "publishability_score (liczba 0-100), "
         "issues (lista konkretnych problemów), "
         "suggested_formats (lista z photo, carousel, reel jeśli uzasadnione). "
-        "Nie wymyślaj marki/modelu, miejsca ani trendów, jeśli nie można ich rozpoznać."
+        "Nie wymyślaj marki/modelu, miejsca ani trendów, jeśli nie można ich rozpoznać. "
+        "Nie opisuj toku rozumowania."
     )
-    response = httpx.post(
-        base_url + "/chat/completions",
-        json={"model": model, "temperature": 0.1, "max_tokens": 600,
-              "messages": [{"role": "user", "content": [
-                  {"type": "text", "text": prompt},
-                  {"type": "image_url", "image_url": {"url": image_url}},
-              ]}]},
-        timeout=120,
-    )
-    response.raise_for_status()
-    raw = response.json()["choices"][0]["message"]["content"]
-    if isinstance(raw, list):
-        raw = "".join(part.get("text", "") for part in raw if isinstance(part, dict))
-    raw = raw.strip()
+    headers = {}
+    token = os.getenv("LM_STUDIO_API_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    payload = {
+        "model": model,
+        "input": [
+            {"type": "message", "content": prompt},
+            {"type": "image", "data_url": image_url},
+        ],
+        "reasoning": "off",
+        "temperature": 0,
+        "max_output_tokens": 360,
+        "context_length": 8192,
+        "store": False,
+    }
+    try:
+        response = httpx.post(
+            native_base + "/api/v1/chat",
+            json=payload,
+            headers=headers,
+            timeout=90,
+        )
+        response.raise_for_status()
+    except httpx.TimeoutException as exc:
+        raise RuntimeError(
+            "LM Studio Vision przekroczył 90 s dla jednego zdjęcia. "
+            "Sprawdź obciążenie GPU/VRAM i log LM Studio; QA wysyła już obraz 768 px z reasoning=off."
+        ) from exc
+    except httpx.HTTPError as exc:
+        detail = ""
+        if getattr(exc, "response", None) is not None:
+            try:
+                detail = str(exc.response.text or "")[:500]
+            except Exception:
+                detail = ""
+        raise RuntimeError(
+            "LM Studio Vision odrzucił request do /api/v1/chat"
+            + (f": {detail}" if detail else ".")
+        ) from exc
+
+    data = response.json()
+    output = data.get("output") if isinstance(data, dict) else None
+    if not isinstance(output, list):
+        raise ValueError("LM Studio Vision zwrócił niepoprawny format odpowiedzi")
+    raw = "".join(
+        str(item.get("content") or "")
+        for item in output
+        if isinstance(item, dict) and item.get("type") == "message"
+    ).strip()
+    if not raw:
+        raise ValueError("LM Studio Vision nie zwrócił treści odpowiedzi")
     if raw.startswith("```"):
         raw = raw.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
     data = json.loads(raw)
