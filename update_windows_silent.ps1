@@ -65,6 +65,15 @@ try {
 
     $after = (git rev-parse HEAD).Trim()
     Set-Content -LiteralPath (Join-Path $RuntimeDir "reload.flag") -Value $after -Encoding UTF8
+
+    # Uvicorn runs with reload=True in local development. Touching main.py after
+    # the update guarantees a backend reload even when the pulled commit only
+    # changed static assets or templates.
+    $mainPy = Join-Path $Root "app\main.py"
+    if (Test-Path $mainPy) {
+        (Get-Item $mainPy).LastWriteTime = Get-Date
+    }
+
     Write-Status "complete" "Aktualizacja zakończona. Przeładowuję Content OS..." $after
 } catch {
     Write-Status "error" $_.Exception.Message
