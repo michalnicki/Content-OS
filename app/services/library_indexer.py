@@ -21,6 +21,13 @@ def _needs_vision(asset:Asset)->bool:
     return not (isinstance(data,dict) and isinstance(data.get("vision"),dict))
 
 
+def mark_done(asset:Asset)->None:
+    asset.index_status="DONE"
+    asset.index_error=""
+    asset.index_not_before=None
+    asset.indexed_at=datetime.utcnow()
+
+
 def enqueue_asset(asset:Asset,force:bool=False)->bool:
     if asset.media_type not in {"image","video"}:
         return False
@@ -113,11 +120,8 @@ def process_batch(db:Session,profile_id:str,limit:int=16)->dict:
             asset.tags=ai_quality.merge_quality_tags(asset,result)
             asset.ai_score=result["overall_score"]
             asset.status="AI_REVIEWED"
-            asset.index_status="DONE"
+            mark_done(asset)
             asset.index_attempts=int(asset.index_attempts or 0)+1
-            asset.index_error=""
-            asset.index_not_before=None
-            asset.indexed_at=datetime.utcnow()
             db.add(asset);db.commit()
             try:
                 fingerprint_service.ensure(db,asset)
