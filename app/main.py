@@ -611,6 +611,30 @@ def asset_preview(asset_id: int, db: Session = Depends(get_db), context: TenantC
         raise HTTPException(422, f"Could not generate preview: {exc}")
     return FileResponse(path, media_type="image/jpeg")
 
+
+@app.get("/api/assets/{asset_id}/media")
+def asset_media(asset_id: int, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
+    """Serve the actual media for Review playback; preview remains a lightweight poster/thumbnail."""
+    asset = workspace_scope.get_asset(db, context, asset_id)
+    if not asset:
+        raise HTTPException(404, "Asset not found")
+    if asset.media_type not in {"image", "video"}:
+        raise HTTPException(415, "Media playback supports image/video assets")
+    try:
+        if asset.source in {"google_drive", "google_drive_archive"} and asset.path.startswith("drive:"):
+            path = google_drive_api.download_file(asset.path[6:])
+        else:
+            path = Path(asset.path)
+            if not path.is_file():
+                raise FileNotFoundError(str(path))
+    except Exception as exc:
+        raise HTTPException(422, f"Could not read media: {exc}") from exc
+    media_type = mimetypes.guess_type(asset.filename or str(path))[0]
+    if not media_type:
+        media_type = "video/mp4" if asset.media_type == "video" else "application/octet-stream"
+    return FileResponse(path, media_type=media_type)
+
+
 @app.post("/api/ingest/{profile_id}/scan", response_model=ScanResult)
 def ingest_scan(profile_id: str, db: Session = Depends(get_db)):
     profile = db.get(Profile, profile_id)

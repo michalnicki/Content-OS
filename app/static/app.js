@@ -167,12 +167,12 @@ async function reconcileMetaCalendar(){
   try{
     await api('/api/profiles/'+encodeURIComponent(state.profileId)+'/distributions/reconcile',{method:'POST'});
     const [posts,calendar]=await Promise.all([
-      api('/api/posts?profile_id='+encodeURIComponent(state.profileId)),
+      api('/api/posts?profile_id='+encodeURIComponent(state.profileId)+'&limit=500'),
       api('/api/calendar/'+encodeURIComponent(state.profileId)+'?month='+encodeURIComponent(state.calendarMonth))
     ]);
     state.posts=posts;state.calendar=calendar;
-    window.renderManualPosts?.();
     window.renderVisualCalendar?.();
+    window.renderScheduleList?.();
   }catch(e){console.warn('Meta calendar reconciliation failed',e);}
   finally{metaCalendarSyncing=false;}
 }
@@ -180,7 +180,7 @@ function switchView(name){
   $$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name));
   $$('.view').forEach(v=>v.classList.remove('active'));
   $(`#${name}View`)?.classList.add('active');
-  const titles={command:'Command Center',campaigns:'Campaigns',dashboard:'Review',calendar:'Kalendarz',library:'Biblioteka',creative:'Creative Studio',video:'Video Studio',analytics:'Analityka',ads:'Ads / Funnel',settings:'System',content:'Content',chat:'AI Chat'};
+  const titles={command:'Command Center',campaigns:'Campaigns',dashboard:'Review',calendar:'Terminarz',library:'Biblioteka',creative:'Creative Studio',video:'Video Studio',analytics:'Analityka',ads:'Ads / Funnel',settings:'System',content:'Content',chat:'AI Chat'};
   $('#viewTitle').textContent=titles[name]||name;
   $$('.view-actions').forEach(x=>x.classList.toggle('active',x.dataset.forView===name));
   if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');
@@ -197,7 +197,7 @@ async function refresh(){
   const month=state.calendarMonth;
   const [overview,posts,assets,review,calendar,analytics,trends,sessions,ads,adsRecommendations]=await Promise.all([
     api(`/api/overview/${state.profileId}`),
-    api(`/api/posts?profile_id=${state.profileId}`),
+    api(`/api/posts?profile_id=${state.profileId}&limit=500`),
     api(`/api/assets?profile_id=${state.profileId}`),
     api(`/api/review/${state.profileId}`),
     api(`/api/calendar/${state.profileId}?month=${encodeURIComponent(month)}`),
@@ -209,15 +209,13 @@ async function refresh(){
   ]);
   state.posts=posts; state.assets=assets; state.review=review; state.calendar=calendar; state.analytics=analytics; state.trends=trends; state.sessions=sessions; state.ads=ads; state.adsRecommendations=adsRecommendations;
   const manualReviewCount=posts.filter(p=>(p.platforms||[]).includes('facebook')&&p.status==='WAITING_FOR_HUMAN').length;
-  $('#waitingCount').textContent=review.length+manualReviewCount;
-  $('#scheduledCount').textContent=(overview.counts.SCHEDULED||0)+(overview.counts.APPROVED||0);
-  $('#publishedCount').textContent=(overview.counts.PUBLISHED||0)+(overview.counts.ANALYZED||0);
-  $('#assetCount').textContent=overview.total_assets;
+  if($('#waitingCount'))$('#waitingCount').textContent=review.length+manualReviewCount;
+  if($('#assetCount'))$('#assetCount').textContent=overview.total_assets;
   renderQueue(review);
-  window.renderManualPosts?.();
   renderContent();
   renderPipelineSessions();
   if(window.renderVisualCalendar) window.renderVisualCalendar(); else renderCalendar();
+  window.renderScheduleList?.();
   renderAssets();
   renderShellStatus();
   if(window.renderAnalyticsDashboard) window.renderAnalyticsDashboard();
