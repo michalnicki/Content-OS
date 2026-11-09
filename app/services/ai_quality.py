@@ -105,7 +105,7 @@ def vision_quality(path: Path, profile_description: str = "") -> dict[str, Any]:
     payload = {
         "model": model,
         "input": [
-            {"type": "message", "content": prompt},
+            {"type": "text", "content": prompt},
             {"type": "image", "data_url": image_url},
         ],
         "reasoning": "off",
