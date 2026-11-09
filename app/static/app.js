@@ -167,7 +167,7 @@ async function reconcileMetaCalendar(){
   try{
     await api('/api/profiles/'+encodeURIComponent(state.profileId)+'/distributions/reconcile',{method:'POST'});
     const [posts,calendar]=await Promise.all([
-      api('/api/posts?profile_id='+encodeURIComponent(state.profileId)),
+      api('/api/posts?profile_id='+encodeURIComponent(state.profileId)+'&limit=500'),
       api('/api/calendar/'+encodeURIComponent(state.profileId)+'?month='+encodeURIComponent(state.calendarMonth))
     ]);
     state.posts=posts;state.calendar=calendar;
@@ -197,7 +197,7 @@ async function refresh(){
   const month=state.calendarMonth;
   const [overview,posts,assets,review,calendar,analytics,trends,sessions,ads,adsRecommendations]=await Promise.all([
     api(`/api/overview/${state.profileId}`),
-    api(`/api/posts?profile_id=${state.profileId}`),
+    api(`/api/posts?profile_id=${state.profileId}&limit=500`),
     api(`/api/assets?profile_id=${state.profileId}`),
     api(`/api/review/${state.profileId}`),
     api(`/api/calendar/${state.profileId}?month=${encodeURIComponent(month)}`),
