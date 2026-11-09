@@ -46,8 +46,8 @@ function schedulePostBucket(post){
   const remote=String(distribution?.state||'').toUpperCase();
   if(status==='PUBLISHED'||remote==='PUBLISHED')return 'published';
   if(['ERROR','PUBLISH_UNKNOWN','UNKNOWN'].includes(status)||['UNKNOWN','ERROR'].includes(remote))return 'problem';
-  if(['SCHEDULED','APPROVED'].includes(status)||remote==='REMOTE_SCHEDULED')return 'scheduled';
   if(!post.publish_at&&['APPROVED','SCHEDULED'].includes(status))return 'unscheduled';
+  if(['SCHEDULED','APPROVED'].includes(status)||remote==='REMOTE_SCHEDULED')return 'scheduled';
   return 'other';
 }
 
