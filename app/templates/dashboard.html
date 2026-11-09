@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/static/review.css?v=20261109-copy-chat-v2" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/showcase.css?v=20261102-v2demo" />
-  <link rel="stylesheet" href="/static/first-use.css?v=1" />\n  <link rel="stylesheet" href="/static/ui-shell.css?v=20261109-shell-v1" />
+  <link rel="stylesheet" href="/static/first-use.css?v=1" />\n  <link rel="stylesheet" href="/static/ui-shell.css?v=20261109-shell-v1" />\n  <link rel="stylesheet" href="/static/ui-interactions.css?v=20261109-interactions-v1" />
 </head>
 <body>
   <div class="shell">
@@ -63,7 +63,7 @@
         </div>
         <div class="actions">
           <button id="createPostBtn" class="button primary" type="button">＋ Utwórz post</button>
-          <div class="profile-switcher"><select id="profileSelect" class="profile-select"></select><button id="newProfileBtn" class="button secondary" type="button">＋ Nowy profil</button></div>
+          <div class="profile-switcher"><select id="profileSelect" class="profile-select"></select><button id="editProfileBtn" class="button secondary profile-edit-btn" type="button" title="Edytuj profil i Brand Kit" aria-label="Edytuj profil i Brand Kit">✎</button><button id="newProfileBtn" class="button secondary" type="button">＋ Nowy profil</button></div>
           <div class="view-actions" data-for-view="dashboard">
             <button id="buildCalendarBtn" class="button primary">Uzupełnij kalendarz</button>
           </div>
@@ -592,7 +592,55 @@
         </div>
       </section>
 
-      <section id="errorDialog" class="error-dialog" hidden aria-labelledby="errorDialogTitle" aria-describedby="errorDialogMessage">
+      <section id="profileEditorModal" class="profile-editor-modal" aria-hidden="true">
+        <button id="profileEditorBackdrop" class="profile-editor-backdrop" type="button" aria-label="Zamknij"></button>
+        <div class="profile-editor-card" role="dialog" aria-modal="true" aria-labelledby="profileEditorTitle">
+          <header class="profile-editor-head">
+            <div>
+              <span class="eyebrow">PROFILE / BRAND KIT</span>
+              <h2 id="profileEditorTitle">Edytuj profil</h2>
+              <p>Kolory, fonty, logo, tagline i tone of voice aktywnego profilu.</p>
+            </div>
+            <button id="profileEditorClose" class="profile-editor-close" type="button" aria-label="Zamknij">×</button>
+          </header>
+          <div class="profile-editor-content">
+            <div class="profile-editor-form">
+              <div class="profile-editor-readonly"><span>Profil</span><strong id="profileEditorProfileName">—</strong></div>
+              <div class="profile-editor-readonly"><span>Typ</span><strong id="profileEditorProfileType">—</strong></div>
+              <div class="profile-editor-readonly"><span>Opis profilu</span><strong id="profileEditorProfileDescription">—</strong></div>
+              <label>Kategoria<input id="profileEditorCategory" type="text" maxlength="80" placeholder="np. Gastronomia"></label>
+              <label>Strona www<input id="profileEditorWebsite" type="url" maxlength="500" placeholder="https://..."></label>
+              <label>Tagline<input id="profileEditorTagline" type="text" maxlength="250" placeholder="Krótki claim marki"></label>
+              <div class="profile-editor-colors">
+                <label>Primary<input id="profileEditorPrimary" type="color" value="#F2A07B"></label>
+                <label>Secondary<input id="profileEditorSecondary" type="color" value="#1E252B"></label>
+                <label>Accent<input id="profileEditorAccent" type="color" value="#C9F27B"></label>
+              </div>
+              <div class="profile-editor-fonts">
+                <label>Font nagłówków<input id="profileEditorHeadingFont" type="text" maxlength="120" value="Manrope"></label>
+                <label>Font tekstu<input id="profileEditorBodyFont" type="text" maxlength="120" value="Inter"></label>
+              </div>
+              <label>Tone of voice<textarea id="profileEditorVoice" rows="5" maxlength="4000" placeholder="Jak marka ma mówić?"></textarea></label>
+              <label>Logo / URL lub ścieżka<input id="profileEditorLogo" type="text" maxlength="1000" placeholder="https://... lub istniejąca ścieżka"></label>
+            </div>
+            <aside class="profile-editor-preview">
+              <span class="eyebrow">PODGLĄD</span>
+              <div id="profileEditorPreviewCard" class="profile-editor-preview-card">
+                <small id="profileEditorPreviewCategory">Marka</small>
+                <h3 id="profileEditorPreviewName">Profil</h3>
+                <p id="profileEditorPreviewTagline">Spójny system wizualny dla wszystkich formatów.</p>
+                <span>Przykładowe CTA</span>
+              </div>
+            </aside>
+            <div class="profile-editor-actions">
+              <span id="profileEditorStatus" class="profile-editor-status"></span>
+              <button id="profileEditorCancel" class="button secondary" type="button">Anuluj</button>
+              <button id="profileEditorSave" class="button primary" type="button">Zapisz Brand Kit</button>
+            </div>
+          </div>
+        </div>
+      </section>
+\n      <section id="errorDialog" class="error-dialog" hidden aria-labelledby="errorDialogTitle" aria-describedby="errorDialogMessage">
         <div class="error-dialog-backdrop" aria-hidden="true"></div>
         <div class="error-dialog-card" role="alertdialog" aria-modal="true">
           <div class="error-dialog-icon" aria-hidden="true">!</div>
@@ -631,6 +679,6 @@
   <script src="/static/visuals.js?v=20261109-meta-reconcile-v1"></script>
   <script src="/static/onboarding.js?v=20261102-c3"></script>
   <script src="/static/first-use.js?v=20261109-pre-autonomy-v1"></script>
-  <script src="/static/facebook-history-ui.js?v=20261109-meta-history-v2"></script>\n  <script src="/static/ui-shell.js?v=20261109-shell-v1"></script>
+  <script src="/static/facebook-history-ui.js?v=20261109-meta-history-v2"></script>\n  <script src="/static/ui-shell.js?v=20261109-shell-v1"></script>\n  <script src="/static/ui-interactions.js?v=20261109-interactions-v1"></script>
 </body>
 </html>
