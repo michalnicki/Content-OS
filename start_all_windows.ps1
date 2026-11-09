@@ -99,6 +99,12 @@ function Set-DotEnvValue([string]$Path, [string]$Name, [string]$Value) {
     }
 
     Set-Content -LiteralPath $Path -Value $lines -Encoding UTF8
+
+    # Keep the current launcher process in sync with the file we just wrote.
+    # Otherwise later readiness stages can still read a stale value from the
+    # startup snapshot even though .env is already corrected on disk.
+    $script:DotEnv[$Name] = $Value
+    [Environment]::SetEnvironmentVariable($Name, $Value, "Process")
 }
 
 function Ensure-PlannerModel([string]$NativeBase) {
@@ -268,24 +274,64 @@ if (Test-Endpoint $LmHealth) {
 # Content OS must have one unambiguous planner model configured and loaded.
 Ensure-PlannerModel $LmNativeBase
 
-# If no separate vision model is configured, reuse the planner only when
-# LM Studio reports it as vision-capable. This keeps AI Copy / Media
-# Intelligence zero-config on multimodal planner models without guessing.
+# Validate and migrate Vision independently from the planner. A stale local
+# alias must never survive into runtime because the native LM Studio API uses
+# concrete downloaded model identifiers.
+$modelsForVision = @(Get-LmModels $LmNativeBase)
+$llmsForVision = @($modelsForVision | Where-Object { [string]$_.type -eq "llm" })
+$PlannerModelName = (Get-Config "CONTENT_OS_PLANNER_MODEL" "").Trim()
 $ConfiguredVision = (Get-Config "CONTENT_OS_VISION_MODEL" "").Trim()
-if (-not $ConfiguredVision) {
-    $PlannerModelName = (Get-Config "CONTENT_OS_PLANNER_MODEL" "").Trim()
-    $PlannerRow = @(Get-LmModels $LmNativeBase | Where-Object { [string]$_.key -eq $PlannerModelName }) | Select-Object -First 1
-    if ($PlannerRow) {
-        $capabilityText = ($PlannerRow | ConvertTo-Json -Depth 8 -Compress).ToLowerInvariant()
-        if ($capabilityText -match '"vision"\s*:\s*true' -or
-            $capabilityText -match '"vision"' -or
-            $capabilityText -match '"image"') {
-            Set-DotEnvValue (Join-Path $Root ".env") "CONTENT_OS_VISION_MODEL" $PlannerModelName
-            Write-Host "[CONFIG] Vision korzysta z multimodalnego planera: $PlannerModelName" -ForegroundColor Yellow
-        } else {
-            Write-Host "[INFO] Planner nie raportuje obslugi vision. CONTENT_OS_VISION_MODEL pozostaje pusty." -ForegroundColor Yellow
+
+function Test-LmVisionCapable($Model) {
+    if (-not $Model) { return $false }
+    $json = ($Model | ConvertTo-Json -Depth 8 -Compress).ToLowerInvariant()
+    return (
+        $json -match '"vision"\s*:\s*true' -or
+        $json -match '"vision"' -or
+        $json -match '"image"'
+    )
+}
+
+$PlannerRow = @($llmsForVision | Where-Object { [string]$_.key -eq $PlannerModelName }) | Select-Object -First 1
+$VisionRow = $null
+if ($ConfiguredVision) {
+    $VisionRow = @($llmsForVision | Where-Object {
+        ([string]$_.key -eq $ConfiguredVision) -or
+        (@($_.loaded_instances | Where-Object { [string]$_.id -eq $ConfiguredVision }).Count -gt 0)
+    }) | Select-Object -First 1
+}
+
+if (-not $ConfiguredVision -or -not $VisionRow) {
+    $replacementVision = $null
+
+    if ($PlannerRow -and (Test-LmVisionCapable $PlannerRow)) {
+        $replacementVision = $PlannerModelName
+    } else {
+        $visionCandidates = @($llmsForVision | Where-Object { Test-LmVisionCapable $_ })
+        if ($visionCandidates.Count -eq 1) {
+            $replacementVision = [string]$visionCandidates[0].key
         }
     }
+
+    if ($replacementVision) {
+        if ($ConfiguredVision) {
+            Write-Host "[MIGRATE] Vision '$ConfiguredVision' -> '$replacementVision'" -ForegroundColor Yellow
+        } else {
+            Write-Host "[CONFIG] Vision korzysta z modelu: $replacementVision" -ForegroundColor Yellow
+        }
+        Set-DotEnvValue (Join-Path $Root ".env") "CONTENT_OS_VISION_MODEL" $replacementVision
+        $ConfiguredVision = $replacementVision
+        $VisionRow = @($llmsForVision | Where-Object { [string]$_.key -eq $ConfiguredVision }) | Select-Object -First 1
+    } elseif ($ConfiguredVision) {
+        $available = ($llmsForVision | ForEach-Object { [string]$_.key }) -join ", "
+        throw "Skonfigurowany CONTENT_OS_VISION_MODEL='$ConfiguredVision' nie istnieje w LM Studio i nie znaleziono jednoznacznego modelu vision. Dostepne LLM: $available"
+    } else {
+        Write-Host "[INFO] Nie znaleziono jednoznacznego modelu vision. Funkcje Vision pozostana wylaczone do czasu konfiguracji." -ForegroundColor Yellow
+    }
+}
+
+if ($VisionRow -and -not (Test-LmVisionCapable $VisionRow)) {
+    throw "CONTENT_OS_VISION_MODEL='$ConfiguredVision' istnieje, ale LM Studio nie raportuje dla niego obslugi obrazu."
 }
 
 $ComfyBase = (Get-Config "COMFYUI_URL" "http://127.0.0.1:8188").TrimEnd("/")
