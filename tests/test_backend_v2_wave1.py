@@ -214,7 +214,7 @@ def test_v5_to_v6_preserves_provider_and_oauth_rows_with_foreign_keys():
         ).one())
 
     Base.metadata.create_all(engine)
-    assert db_migrations.apply(engine)["applied"] == [6, 7, 8]
+    assert db_migrations.apply(engine)["applied"] == [6, 7, 8, 9]
 
     with engine.connect() as conn:
         provider_after = tuple(conn.exec_driver_sql(
