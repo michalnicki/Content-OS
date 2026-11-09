@@ -167,11 +167,11 @@ def maintenance_index(db:Session,workspace_id:str|None=None)->dict|None:
     stmt=select(Profile).where(Profile.active.is_(True)).order_by(Profile.created_at)
     if workspace_id:
         stmt=stmt.where(Profile.workspace_id==workspace_id)
-    lmstudio_manager.restore_for_ai_stage("quality")
     for profile in db.scalars(stmt).all():
         state=library_indexer.progress(db,profile.id)
         if not state.get("remaining"):
             continue
+        lmstudio_manager.restore_for_ai_stage("quality")
         result=library_indexer.process_batch(db,profile.id,batch)
         if result.get("processed") or result.get("errors"):
             return result
