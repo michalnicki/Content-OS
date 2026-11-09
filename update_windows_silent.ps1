@@ -15,6 +15,7 @@ function Write-Status([string]$State, [string]$Message, [string]$Sha = "") {
         state = $State
         message = $Message
         sha = $Sha
+        pid = $PID
         updated_at = (Get-Date).ToString("o")
     } | ConvertTo-Json
     Set-Content -LiteralPath $StatusFile -Value $payload -Encoding UTF8
