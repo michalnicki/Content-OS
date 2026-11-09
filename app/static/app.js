@@ -141,9 +141,10 @@ function renderUpdateStatus(data){
     return;
   }
   if(data?.dirty){
-    text.textContent='Wykryto lokalne zmiany. Aktualizacja nie nadpisze ich automatycznie.';
+    text.textContent='Wykryto lokalne zmiany w śledzonych plikach.';
     badge.textContent='lokalne zmiany';
-    if(detail)detail.textContent='Najpierw commit/stash zmian w repozytorium.';
+    const files=(data?.dirty_files||[]);
+    if(detail)detail.textContent=files.length?('Blokujące pliki: '+files.join(', ')):'Najpierw commit/stash zmian w repozytorium.';
     if(apply)apply.disabled=true;
     return;
   }
@@ -234,7 +235,11 @@ async function applyUpdate({background=false}={}){
     }
 
     if(!before?.can_apply){
-      throw new Error('Aktualizacja nie może zostać zastosowana. Sprawdź branch oraz lokalne zmiany w repozytorium.');
+      const blockers=(before?.blockers||[]);
+      const summary=blockers.length
+        ? blockers.map(b=>b.message+(b.files?.length?' Pliki: '+b.files.join(', '):'')).join('\n')
+        : 'Updater nie spełnił warunków bezpiecznej aktualizacji.';
+      throw new Error(summary);
     }
 
     renderUpdateStatus({...before,progress:{state:'updating',message:'Aktualizuję Content OS do '+shortSha(targetSha)+'...'}});
