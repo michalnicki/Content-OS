@@ -8,12 +8,15 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import shutil
+import ctypes
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME_DIR = ROOT / ".runtime"
 STATUS_FILE = RUNTIME_DIR / "update_status.json"
+LOG_FILE = RUNTIME_DIR / "update.log"
 ENV_FILE = ROOT / ".env"
 
 
@@ -96,6 +99,52 @@ def set_settings(*, auto_update_on_start: bool | None = None, background_auto_up
     return settings()
 
 
+def _write_progress(payload: dict[str, Any]) -> None:
+    from datetime import datetime, timezone
+    RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+    data = {**payload, "updated_at": datetime.now(timezone.utc).isoformat()}
+    STATUS_FILE.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def _log_tail(limit: int = 4000) -> str:
+    try:
+        text = LOG_FILE.read_text(encoding="utf-8", errors="replace")
+        return text[-limit:]
+    except Exception:
+        return ""
+
+
+def _process_alive(pid: int | None) -> bool:
+    if not pid or pid <= 0:
+        return False
+    if os.name == "nt":
+        try:
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+            if not handle:
+                return False
+            ctypes.windll.kernel32.CloseHandle(handle)
+            return True
+        except Exception:
+            return False
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except OSError:
+        return False
+
+
+def _powershell_executable() -> str:
+    found = shutil.which("powershell.exe") or shutil.which("powershell")
+    if found:
+        return found
+    system_root = os.getenv("SystemRoot", r"C:\Windows")
+    candidate = Path(system_root) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    if candidate.is_file():
+        return str(candidate)
+    raise RuntimeError("Nie znaleziono powershell.exe potrzebnego do aktualizacji Content OS.")
+
+
 def _read_progress() -> dict[str, Any] | None:
     try:
         return json.loads(STATUS_FILE.read_text(encoding="utf-8-sig"))
@@ -106,7 +155,16 @@ def _read_progress() -> dict[str, Any] | None:
 def status(*, refresh_remote: bool = False) -> dict[str, Any]:
     cfg = settings()
     branch = cfg["branch"]
-    progress = _read_progress()
+    progress = _read_progress() or {}
+    pid = int(progress.get("pid") or 0) if str(progress.get("pid") or "").isdigit() else 0
+    process_alive = _process_alive(pid)
+    if progress.get("state") in {"launching", "checking", "fetching", "updating", "dependencies"} and pid and not process_alive:
+        progress = {
+            **progress,
+            "state": "error",
+            "message": "Proces aktualizatora zakończył się przed ukończeniem aktualizacji.",
+        }
+        _write_progress(progress)
     try:
         current_branch = _git("branch", "--show-current")
         dirty_rows = _git("status", "--porcelain")
@@ -135,7 +193,10 @@ def status(*, refresh_remote: bool = False) -> dict[str, Any]:
             "remote_sha": remote_sha,
             "update_available": update_available,
             "can_apply": can_apply and os.name == "nt",
-            "progress": progress or {},
+            "progress": progress,
+            "updater_pid": pid or None,
+            "updater_running": process_alive,
+            "log_tail": _log_tail() if progress.get("state") == "error" else "",
         }
     except Exception as exc:
         return {
@@ -148,7 +209,10 @@ def status(*, refresh_remote: bool = False) -> dict[str, Any]:
             "remote_sha": "",
             "update_available": False,
             "can_apply": False,
-            "progress": progress or {},
+            "progress": progress,
+            "updater_pid": pid or None,
+            "updater_running": process_alive,
+            "log_tail": _log_tail(),
             "error": str(exc),
         }
 
@@ -172,25 +236,55 @@ def launch_update() -> dict[str, Any]:
         raise RuntimeError("Brakuje update_windows_silent.ps1. Wykonaj jeszcze jeden ręczny update.")
 
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+    LOG_FILE.write_text("", encoding="utf-8")
+    _write_progress({
+        "state": "launching",
+        "message": "Uruchamiam aktualizator...",
+        "target_sha": snapshot.get("remote_sha", ""),
+    })
     creationflags = 0
     if os.name == "nt":
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
-    subprocess.Popen(
-        [
-            "powershell",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            str(script),
-            "-Root",
-            str(ROOT),
-            "-Branch",
-            str(snapshot["branch"]),
-        ],
-        cwd=ROOT,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        creationflags=creationflags,
-    )
-    return {"started": True, "message": "Aktualizacja uruchomiona.", "status": snapshot}
+    powershell = _powershell_executable()
+    log_handle = LOG_FILE.open("a", encoding="utf-8")
+    try:
+        process = subprocess.Popen(
+            [
+                powershell,
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(script),
+                "-Root",
+                str(ROOT),
+                "-Branch",
+                str(snapshot["branch"]),
+            ],
+            cwd=ROOT,
+            stdout=log_handle,
+            stderr=subprocess.STDOUT,
+            creationflags=creationflags,
+        )
+    except Exception as exc:
+        log_handle.close()
+        _write_progress({"state": "error", "message": f"Nie udało się uruchomić aktualizatora: {exc}"})
+        raise RuntimeError(f"Nie udało się uruchomić aktualizatora: {exc}") from exc
+    finally:
+        try:
+            log_handle.close()
+        except Exception:
+            pass
+    _write_progress({
+        "state": "launching",
+        "message": "Aktualizator został uruchomiony.",
+        "pid": process.pid,
+        "target_sha": snapshot.get("remote_sha", ""),
+    })
+    return {
+        "started": True,
+        "message": "Aktualizator został uruchomiony.",
+        "pid": process.pid,
+        "status": {**snapshot, "progress": _read_progress() or {}},
+    }
