@@ -108,14 +108,14 @@ function renderUpdateStatus(data){
   if(data?.error){
     text.textContent='Nie udało się sprawdzić aktualizacji.';
     badge.textContent='błąd';
-    if(detail)detail.textContent=data.error;
+    if(detail)detail.textContent=data.error+(data?.log_tail?' · Log: '+data.log_tail.slice(-600):'');
     if(apply)apply.disabled=true;
     return;
   }
-  if(progress.state&&['checking','fetching','updating','dependencies'].includes(progress.state)){
+  if(progress.state&&['launching','checking','fetching','updating','dependencies'].includes(progress.state)){
     text.textContent=progress.message||'Aktualizacja w toku...';
     badge.textContent='aktualizacja';
-    if(detail)detail.textContent='Nie zamykaj Content OS. Strona przeładuje się automatycznie.';
+    if(detail)detail.textContent='PID '+(data?.updater_pid||progress?.pid||'—')+' · Nie zamykaj Content OS. Strona przeładuje się automatycznie.';
     if(apply)apply.disabled=true;
     return;
   }
