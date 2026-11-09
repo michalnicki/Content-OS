@@ -76,6 +76,8 @@
     $('#profileSelect')?.addEventListener('change',()=>setTimeout(()=>syncPremiumShell(true),220));
     document.querySelectorAll('.nav').forEach(n=>n.addEventListener('click',()=>setTimeout(()=>syncPremiumShell(true),80)));
     setTimeout(()=>syncPremiumShell(true),500);
+    setTimeout(()=>syncPremiumShell(true),1500);
+    setTimeout(()=>syncPremiumShell(true),3200);
   }
 
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});
