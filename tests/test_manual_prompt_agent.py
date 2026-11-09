@@ -72,6 +72,37 @@ def test_no_lm_or_invalid_result_never_submits_to_comfy(db, monkeypatch, failure
         submit.assert_not_called()
 
 
+
+def test_prompt_agent_enforces_json_schema_and_auth(db, monkeypatch):
+    monkeypatch.setenv('CONTENT_OS_PLANNER_MODEL','local-model')
+    monkeypatch.setenv('LM_STUDIO_API_TOKEN','secret-token')
+    with patch.object(prompt_agent.httpx,'post',return_value=response('approved visual')) as lm, \
+         patch.object(comfy_engine.comfyui_api,'queue_prompt',return_value={'prompt_id':'schema-test'}), \
+         patch('app.services.lmstudio_manager.restore_for_ai_stage'), \
+         patch('app.services.lmstudio_manager.unload_managed'):
+        prompt_agent.generate_manual(db,'food','Brief cake','post',client_id='x')
+
+    call=lm.call_args
+    assert call.kwargs['headers']['Authorization']=='Bearer secret-token'
+    payload=call.kwargs['json']
+    assert payload['response_format']['type']=='json_schema'
+    schema=payload['response_format']['json_schema']['schema']
+    assert schema['additionalProperties'] is False
+    assert schema['properties']['items']['minItems']==1
+    assert schema['properties']['items']['maxItems']==1
+    assert payload['max_tokens']==2200
+
+
+def test_prompt_agent_error_keeps_real_cause(db, monkeypatch):
+    monkeypatch.setenv('CONTENT_OS_PLANNER_MODEL','local-model')
+    failure=prompt_agent.httpx.TimeoutException('timed out')
+    with patch.object(prompt_agent.httpx,'post',side_effect=failure), \
+         patch.object(comfy_engine,'submit') as submit, \
+         patch('app.services.lmstudio_manager.restore_for_ai_stage'):
+        with pytest.raises(RuntimeError,match='timed out'):
+            prompt_agent.generate_manual(db,'food','Brief cake','post',client_id='x')
+    submit.assert_not_called()
+
 def test_normal_api_rejects_raw_prompt_bypass_and_stores_metadata(monkeypatch):
     monkeypatch.setenv('CONTENT_OS_PLANNER_MODEL','local')
     with TestClient(app) as client:
