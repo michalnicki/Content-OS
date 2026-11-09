@@ -124,8 +124,9 @@ def status(*, refresh_remote: bool = False) -> dict[str, Any]:
     progress = _read_progress() or {}
     try:
         current_branch = _git("branch", "--show-current")
-        dirty_rows = _git("status", "--porcelain")
-        dirty = bool(dirty_rows.strip())
+        dirty_rows = _git("status", "--porcelain", "--untracked-files=no")
+        dirty_files = [line[3:].strip() for line in dirty_rows.splitlines() if line.strip()]
+        dirty = bool(dirty_files)
         local_sha = _git("rev-parse", "HEAD")
         if refresh_remote:
             _git("fetch", "origin", branch, timeout=45)
@@ -141,13 +142,37 @@ def status(*, refresh_remote: bool = False) -> dict[str, Any]:
             except RuntimeError:
                 update_available = False
         branch_match = current_branch == branch
-        can_apply = branch_match and not dirty and bool(remote_sha) and update_available
+        blockers = []
+        if not branch_match:
+            blockers.append({
+                "code": "branch_mismatch",
+                "message": f"Aktualny branch to {current_branch or 'nieznany'}, a updater śledzi {branch}.",
+            })
+        if dirty:
+            blockers.append({
+                "code": "tracked_changes",
+                "message": "Repozytorium ma lokalne zmiany w śledzonych plikach.",
+                "files": dirty_files,
+            })
+        if not remote_sha:
+            blockers.append({
+                "code": "remote_missing",
+                "message": f"Nie udało się odczytać origin/{branch}.",
+            })
+        if remote_sha and local_sha != remote_sha and not update_available:
+            blockers.append({
+                "code": "non_fast_forward",
+                "message": "Lokalny branch nie jest prostym przodkiem origin/dev. Wymagane jest ręczne rozwiązanie rozjazdu Git.",
+            })
+        can_apply = update_available and not blockers
         return {
             **cfg,
             "supported": True,
             "current_branch": current_branch,
             "branch_match": branch_match,
             "dirty": dirty,
+            "dirty_files": dirty_files,
+            "blockers": blockers,
             "local_sha": local_sha,
             "runtime_sha": RUNTIME_SHA,
             "remote_sha": remote_sha,
@@ -162,6 +187,8 @@ def status(*, refresh_remote: bool = False) -> dict[str, Any]:
             "current_branch": "",
             "branch_match": False,
             "dirty": False,
+            "dirty_files": [],
+            "blockers": [{"code":"status_error","message":str(exc)}],
             "local_sha": "",
             "runtime_sha": RUNTIME_SHA,
             "remote_sha": "",
@@ -183,8 +210,11 @@ def launch_update() -> dict[str, Any]:
     if snapshot.get("error"):
         raise RuntimeError(snapshot["error"])
     if snapshot.get("dirty"):
+        files = ", ".join(snapshot.get("dirty_files") or [])
+        detail = f" Zmienione pliki: {files}." if files else ""
         raise RuntimeError(
-            "Repozytorium ma lokalne zmiany. Automatyczna aktualizacja została zatrzymana, żeby niczego nie nadpisać."
+            "Repozytorium ma lokalne zmiany w śledzonych plikach. "
+            "Automatyczna aktualizacja została zatrzymana, żeby niczego nie nadpisać." + detail
         )
     if not snapshot.get("branch_match"):
         raise RuntimeError(

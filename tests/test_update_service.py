@@ -11,7 +11,7 @@ def test_status_distinguishes_git_head_from_running_backend(monkeypatch):
     monkeypatch.setattr(update_service, "_read_progress", lambda: {})
     values = {
         ("branch", "--show-current"): "dev",
-        ("status", "--porcelain"): "",
+        ("status", "--porcelain", "--untracked-files=no"): "",
         ("rev-parse", "HEAD"): "disk-new",
         ("rev-parse", "origin/dev"): "disk-new",
     }
@@ -66,3 +66,64 @@ def test_apply_update_forces_backend_reload_after_verified_fast_forward(monkeypa
     assert touched == [update_service.ROOT / "app" / "main.py"]
     assert progress[-1]["state"] == "complete"
     assert progress[-1]["sha"] == "newsha"
+
+
+def test_status_ignores_untracked_files_but_reports_tracked_blockers(monkeypatch):
+    monkeypatch.setattr(update_service, "RUNTIME_SHA", "oldsha")
+    monkeypatch.setattr(update_service, "settings", lambda: {
+        "auto_update_on_start": True,
+        "background_auto_update": False,
+        "branch": "dev",
+    })
+    monkeypatch.setattr(update_service, "_read_progress", lambda: {})
+
+    values = {
+        ("branch", "--show-current"): "dev",
+        ("status", "--porcelain", "--untracked-files=no"): " M app/main.py",
+        ("rev-parse", "HEAD"): "oldsha",
+        ("rev-parse", "origin/dev"): "newsha",
+        ("merge-base", "--is-ancestor", "oldsha", "newsha"): "",
+    }
+
+    def fake_git(*args, timeout=20):
+        return values[args]
+
+    monkeypatch.setattr(update_service, "_git", fake_git)
+
+    result = update_service.status(refresh_remote=False)
+
+    assert result["dirty"] is True
+    assert result["dirty_files"] == ["app/main.py"]
+    assert result["can_apply"] is False
+    assert result["blockers"][0]["code"] == "tracked_changes"
+    assert result["blockers"][0]["files"] == ["app/main.py"]
+
+
+def test_status_can_apply_when_only_untracked_files_exist(monkeypatch):
+    monkeypatch.setattr(update_service, "RUNTIME_SHA", "oldsha")
+    monkeypatch.setattr(update_service, "settings", lambda: {
+        "auto_update_on_start": True,
+        "background_auto_update": False,
+        "branch": "dev",
+    })
+    monkeypatch.setattr(update_service, "_read_progress", lambda: {})
+
+    values = {
+        ("branch", "--show-current"): "dev",
+        ("status", "--porcelain", "--untracked-files=no"): "",
+        ("rev-parse", "HEAD"): "oldsha",
+        ("rev-parse", "origin/dev"): "newsha",
+        ("merge-base", "--is-ancestor", "oldsha", "newsha"): "",
+    }
+
+    def fake_git(*args, timeout=20):
+        return values[args]
+
+    monkeypatch.setattr(update_service, "_git", fake_git)
+
+    result = update_service.status(refresh_remote=False)
+
+    assert result["dirty"] is False
+    assert result["dirty_files"] == []
+    assert result["blockers"] == []
+    assert result["can_apply"] is True

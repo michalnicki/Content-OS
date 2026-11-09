@@ -30,10 +30,13 @@ try {
         throw "Aktualizacja dziala tylko na branchu '$Branch'. Aktualny branch: '$currentBranch'."
     }
 
-    $dirty = git status --porcelain
+    $dirty = git status --porcelain --untracked-files=no
     if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie sprawdzic lokalnych zmian." }
     if ($dirty) {
-        throw "Repozytorium ma lokalne zmiany. Aktualizacja zostala zatrzymana."
+        $files = @($dirty | ForEach-Object {
+            if ($_.Length -gt 3) { $_.Substring(3).Trim() } else { $_.Trim() }
+        }) -join ", "
+        throw "Repozytorium ma lokalne zmiany w sledzonych plikach. Blokujace pliki: $files"
     }
 
     Write-Status "fetching" "Pobieram najnowsza wersje..."
