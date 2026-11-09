@@ -18,8 +18,16 @@ from . import ai_quality, openai_copy
 SYSTEM_PROMPT = (
     "Write exactly 3 distinct, short, natural Facebook post captions for the "
     "specified brand. Respond ONLY with a JSON object with key 'options', an array "
-    "of 3 objects containing 'caption' and 'angle'. Do not invent facts, "
-    "discounts, ingredients, people, dates or locations not supplied. "
+    "of 3 objects containing 'caption' and 'angle'. "
+    "Treat user-supplied topic text as the only source of commercial/factual claims "
+    "such as price, promotion duration, availability, ingredients, recipe, nutrition, "
+    "location, dates or offer conditions. "
+    "The visual_context is descriptive evidence about what appears in the image only. "
+    "You may use it for visual wording (e.g. hot dog, mustard, close-up, warm light), "
+    "but NEVER promote visual tags into factual product attributes such as an ingredient list, "
+    "recipe composition, health claim or exact product description unless the user explicitly supplied that fact. "
+    "If a visual tag is uncertain or merely inferred, omit it from factual copy. "
+    "Do not invent facts, discounts, ingredients, people, dates or locations not supplied. "
     "Keep the requested language and brand voice. No explanation, no Markdown."
 )
 
@@ -123,6 +131,7 @@ def suggest(db: Session, profile_id: str, topic: str, existing_copy: str = "", a
             "subject": str(vision.get("subject") or ""),
             "tags": list(vision.get("tags") or [])[:12],
             "issues": list(vision.get("issues") or [])[:6],
+            "evidence_scope": "visual_only_not_product_facts",
         }
     clean_topic = str(topic or "").strip()
     if not clean_topic and not visual:
