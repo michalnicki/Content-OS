@@ -56,10 +56,18 @@ def build_prompt_batch(slot: dict, profile: dict, candidates: int = 12) -> dict:
     cfg = _cfg()
     if not cfg["model"]:
         raise RuntimeError("Ustaw CONTENT_OS_PLANNER_MODEL na lokalny model planujący")
+    manual_mode = bool(profile.get("manual_mode") and slot.get("user_brief"))
     system = (
-        "You are Session Prompt Agent for Content OS. Return ONLY valid JSON. "
+        "You are Prompt Agent for Content OS. Return ONLY valid JSON. "
         "Do not design or modify ComfyUI workflows. One fixed workflow already exists. "
-        "Create prompt variations and only allowed per-image parameters."
+        + (
+            "This is MANUAL image generation. The user's user_brief is the absolute source of truth for subject, scene, objects, "
+            "setting and intent. Never replace, reinterpret or steer it toward the active profile's category. "
+            "If profile context conflicts with the brief, ignore the profile context completely. "
+            "Do not introduce food, products, people, locations or themes that the user did not request. "
+            if manual_mode else
+            "Create prompt variations and only allowed per-image parameters."
+        )
     )
     user = {
         "task": "Create one coherent social media photo session batch",
@@ -232,8 +240,14 @@ def generate_manual(db, profile_id: str, brief: str, image_format: str, *, clien
     policy = db.get(ProfilePolicy, profile_id)
     fixed = bool(policy and policy.generation_mode == "fixed_comfy_workflow")
     template_id = "modelka" if fixed else MANUAL_WORKFLOW
-    context = {"id": profile.id, "description": profile.description, "tone": profile.tone_prompt,
-               "brand_kit": brand_kit.serialize(db.get(BrandKit, profile.id), profile.id), "fixed_identity": fixed}
+    # Manual generation is brief-first. Do not feed profile description/category/brand
+    # semantics into the prompt agent: a restaurant profile must not turn "snow"
+    # into soup. Fixed identity remains a workflow-level concern.
+    context = {
+        "id": profile.id,
+        "fixed_identity": fixed,
+        "manual_mode": True,
+    }
     try:
         lmstudio_manager.restore_for_ai_stage("plan")
         spec = build_prompt_batch({"user_brief": brief, "format": image_format}, context, candidates=1)
@@ -270,7 +284,7 @@ def generate_manual(db, profile_id: str, brief: str, image_format: str, *, clien
         inputs=inputs, client_id=client_id, manual_limits=True)
     result["generation_debug"].update({
         "user_brief": brief, "prompt_agent_model": _cfg()["model"],
-        "prompt_agent_version": PROMPT_AGENT_VERSION, "context_sources": ["user_brief", "profile", "brand_kit"],
+        "prompt_agent_version": PROMPT_AGENT_VERSION, "context_sources": ["user_brief"],
         "context": context, "format": image_format,
     })
     return result
