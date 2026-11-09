@@ -24,6 +24,50 @@ SYSTEM_PROMPT = (
 )
 
 
+def _native_base() -> str:
+    configured = os.getenv("LM_STUDIO_NATIVE_BASE_URL", "").strip().rstrip("/")
+    if configured:
+        return configured
+    compat = os.getenv("CONTENT_OS_PLANNER_BASE_URL", "http://127.0.0.1:1234/v1").rstrip("/")
+    return compat[:-3].rstrip("/") if compat.endswith("/v1") else compat
+
+
+def _headers() -> dict:
+    token = os.getenv("LM_STUDIO_API_TOKEN", "").strip()
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
+def _local_reply(model: str, user_message: str) -> str:
+    response = httpx.post(
+        _native_base() + "/api/v1/chat",
+        headers=_headers(),
+        json={
+            "model": model,
+            "system_prompt": SYSTEM_PROMPT + " Output the JSON object immediately. No Markdown fences.",
+            "input": user_message,
+            "reasoning": "off",
+            "temperature": 0.35,
+            "max_output_tokens": 1200,
+            "context_length": 8192,
+            "store": False,
+        },
+        timeout=90,
+    )
+    response.raise_for_status()
+    data = response.json()
+    output = data.get("output") if isinstance(data, dict) else None
+    if not isinstance(output, list):
+        raise ValueError("AI Copy: LM Studio zwróciło niepoprawny format odpowiedzi")
+    raw = "".join(
+        str(item.get("content") or "")
+        for item in output
+        if isinstance(item, dict) and item.get("type") == "message"
+    ).strip()
+    if not raw:
+        raise ValueError("AI Copy: LM Studio nie zwróciło treści")
+    return raw
+
+
 def _parse_reply(raw: str) -> list[dict]:
     text = str(raw or "").strip()
     fence = chr(96) * 3
@@ -99,21 +143,17 @@ def suggest(db: Session, profile_id: str, topic: str, existing_copy: str = "", a
     user_message = json.dumps(context, ensure_ascii=False)
     local_model = os.getenv("CONTENT_OS_PLANNER_MODEL", "").strip()
     if local_model:
-        base = os.getenv("CONTENT_OS_PLANNER_BASE_URL", "http://127.0.0.1:1234/v1").rstrip("/")
         try:
-            response = httpx.post(
-                base + "/chat/completions",
-                json={"model": local_model, "temperature": 0.55, "max_tokens": 1400,
-                      "messages": [
-                          {"role": "system", "content": SYSTEM_PROMPT},
-                          {"role": "user", "content": user_message},
-                      ]},
-                timeout=90,
-            )
-            response.raise_for_status()
-            raw = response.json()["choices"][0]["message"]["content"]
-        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
-            raise RuntimeError("Lokalny model AI Copy nie odpowiedział poprawnie.") from exc
+            raw = _local_reply(local_model, user_message)
+        except Exception as exc:
+            detail = str(exc).strip() or exc.__class__.__name__
+            if isinstance(exc, httpx.HTTPStatusError) and exc.response is not None:
+                try:
+                    body = str(exc.response.text or "").strip()[:700]
+                except Exception:
+                    body = ""
+                detail = f"HTTP {exc.response.status_code}" + (f": {body}" if body else "")
+            raise RuntimeError("Lokalny model AI Copy nie odpowiedział poprawnie. Szczegóły: " + detail) from exc
         source = "local_planner"
     elif os.getenv("OPENAI_API_KEY", "").strip():
         raw, _ = openai_copy.generate_reply(
@@ -126,5 +166,9 @@ def suggest(db: Session, profile_id: str, topic: str, existing_copy: str = "", a
     try:
         options = _parse_reply(raw)
     except (json.JSONDecodeError, ValueError) as exc:
-        raise RuntimeError("Model nie zwrócił prawidłowych wariantów copy. Spróbuj ponownie.") from exc
+        preview = str(raw or "").strip().replace("\n", " ")[:500]
+        raise RuntimeError(
+            "Model nie zwrócił prawidłowych wariantów copy. "
+            + (f"Fragment odpowiedzi: {preview}" if preview else "Odpowiedź była pusta.")
+        ) from exc
     return {"profile_id": profile_id, "source": source, "visual_context": visual, "options": options}
