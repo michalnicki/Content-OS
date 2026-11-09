@@ -12,6 +12,46 @@ def _cfg() -> dict:
 def available() -> bool:
     return bool(_cfg()["model"])
 
+def _headers() -> dict:
+    token = os.getenv("LM_STUDIO_API_TOKEN", "").strip()
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+def _prompt_batch_response_format(candidates: int) -> dict:
+    minimum = 1 if candidates == 1 else max(3, min(candidates, 6))
+    item_schema = {
+        "type": "object",
+        "properties": {
+            "key": {"type": "string"},
+            "positive": {"type": "string"},
+            "negative": {"type": "string"},
+            "seed_hint": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+            "notes": {"type": "string"},
+        },
+        "required": ["key", "positive", "negative", "seed_hint", "notes"],
+        "additionalProperties": False,
+    }
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "content_os_prompt_batch",
+            "schema": {
+                "type": "object",
+                "properties": {
+                    "session_title": {"type": "string"},
+                    "global_negative": {"type": "string"},
+                    "items": {
+                        "type": "array",
+                        "items": item_schema,
+                        "minItems": minimum,
+                        "maxItems": candidates,
+                    },
+                },
+                "required": ["session_title", "global_negative", "items"],
+                "additionalProperties": False,
+            },
+        },
+    }
+
 def build_prompt_batch(slot: dict, profile: dict, candidates: int = 12) -> dict:
     cfg = _cfg()
     if not cfg["model"]:
@@ -47,10 +87,12 @@ def build_prompt_batch(slot: dict, profile: dict, candidates: int = 12) -> dict:
     }
     response = httpx.post(
         cfg["base_url"] + "/chat/completions",
+        headers=_headers(),
         json={
             "model": cfg["model"],
-            "temperature": 0.45,
-            "max_tokens": 3500,
+            "temperature": 0.35,
+            "max_tokens": 2200 if candidates == 1 else 3500,
+            "response_format": _prompt_batch_response_format(candidates),
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": json.dumps(user, ensure_ascii=False)},
@@ -220,7 +262,17 @@ def generate_manual(db, profile_id: str, brief: str, image_format: str, *, clien
         lmstudio_manager.restore_for_ai_stage("plan")
         spec = build_prompt_batch({"user_brief": brief, "format": image_format}, context, candidates=1)
     except Exception as exc:
-        raise RuntimeError("Prompt Agent niedostępny lub niepoprawna odpowiedź. Uruchom lokalny model LM Studio i spróbuj ponownie. Obraz nie został wysłany do ComfyUI.") from exc
+        detail = str(exc).strip() or exc.__class__.__name__
+        if isinstance(exc, httpx.HTTPStatusError) and exc.response is not None:
+            try:
+                body = str(exc.response.text or "").strip()[:700]
+            except Exception:
+                body = ""
+            detail = f"HTTP {exc.response.status_code}" + (f": {body}" if body else "")
+        raise RuntimeError(
+            "Prompt Agent nie zakończył przygotowania promptu. "
+            "Obraz nie został wysłany do ComfyUI. Szczegóły: " + detail
+        ) from exc
     item = spec["items"][0]
     positive = item["positive"].strip()
     negative_parts = [spec.get("global_negative", ""), item.get("negative", "")]
