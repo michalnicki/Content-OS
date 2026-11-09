@@ -98,7 +98,7 @@ def set_settings(*, auto_update_on_start: bool | None = None, background_auto_up
 
 def _read_progress() -> dict[str, Any] | None:
     try:
-        return json.loads(STATUS_FILE.read_text(encoding="utf-8"))
+        return json.loads(STATUS_FILE.read_text(encoding="utf-8-sig"))
     except Exception:
         return None
 
