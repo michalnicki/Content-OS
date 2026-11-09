@@ -95,6 +95,13 @@ window.renderScheduleList=function(){
 };
 
 function bindScheduleControls(){
+  const today=new Date();
+  const end=new Date(today.getTime()+13*86400000);
+  const key=d=>localDateKey(d);
+  const startInput=document.getElementById('scheduleRangeStart');
+  const endInput=document.getElementById('scheduleRangeEnd');
+  if(startInput&&!startInput.value)startInput.value=key(today);
+  if(endInput&&!endInput.value)endInput.value=key(end);
   document.querySelectorAll('[data-schedule-range]').forEach(button=>{
     button.addEventListener('click',()=>{
       scheduleRangeMode=button.dataset.scheduleRange||'7';
