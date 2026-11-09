@@ -135,8 +135,37 @@ function Ensure-PlannerModel([string]$NativeBase) {
     })
 
     if ($matching.Count -eq 0) {
-        $available = ($llms | ForEach-Object { [string]$_.key }) -join ", "
-        throw "Skonfigurowany CONTENT_OS_PLANNER_MODEL='$requested' nie istnieje w LM Studio. Dostepne LLM: $available"
+        # Recover from stale local model identifiers after LM Studio/model upgrades.
+        # Prefer an already-loaded single LLM. For the historical Content OS alias,
+        # migrate deterministically to the lightweight planner validated for this flow.
+        $loadedLlms = @($llms | Where-Object { @($_.loaded_instances).Count -gt 0 })
+        $replacement = $null
+
+        if ($loadedLlms.Count -eq 1) {
+            $replacement = [string]$loadedLlms[0].key
+        } elseif ($requested -eq "content-os-planner") {
+            $preferredPlanner = @($llms | Where-Object { [string]$_.key -eq "qwen/qwen3.5-9b" })
+            if ($preferredPlanner.Count -eq 1) {
+                $replacement = [string]$preferredPlanner[0].key
+            } elseif ($llms.Count -eq 1) {
+                $replacement = [string]$llms[0].key
+            }
+        }
+
+        if ($replacement) {
+            Write-Host "[MIGRATE] Planner '$requested' -> '$replacement'" -ForegroundColor Yellow
+            $requested = $replacement
+            Set-DotEnvValue (Join-Path $Root ".env") "CONTENT_OS_PLANNER_MODEL" $requested
+            $matching = @($llms | Where-Object {
+                ([string]$_.key -eq $requested) -or
+                (@($_.loaded_instances | Where-Object { [string]$_.id -eq $requested }).Count -gt 0)
+            })
+        }
+
+        if ($matching.Count -eq 0) {
+            $available = ($llms | ForEach-Object { [string]$_.key }) -join ", "
+            throw "Skonfigurowany CONTENT_OS_PLANNER_MODEL='$requested' nie istnieje w LM Studio. Dostepne LLM: $available"
+        }
     }
 
     foreach ($model in $matching) {
