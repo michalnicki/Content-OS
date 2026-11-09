@@ -994,7 +994,7 @@ body.error-dialog-open{overflow:hidden}
   font-variant-numeric:tabular-nums;
 }
 @media(max-width:1100px){
-  .library-v2-grid.grid-view{grid-template-columns:repeat(min(var(--library-columns,2),3),minmax(0,1fr))}
+  .library-v2-grid.grid-view{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:760px){
   .library-v2-grid.grid-view{grid-template-columns:repeat(2,minmax(0,1fr))}
