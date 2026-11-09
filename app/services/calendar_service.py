@@ -51,11 +51,19 @@ def build_calendar(db:Session,profile_id:str,month:str|None=None)->dict:
         })
     for p in posts:
         if p.id in slot_post_ids:continue
-        confirmed_published=bool(
-            p.published_at or any(x.state=="PUBLISHED" for x in p.distributions)
+        facebook_distributions=[x for x in p.distributions if x.platform=="facebook"]
+        if facebook_distributions:
+            confirmed_published=any(x.state=="PUBLISHED" for x in facebook_distributions)
+        else:
+            confirmed_published=bool(p.published_at)
+        publication_conflict=bool(
+            confirmed_published and p.publish_at and p.publish_at>now
         )
         display_status=p.status
-        if display_status=="PUBLISHED" and not confirmed_published:
+        if publication_conflict:
+            display_status="PUBLISH_UNKNOWN"
+            confirmed_published=False
+        elif display_status=="PUBLISHED" and not confirmed_published:
             display_status="SCHEDULED" if p.publish_at and p.publish_at>now else "PUBLISH_UNKNOWN"
         items.append({
             "kind":"post","id":p.id,"post_id":p.id,"at":p.publish_at,
@@ -64,6 +72,7 @@ def build_calendar(db:Session,profile_id:str,month:str|None=None)->dict:
             "status":display_status,"objective":"","lane":"manual",
             "meta_scheduled":any(x.state == "REMOTE_SCHEDULED" for x in p.distributions),
             "published_confirmed":confirmed_published,
+            "publication_conflict":publication_conflict,
             "distributions":[distribution_service.serialize(x) for x in p.distributions],
         })
     # Imported history appears in the same calendar without turning remote
