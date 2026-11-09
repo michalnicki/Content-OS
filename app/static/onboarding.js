@@ -149,7 +149,7 @@
   }
   async function createWorkspace(){
     const name=document.querySelector('#onboardingWorkspaceName')?.value.trim();if(!name){c().toast('Wpisz nazwę workspace');return;}
-    try{const workspace=await c().api('/api/onboarding/workspaces',{method:'POST',body:JSON.stringify({name})});c().state.workspaces=await c().api('/api/onboarding/workspaces');model.workspaceId=workspace.id;c().state.workspaceId=workspace.id;c().state.profiles=[];model.step=2;render();}catch(error){c().toast(error.message||'Nie udało się utworzyć workspace');}
+    try{const workspace=await c().api('/api/onboarding/workspaces',{method:'POST',body:JSON.stringify({name})});c().state.workspaces=await c().api('/api/onboarding/workspaces');model.workspaceId=workspace.id;c().state.workspaceId=workspace.id;c().state.profiles=[];model.step=2;render();}catch(error){window.showError?.(error,{title:'Nie udało się utworzyć workspace',context:'Konfiguracja'});}
   }
   async function selectOrCreateProfile(){
     const existing=document.querySelector('#onboardingProfileSelect')?.value;
@@ -165,21 +165,21 @@
     try{
       const profile=await c().api('/api/onboarding/profiles',{method:'POST',body:JSON.stringify({name:model.profileName,profile_type:model.profileType,description:model.profileDescription})});
       c().state.profiles=await c().api('/api/profiles');model.profileId=profile.id;model.step=3;render();
-    }catch(error){c().toast(error.message||'Nie udało się utworzyć profilu');}
+    }catch(error){window.showError?.(error,{title:'Nie udało się utworzyć profilu',context:'Konfiguracja'});}
   }
   async function suggestBrand(){
     readBrandForm();
     try{
       const suggestion=await c().api('/api/brand-kit/suggest',{method:'POST',body:JSON.stringify({category:model.brand.category,name:model.profileName||selectedProfile()?.name||'',description:model.profileDescription||selectedProfile()?.description||''})});
       model.brand={...model.brand,...suggestion,profile_id:undefined};render();c().toast('Przygotowałem propozycję Brand Kit');
-    }catch(error){c().toast(error.message||'Nie udało się przygotować propozycji');}
+    }catch(error){window.showError?.(error,{title:'Nie udało się przygotować propozycji',context:'Konfiguracja'});}
   }
   async function saveBrand(){
     readBrandForm();
     try{
       await c().api('/api/profiles/'+encodeURIComponent(model.profileId)+'/brand-kit',{method:'PUT',body:JSON.stringify({...model.brand,profile_id:undefined})});
       model.step=4;render();
-    }catch(error){c().toast(error.message||'Nie udało się zapisać Brand Kit');}
+    }catch(error){window.showError?.(error,{title:'Nie udało się zapisać Brand Kit',context:'Konfiguracja'});}
   }
   async function connect(key){
     const grants=model.capabilities.filter(cap=>PROVIDERS[key].caps.includes(cap));if(!grants.length){c().toast('Najpierw wybierz funkcję dla tego konta');return;}
@@ -192,7 +192,7 @@
       }
       await c().api(started.authorization_url);
       await refreshConnections();render();
-    }catch(error){c().toast(error.message||'Nie udało się połączyć konta');await refreshConnections();render();}
+    }catch(error){window.showError?.(error,{title:'Nie udało się połączyć konta',context:'Połączenia'});await refreshConnections();render();}
   }
   async function saveResource(connectionId){
     const input=document.querySelector('input[name="resource-'+connectionId+'"]:checked');
@@ -200,7 +200,7 @@
     try{
       await c().api('/api/provider-connections/'+connectionId+'/resource',{method:'POST',body:JSON.stringify({resource_id:input.value,resource_type:input.dataset.type})});
       await refreshConnections();render();c().toast('Wybrane konto zapisane');
-    }catch(error){c().toast(error.message||'Nie udało się zapisać konta');}
+    }catch(error){window.showError?.(error,{title:'Nie udało się zapisać konta',context:'Połączenia'});}
   }
   async function finish(){
     c().state.profileId=model.profileId;
@@ -265,7 +265,7 @@
         try{model.brand=await c().api('/api/profiles/'+encodeURIComponent(selectedProfileId)+'/brand-kit');}catch(_){}
       }
       if(model.step===5)await refreshConnections();
-    }catch(error){c().toast(error.message||'Nie udało się wczytać workspace');return;}
+    }catch(error){window.showError?.(error,{title:'Nie udało się wczytać workspace',context:'Konfiguracja'});return;}
     modal().hidden=false;render();
   };
   document.querySelector('#onboardingClose')?.addEventListener('click',()=>{modal().hidden=true;location.hash='';});
