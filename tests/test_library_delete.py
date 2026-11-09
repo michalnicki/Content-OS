@@ -80,3 +80,112 @@ def test_delete_asset_used_by_post_is_blocked(tmp_path):
             assert db.get(Asset, asset_id) is not None
     finally:
         engine.dispose()
+
+
+def test_delete_generated_asset_can_remove_controlled_source_file(tmp_path, monkeypatch):
+    generated_root = tmp_path / "generated"
+    generated_root.mkdir()
+    monkeypatch.setenv("CONTENT_OS_GENERATED_DIR", str(generated_root))
+    engine = _db(tmp_path)
+    source = generated_root / "p1" / "prompt-1" / "output.png"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"generated")
+    try:
+        with Session(engine) as db:
+            context = _seed(db)
+            asset = Asset(
+                profile_id="p1",
+                source="comfyui",
+                path=str(source),
+                filename="output.png",
+                media_type="image",
+                content_hash="hash-generated-delete",
+            )
+            db.add(asset)
+            db.commit()
+            asset_id = asset.id
+
+            result = library_service.delete_from_library(
+                db, context, asset_id, delete_source_file=True
+            )
+
+            assert result["source_file_deleted"] is True
+            assert db.get(Asset, asset_id) is None
+            assert not source.exists()
+    finally:
+        engine.dispose()
+
+
+def test_delete_source_file_is_forbidden_for_imported_asset(tmp_path, monkeypatch):
+    generated_root = tmp_path / "generated"
+    generated_root.mkdir()
+    monkeypatch.setenv("CONTENT_OS_GENERATED_DIR", str(generated_root))
+    engine = _db(tmp_path)
+    source = tmp_path / "photos" / "camera.jpg"
+    source.parent.mkdir()
+    source.write_bytes(b"camera")
+    try:
+        with Session(engine) as db:
+            context = _seed(db)
+            asset = Asset(
+                profile_id="p1",
+                source="local_folder",
+                path=str(source),
+                filename="camera.jpg",
+                media_type="image",
+                content_hash="hash-imported-protect",
+            )
+            db.add(asset)
+            db.commit()
+            asset_id = asset.id
+
+            try:
+                library_service.delete_from_library(
+                    db, context, asset_id, delete_source_file=True
+                )
+                raise AssertionError("expected AssetDeleteSourceForbidden")
+            except library_service.AssetDeleteSourceForbidden:
+                pass
+
+            assert db.get(Asset, asset_id) is not None
+            assert source.exists()
+    finally:
+        engine.dispose()
+
+
+def test_comfyui_asset_outside_controlled_roots_cannot_be_unlinked(tmp_path, monkeypatch):
+    generated_root = tmp_path / "generated"
+    generated_root.mkdir()
+    monkeypatch.setenv("CONTENT_OS_GENERATED_DIR", str(generated_root))
+    monkeypatch.delenv("COMFYUI_OUTPUT_DIR", raising=False)
+    engine = _db(tmp_path)
+    outside = tmp_path / "outside" / "suspicious.png"
+    outside.parent.mkdir()
+    outside.write_bytes(b"outside")
+    try:
+        with Session(engine) as db:
+            context = _seed(db)
+            asset = Asset(
+                profile_id="p1",
+                source="comfyui",
+                path=str(outside),
+                filename="suspicious.png",
+                media_type="image",
+                content_hash="hash-outside-protect",
+            )
+            db.add(asset)
+            db.commit()
+            asset_id = asset.id
+
+            try:
+                library_service.delete_from_library(
+                    db, context, asset_id, delete_source_file=True
+                )
+                raise AssertionError("expected AssetDeleteSourceForbidden")
+            except library_service.AssetDeleteSourceForbidden:
+                pass
+
+            assert db.get(Asset, asset_id) is not None
+            assert outside.exists()
+    finally:
+        engine.dispose()
