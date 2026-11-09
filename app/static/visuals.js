@@ -89,7 +89,7 @@ window.renderScheduleList=function(){
       '<span class="schedule-thumb">'+thumb+'</span>'+
       '<span class="schedule-main"><strong>'+esc(p.title||'Post')+'</strong><small>'+esc((p.caption||'').slice(0,110))+'</small></span>'+
       '<span class="schedule-when">'+esc(when)+'</span>'+
-      '<span class="asset-state '+statusClass(bucket)+'">'+esc(dailyStateLabel(p.status))+'</span>'+
+      '<span class="asset-state '+(bucket==='problem'?'problem':bucket==='published'?'published':bucket==='scheduled'?'scheduled':'planned')+'">'+esc(dailyStateLabel(p.status))+'</span>'+
     '</button>';
   }).join('');
 };
