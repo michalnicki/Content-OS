@@ -246,8 +246,12 @@ async function generateCopyChatOptions(instruction,initial=false){
     copyChatState.options=result.options||[];
     copyChatState.selectedIndex=copyChatState.options.length?0:-1;
     if(copyChatState.options[0]?.caption)copyChatState.currentCaption=copyChatState.options[0].caption;
-    const summary=copyChatState.options.map((o,i)=>(i+1)+'. '+(o.caption||'')).join('\n\n');
-    copyChatState.messages.push({role:'assistant',text:summary});
+    copyChatState.messages.push({
+      role:'assistant',
+      text:initial
+        ? 'Przygotowałem 3 alternatywne warianty. Wybierz bazę albo napisz, co mam zmienić.'
+        : 'Gotowe. Przygotowałem 3 nowe warianty zgodnie z Twoją instrukcją.'
+    });
   }catch(e){
     window.showError?.(e,{title:'Nie udało się przygotować wariantów copy',context:'Review / Copy Chat'});
   }finally{
@@ -309,15 +313,22 @@ function clearCopyChat(){
 document.addEventListener('DOMContentLoaded',()=>{
   document.querySelector('#copyChatClose')?.addEventListener('click',closeCopyChat);
   document.querySelector('#copyChatApply')?.addEventListener('click',applyCopyChatSelection);
-  document.querySelector('#copyChatForm')?.addEventListener('submit',async e=>{
+  const form=document.querySelector('#copyChatForm');
+  const input=document.querySelector('#copyChatInput');
+  form?.addEventListener('submit',async e=>{
     e.preventDefault();
     if(!copyChatState||copyChatState.loading)return;
-    const input=document.querySelector('#copyChatInput');
     const text=(input?.value||'').trim();if(!text)return;
     copyChatState.messages.push({role:'user',text});
     if(input)input.value='';
     renderCopyChat();
     await generateCopyChatOptions(text,false);
+  });
+  input?.addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&!e.shiftKey){
+      e.preventDefault();
+      form?.requestSubmit();
+    }
   });
 });
 
