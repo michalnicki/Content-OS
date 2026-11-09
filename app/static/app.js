@@ -112,6 +112,13 @@ function renderUpdateStatus(data){
     if(apply)apply.disabled=true;
     return;
   }
+  if(progress.state==='error'){
+    text.textContent='Aktualizacja nie powiodła się.';
+    badge.textContent='błąd';
+    if(detail)detail.textContent=(progress.message||'Updater zakończył się błędem.')+(data?.log_tail?' · Log: '+data.log_tail.slice(-900):'');
+    if(apply){apply.disabled=false;apply.textContent='Spróbuj ponownie';}
+    return;
+  }
   if(progress.state&&['launching','checking','fetching','updating','dependencies'].includes(progress.state)){
     text.textContent=progress.message||'Aktualizacja w toku...';
     badge.textContent='aktualizacja';
