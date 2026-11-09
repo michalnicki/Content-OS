@@ -795,7 +795,7 @@ body.error-dialog-open{overflow:hidden}
 .library-main-toolbar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:2px 0 10px}
 .library-main-toolbar>strong{font-size:12px}
 .library-main-toolbar .library-first-actions{margin:0}
-.library-v2-grid.grid-view{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.library-v2-grid.grid-view{display:grid;grid-template-columns:repeat(var(--library-columns,2),minmax(0,1fr));gap:10px}
 .library-media-card{position:relative;border:1px solid #292f36;background:#11161b;border-radius:13px;overflow:hidden;transition:border-color .15s,transform .15s}
 .library-media-card:hover{border-color:#46515d;transform:translateY(-1px)}
 .library-media-card.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-border)}
@@ -841,7 +841,6 @@ body.error-dialog-open{overflow:hidden}
 .library-detail-pane .asset-detail-actions .button{width:100%}
 @media(max-width:1400px){
   .library-v2-layout{grid-template-columns:200px minmax(0,1fr) 290px}
-  .library-v2-grid.grid-view{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:1050px){
   .library-v2-layout{grid-template-columns:190px minmax(0,1fr)}
@@ -962,4 +961,45 @@ body.error-dialog-open{overflow:hidden}
   .library-filter-panel{grid-template-columns:1fr;width:min(360px,calc(100vw - 28px))}
   .library-main-toolbar{align-items:flex-start;flex-direction:column}
   .library-main-controls{justify-content:flex-start;width:100%}
+}
+
+
+/* Library personalized grid density */
+.library-density-control{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  min-height:36px;
+  padding:0 9px;
+  border:1px solid #2b333b;
+  border-radius:10px;
+  background:#151a20;
+  color:#8b96a2;
+  font-size:8px;
+  white-space:nowrap;
+}
+.library-density-control>span{
+  color:#8b96a2;
+  font-size:8px;
+}
+.library-density-control input[type="range"]{
+  width:92px;
+  accent-color:var(--accent);
+  cursor:pointer;
+}
+.library-density-control strong{
+  min-width:34px;
+  color:#dce3ea;
+  font-size:9px;
+  font-variant-numeric:tabular-nums;
+}
+@media(max-width:1100px){
+  .library-v2-grid.grid-view{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  .library-v2-grid.grid-view{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .library-density-control{display:none}
+}
+@media(max-width:520px){
+  .library-v2-grid.grid-view{grid-template-columns:1fr}
 }

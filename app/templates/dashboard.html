@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Content OS</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261109-library-toolbar-v3" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261109-library-density-v1" />
   <link rel="stylesheet" href="/static/facebook-history.css?v=1" />
   <link rel="stylesheet" href="/static/review.css?v=20261109-copy-chat-v2" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
@@ -285,6 +285,11 @@
                   <button id="libraryGridView" class="active" type="button" title="Siatka">▦</button>
                   <button id="libraryListView" type="button" title="Lista">☰</button>
                 </div>
+                <label class="library-density-control" title="Rozmiar kart w siatce">
+                  <span>Rozmiar kart</span>
+                  <input id="libraryDensity" type="range" min="2" max="6" step="1" value="2">
+                  <strong id="libraryDensityValue">2 kol.</strong>
+                </label>
                 <button id="libraryGenerateBtn" class="button primary" type="button">✦ Generuj obraz</button>
               </div>
             </div>
@@ -612,7 +617,7 @@
       </section>
     </main>
   </div>
-  <script src="/static/app.js?v=20261109-library-toolbar-v3"></script>
+  <script src="/static/app.js?v=20261109-library-density-v1"></script>
   <script src="/static/showcase.js?v=20261102-v2demo"></script>
   <script src="/static/review.js?v=20261109-acceptance-v5"></script>
   <script src="/static/drive-library.js?v=20261031-ads1"></script>
