@@ -164,8 +164,14 @@ def maintenance_index(db:Session,workspace_id:str|None=None)->dict|None:
     if not os.getenv("CONTENT_OS_VISION_MODEL","").strip():
         return None
     batch=max(1,int(os.getenv("CONTENT_OS_MAINTENANCE_INDEX_BATCH","8") or "8"))
+    stmt=select(Profile).where(Profile.active.is_(True)).order_by(Profile.created_at)
+    if workspace_id:
+        stmt=stmt.where(Profile.workspace_id==workspace_id)
     lmstudio_manager.restore_for_ai_stage("quality")
-    for profile in _profile_scope(db,workspace_id):
+    for profile in db.scalars(stmt).all():
+        state=library_indexer.progress(db,profile.id)
+        if not state.get("remaining"):
+            continue
         result=library_indexer.process_batch(db,profile.id,batch)
         if result.get("processed") or result.get("errors"):
             return result
@@ -183,6 +189,6 @@ def tick(db:Session,workspace_id:str|None=None,operator_only:bool=False)->dict:
             ran={"job_id":job.id,"type":job.job_type,"error":str(exc)}
         session=db.get(ContentSession,job.session_id)
         if session:job_queue.refresh_session_status(db,session)
-    elif not operator_only and not external.get("pending"):
+    elif not external.get("pending"):
         maintenance=maintenance_index(db,workspace_id=workspace_id)
     return {"external":external,"ran":ran,"maintenance":maintenance}
