@@ -170,22 +170,36 @@ async function saveUpdateSettings(){
 }
 async function waitForUpdateAndReload(targetSha=''){
   const deadline=Date.now()+120000;
+  let backendUnavailable=false;
   while(Date.now()<deadline){
     await new Promise(r=>setTimeout(r,1800));
     try{
       const data=await api('/api/system/update?refresh_remote=false');
+      backendUnavailable=false;
       renderUpdateStatus(data);
+      if(data?.progress?.state==='error'){
+        throw new Error(data.progress.message||'Aktualizacja nie powiodła się.');
+      }
       const done=(data?.progress?.state==='complete')||(targetSha&&data?.local_sha===targetSha);
       if(done){
         location.reload();
         return;
       }
-      if(data?.progress?.state==='error')throw new Error(data.progress.message||'Aktualizacja nie powiodła się.');
     }catch(e){
-      // Backend may briefly disappear while uvicorn reloads. Keep probing.
+      const message=String(e?.message||e||'');
+      const looksLikeNetwork=/fetch|network|failed to fetch|load failed/i.test(message);
+      if(looksLikeNetwork){
+        backendUnavailable=true;
+        continue;
+      }
+      showError(e,{title:'Aktualizacja nie powiodła się',context:'System / Aktualizacje'});
+      return;
     }
   }
-  showError(new Error('Backend nie wrócił po aktualizacji w oczekiwanym czasie.'),{title:'Aktualizacja wymaga sprawdzenia',context:'System / Aktualizacje'});
+  const message=backendUnavailable
+    ? 'Backend nie wrócił po aktualizacji w oczekiwanym czasie.'
+    : 'Aktualizacja nie zakończyła się w oczekiwanym czasie.';
+  showError(new Error(message),{title:'Aktualizacja wymaga sprawdzenia',context:'System / Aktualizacje'});
 }
 async function applyUpdate({background=false}={}){
   if(updateApplying)return;
@@ -194,8 +208,13 @@ async function applyUpdate({background=false}={}){
   try{
     const result=await api('/api/system/update/apply',{method:'POST',body:'{}'});
     if(!result?.started){
-      toast(result?.message||'Content OS jest już aktualny');
       await loadUpdateStatus(false);
+      showError(new Error(result?.message||'Content OS jest już aktualny'),{
+        title:'Aktualizacja nie została uruchomiona',
+        context:'System / Aktualizacje',
+        action:'Updater nie rozpoczął pobierania nowej wersji.',
+        hint:'Sprawdź status wersji w System. Jeśli aplikacja jest aktualna, nie trzeba nic robić.'
+      });
       return;
     }
     renderUpdateStatus({...result.status,progress:{state:'updating',message:'Aktualizuję Content OS...'}});
