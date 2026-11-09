@@ -818,16 +818,32 @@ function clearLibrarySelection(){librarySelection.clear();renderAssets();renderL
 
 function applyLibraryDensity(){
   const root=$('#assetGrid');
+  const slider=$('#libraryDensity');
+  const label=$('#libraryDensityValue');
+  if(slider&&Number(slider.value)!==libraryGridColumns)slider.value=String(libraryGridColumns);
+
   if(root){
     root.style.setProperty('--library-columns',String(libraryGridColumns));
-    root.style.gridTemplateColumns=libraryViewMode==='grid'
-      ? 'repeat('+libraryGridColumns+', minmax(0, 1fr))'
-      : '';
+    if(libraryViewMode==='grid'){
+      root.style.setProperty('display','grid','important');
+      root.style.setProperty('grid-template-columns','repeat('+libraryGridColumns+', minmax(0, 1fr))','important');
+      root.style.setProperty('grid-auto-flow','row','important');
+      requestAnimationFrame(()=>{
+        const computed=getComputedStyle(root).gridTemplateColumns.trim();
+        const actual=computed&&computed!=='none'?computed.split(/\s+/).length:0;
+        if(label)label.textContent=actual===libraryGridColumns
+          ? libraryGridColumns+' kol.'
+          : libraryGridColumns+' kol. · live '+actual;
+      });
+    }else{
+      root.style.removeProperty('grid-template-columns');
+      root.style.removeProperty('grid-auto-flow');
+      root.style.removeProperty('display');
+      if(label)label.textContent=libraryGridColumns+' kol.';
+    }
+  }else if(label){
+    label.textContent=libraryGridColumns+' kol.';
   }
-  const slider=$('#libraryDensity');
-  if(slider&&Number(slider.value)!==libraryGridColumns)slider.value=String(libraryGridColumns);
-  const label=$('#libraryDensityValue');
-  if(label)label.textContent=libraryGridColumns+' kol.';
 }
 function renderAssets(){
   const root=$('#assetGrid'); if(!root)return;
