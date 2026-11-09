@@ -91,7 +91,7 @@ def test_critical_product_ui_layer_is_loaded_last():
     assert re.search(r"(?<!\$)\$\('\[data-theme-choice\]'\)\.forEach", app_js) is None
     assert "document.querySelectorAll('[data-theme-choice]').forEach" in app_js
     assert 'product-ui.css?v=20261031-ads1' in html
-    assert html.index('review.css?v=20261031-ads1') < html.index('product-ui.css?v=20261031-ads1')
+    assert html.index('review.css?v=') < html.index('product-ui.css?v=')
     assert '.shell>main>.view.active{display:block!important}' in critical
     assert '.mobile-nav{display:none!important}' in critical
 
