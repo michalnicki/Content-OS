@@ -11,7 +11,7 @@ const use=el('qualityVisionToggle').checked;
 const data=await request('/api/quality/profile/'+encodeURIComponent(profile())+'/batch?limit=10&use_vision='+use,{method:'POST'});
 show('Przeanalizowano: '+data.completed+', pominięto: '+data.skipped+', błędy: '+data.errors.length+(data.errors.length?' | '+data.errors[0].error:''));
 if(typeof refresh==='function')await refresh();
-}catch(e){show('Błąd: '+e.message)}finally{btn.disabled=false;}
+}catch(e){show('Analiza zatrzymana.');window.showError?.(e,{title:'Nie udało się przeanalizować materiałów',context:'Library / Quality'});}finally{btn.disabled=false;}
 });
 el('qualitySearchBtn').addEventListener('click',async()=>{
 const q=el('qualitySearchInput').value.trim();if(q.length<2){show('Podaj temat wyszukiwania');return;}
@@ -26,7 +26,7 @@ const score=document.createElement('div');score.className='meta';score.textConte
 card.append(img,title,score);root.append(card);
 }
 show('Znaleziono '+data.total+' zdjęć z analizą Vision.');
-}catch(e){show('Błąd wyszukiwania: '+e.message);}
+}catch(e){show('Wyszukiwanie zatrzymane.');window.showError?.(e,{title:'Nie udało się wyszukać materiałów',context:'Library / Quality'});}
 });
 });
 })();
