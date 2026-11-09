@@ -859,3 +859,107 @@ body.error-dialog-open{overflow:hidden}
 @media(max-width:520px){
   .library-v2-grid.grid-view{grid-template-columns:1fr}
 }
+
+
+/* Library 2.1 toolbar hierarchy */
+.library-searchbar{
+  position:relative;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 48px;
+  gap:8px;
+  align-items:center;
+}
+.library-searchbar input{
+  min-height:48px;
+  padding:0 16px;
+  font-size:13px;
+}
+.library-filter-button{
+  min-height:48px;
+  border:1px solid #2b323a;
+  border-radius:12px;
+  background:#151a20;
+  color:#c5ced7;
+  font-size:19px;
+  cursor:pointer;
+}
+.library-filter-button:hover,.library-filter-button[aria-expanded="true"]{
+  border-color:#4a5662;
+  background:#1d242b;
+}
+.library-filter-panel{
+  position:absolute;
+  right:0;
+  top:56px;
+  z-index:120;
+  width:min(520px,calc(100vw - 60px));
+  padding:13px;
+  border:1px solid #2c343d;
+  border-radius:14px;
+  background:#11161b;
+  box-shadow:0 18px 55px rgba(0,0,0,.45);
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+.library-filter-panel[hidden]{display:none}
+.library-filter-panel label{
+  display:grid;
+  gap:5px;
+  color:#7f8b97;
+  font-size:8px;
+  text-transform:uppercase;
+  letter-spacing:.06em;
+}
+.library-filter-panel select{
+  width:100%;
+  background:#0d1115;
+  color:#dfe5eb;
+  border:1px solid #2b333b;
+  border-radius:9px;
+  padding:9px 10px;
+  text-transform:none;
+  letter-spacing:normal;
+}
+.library-filter-panel .button{
+  grid-column:1/-1;
+  justify-self:end;
+}
+.library-main-toolbar{
+  min-height:42px;
+  margin:0 0 10px;
+}
+.library-main-controls{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.library-main-controls>span{
+  color:#8b96a2;
+  font-size:9px;
+}
+.library-main-controls select{
+  background:#151a20;
+  color:#dce3ea;
+  border:1px solid #2b333b;
+  border-radius:10px;
+  padding:9px 11px;
+  font-size:10px;
+}
+.library-main-controls .library-view-toggle{
+  height:36px;
+}
+.library-main-controls .library-view-toggle button{
+  width:38px;
+}
+.library-main-controls .button{
+  min-height:36px;
+}
+@media(max-width:760px){
+  .library-searchbar{grid-template-columns:minmax(0,1fr) 44px}
+  .library-filter-panel{grid-template-columns:1fr;width:min(360px,calc(100vw - 28px))}
+  .library-main-toolbar{align-items:flex-start;flex-direction:column}
+  .library-main-controls{justify-content:flex-start;width:100%}
+}
