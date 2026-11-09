@@ -395,8 +395,8 @@ window.openDailyPost=async function(id){
   }catch(err){window.showError?.(err,{title:'Nie udało się otworzyć posta',context:'Kalendarz'});}
 };
 window.openCalendarDetail=function(kind,id){
-  const items=calendarRangeItems.length?calendarRangeItems:(state.calendar?.items||[]);
-  const item=items.find(x=>x.kind===kind&&Number(x.id)===Number(id)); if(!item)return;
+  const matches=x=>x.kind===kind&&Number(x.id)===Number(id);
+  const item=calendarRangeItems.find(matches)||(state.calendar?.items||[]).find(matches); if(!item)return;
   const post=item.post_id?state.posts.find(p=>p.id===item.post_id):null;
   const assets=post?.assets||[];
   const preview=assets.length?'<div class="calendar-detail-media">'+assets.map(a=>'<img src="/api/assets/'+a.id+'/preview" alt="'+esc(a.filename)+'">').join('')+'</div>':'<div class="calendar-detail-empty">'+(post?.format==='text'?'Post tekstowy':'Materiał jest jeszcze w produkcji albo nie został przypisany.')+'</div>';
