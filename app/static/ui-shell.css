@@ -202,6 +202,12 @@ main{
   text-overflow:ellipsis;
 }
 
+.topbar .actions{
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:wrap;
+}
+
 .profile-switcher{
   position:relative;
   display:flex;
@@ -256,8 +262,9 @@ main{
 .profile-ambient-ready body::before{opacity:.48}
 
 @media(max-width:1050px){
-  .topbar{position:relative;top:0;align-items:flex-start}
-  .profile-head-meta p{max-width:34vw}
+  .topbar{position:relative;top:0;align-items:flex-start;flex-wrap:wrap}
+  .topbar .actions{width:100%;justify-content:flex-start}
+  .profile-head-meta p{max-width:48vw}
 }
 
 @media(max-width:850px){
