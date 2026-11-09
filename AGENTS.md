@@ -9,6 +9,7 @@ Canonical commercial flow:
 Brief -> Research -> Strategy -> Funnel -> Concepts -> Scripts -> Production -> Quality -> Review -> Creative/Video assembly -> Publish / Ads -> Analytics / Revenue -> Strategy feedback.
 
 Read before substantial work:
+- docs/CURRENT_MILESTONE.md — active milestone, current goal and implementation order
 - docs/PRODUCT_CONTRACT.md
 - docs/MARKETING_OS_NORTH_STAR.md for Campaign Core, product module boundaries, Video Studio and long-term autonomous SMM direction
 - docs/EXECUTION_PLAN.md
