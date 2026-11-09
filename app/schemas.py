@@ -161,11 +161,13 @@ class AssetOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     profile_id: str
+    source: str = "local_folder"
     filename: str
     path: str
     media_type: str
     status: str
     ai_score: float | None = None
+    tags: str = "[]"
     created_at: datetime
 
 class ManualCopySuggestRequest(BaseModel):
