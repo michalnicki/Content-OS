@@ -618,11 +618,19 @@ def list_assets(profile_id: str | None = None, limit: int = Query(200, ge=1, le=
 @app.delete("/api/assets/{asset_id}")
 def delete_asset_from_library(
     asset_id: int,
+    delete_source_file: bool = Query(False),
     db: Session = Depends(get_db),
     context: TenantContext = Depends(current_tenant),
 ):
     try:
-        return library_service.delete_from_library(db, context, asset_id)
+        return library_service.delete_from_library(
+            db,
+            context,
+            asset_id,
+            delete_source_file=delete_source_file,
+        )
+    except library_service.AssetDeleteSourceForbidden as exc:
+        raise HTTPException(409, str(exc)) from exc
     except library_service.AssetDeleteBlocked as exc:
         used_by = [f"{count} {label}" for key, label in (
             ("posts", "postach"),
