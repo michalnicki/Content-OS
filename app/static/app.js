@@ -333,7 +333,8 @@ async function reconcileMetaCalendar(){
       api('/api/calendar/'+encodeURIComponent(state.profileId)+'?month='+encodeURIComponent(state.calendarMonth))
     ]);
     state.posts=posts;state.calendar=calendar;
-    window.renderVisualCalendar?.();
+    if(window.refreshTerminarzCalendar) await window.refreshTerminarzCalendar();
+    else window.renderVisualCalendar?.();
     window.renderScheduleList?.();
   }catch(e){console.warn('Meta calendar reconciliation failed',e);}
   finally{metaCalendarSyncing=false;}
@@ -348,7 +349,7 @@ function switchView(name){
   if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');
   if(name==='settings'){loadIntegrations();loadComfyEngine();loadUpdateStatus(true);}
   if(['analytics','ads'].includes(name))refresh();
-  if(name==='calendar')reconcileMetaCalendar();
+  if(name==='calendar'){reconcileMetaCalendar();window.refreshTerminarzCalendar?.().catch(console.warn);}
   if(name==='chat')loadChat();
   if(name==='chat') setTimeout(()=>$('#chatInput')?.focus(),50);
 }
@@ -376,7 +377,8 @@ async function refresh(){
   renderQueue(review);
   renderContent();
   renderPipelineSessions();
-  if(window.renderVisualCalendar) window.renderVisualCalendar(); else renderCalendar();
+  if($('#calendarView')?.classList.contains('active')&&window.refreshTerminarzCalendar) await window.refreshTerminarzCalendar();
+  else if(window.renderVisualCalendar) window.renderVisualCalendar(); else renderCalendar();
   window.renderScheduleList?.();
   renderAssets();
   renderShellStatus();
