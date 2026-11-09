@@ -32,6 +32,7 @@ let calendarRangeItems=[];
 let postDirection='future';
 let postRangeDays=7;
 let postHistoryCache=[];
+let postHistoryProfileId='';
 
 function schedulePostBucket(post){
   const status=String(post.status||'').toUpperCase();
@@ -251,9 +252,12 @@ window.renderScheduleList=function(){
 };
 
 async function loadPostHistory(force=false){
+  if(postHistoryProfileId!==state.profileId){postHistoryCache=[];postHistoryProfileId=state.profileId;}
   if(postHistoryCache.length&&!force)return;
-  try{postHistoryCache=await api('/api/facebook/'+encodeURIComponent(state.profileId)+'/history?limit=5000');}
-  catch(e){console.warn('Post history unavailable',e);postHistoryCache=[];}
+  try{
+    postHistoryCache=await api('/api/facebook/'+encodeURIComponent(state.profileId)+'/history?limit=5000');
+    postHistoryProfileId=state.profileId;
+  }catch(e){console.warn('Post history unavailable',e);postHistoryCache=[];}
 }
 
 async function syncPostHistory(){
@@ -264,7 +268,7 @@ async function syncPostHistory(){
       const result=await api('/api/facebook/'+encodeURIComponent(state.profileId)+'/history/sync?limit=100'+(after?'&after='+encodeURIComponent(after):''),{method:'POST'});
       after=result.next_cursor||'';guard++;
     }while(after&&guard<20);
-    postHistoryCache=[];
+    postHistoryCache=[];postHistoryProfileId=state.profileId;
     await loadPostHistory(true);
     window.renderScheduleList?.();
     toast('Historia Meta odświeżona');
@@ -296,6 +300,7 @@ function bindScheduleControls(){
     postDirection=btn.dataset.postDirection||'future';
     document.querySelectorAll('[data-post-direction]').forEach(x=>x.classList.toggle('active',x===btn));
     const custom=document.getElementById('postCustomRange');if(custom)custom.hidden=postDirection!=='custom';
+    const presets=document.getElementById('postRangeTabs');if(presets)presets.hidden=postDirection==='custom';
     if(postDirection==='past')await loadPostHistory();
     window.renderScheduleList?.();
   }));
@@ -304,8 +309,15 @@ function bindScheduleControls(){
     document.querySelectorAll('[data-post-range]').forEach(x=>x.classList.toggle('active',x===btn));
     window.renderScheduleList?.();
   }));
-  startInput?.addEventListener('change',()=>{postDirection='custom';setTerminarzTab('posts');document.querySelectorAll('[data-post-direction]').forEach(x=>x.classList.toggle('active',x.dataset.postDirection==='custom'));document.getElementById('postCustomRange').hidden=false;window.renderScheduleList?.();});
-  endInput?.addEventListener('change',()=>{postDirection='custom';setTerminarzTab('posts');document.querySelectorAll('[data-post-direction]').forEach(x=>x.classList.toggle('active',x.dataset.postDirection==='custom'));document.getElementById('postCustomRange').hidden=false;window.renderScheduleList?.();});
+  const activateCustom=()=>{
+    postDirection='custom';setTerminarzTab('posts');
+    document.querySelectorAll('[data-post-direction]').forEach(x=>x.classList.toggle('active',x.dataset.postDirection==='custom'));
+    const custom=document.getElementById('postCustomRange');if(custom)custom.hidden=false;
+    const presets=document.getElementById('postRangeTabs');if(presets)presets.hidden=true;
+    window.renderScheduleList?.();
+  };
+  startInput?.addEventListener('change',activateCustom);
+  endInput?.addEventListener('change',activateCustom);
   document.getElementById('scheduleStatusFilter')?.addEventListener('change',()=>window.renderScheduleList?.());
   document.getElementById('scheduleHistorySync')?.addEventListener('click',syncPostHistory);
 }
