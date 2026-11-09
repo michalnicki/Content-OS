@@ -136,7 +136,7 @@ function renderReviewSystemState(){
   if(coverage>=21){
     return '<div class="review-deck"><article class="review-state-card covered"><div class="state-orbit ok">✓</div><span class="eyebrow">WSZYSTKO POD KONTROLĄ</span><h3>Nic nie czeka na decyzję</h3><p>Kalendarz ma obecnie około '+coverage+' dni pokrycia. Gdy pojawią się nowe propozycje, zobaczysz je dokładnie tutaj.</p><div class="review-state-foot">'+assets.length+' materiałów w bibliotece</div></article></div>';
   }
-  return '<div class="review-deck"><article class="review-state-card idle"><div class="state-orbit muted">···</div><span class="eyebrow">GOTOWY DO PRACY</span><h3>Review jest puste</h3><p>System działa, ale nie ma jeszcze gotowych propozycji. Możesz uruchomić uzupełnianie kalendarza.</p><button class="button primary" onclick="buildCalendarNow()">Uzupełnij kalendarz</button></article></div>';
+  return '<div class="review-deck"><article class="review-state-card idle"><div class="state-orbit muted">···</div><span class="eyebrow">KOLEJKA REVIEW</span><h3>Brak kandydatów do decyzji</h3><p>W tej chwili nie ma gotowej propozycji do swipe’a. Produkcja kandydatów i docelowy endless Review będą działały niezależnie od samego pokrycia kalendarza.</p><button class="button primary" onclick="buildCalendarNow()">Uruchom produkcję kandydatów</button></article></div>';
 }
 
 function selectReviewOption(index){
