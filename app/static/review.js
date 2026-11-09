@@ -16,13 +16,15 @@ function reviewMedia(option){
   if(!assets.length) return '<div class="review-card-media empty"><div><strong>Materiał niedostępny</strong><span>Opcja istnieje, ale nie ma jeszcze podglądu assetu.</span></div></div>';
   if(mediaPosition>=assets.length)mediaPosition=0;
   const selected=assets[mediaPosition]||assets[0];
-  const counter=selected.media_type==="video"
-    ? '<div class="review-counter">VIDEO</div>'
-    : (assets.length>1?'<div class="review-counter">'+(mediaPosition+1)+' / '+assets.length+'</div>':'');
-  const thumbs=assets.length>1
-    ? '<div class="review-thumbs">'+assets.map((a,i)=>'<button class="review-thumb '+(i===mediaPosition?'active':'')+'" onclick="selectReviewMedia('+i+')" title="'+esc(a.filename)+'"><img src="'+a.preview_url+'" alt="'+esc(a.filename)+'"></button>').join('')+'</div>'
+  const counter=assets.length>1?'<div class="review-counter">'+(mediaPosition+1)+' / '+assets.length+'</div>':(selected.media_type==="video"?'<div class="review-counter">VIDEO</div>':'');
+  const media=selected.media_type==="video"
+    ? '<video class="review-video" src="/api/assets/'+selected.id+'/media" controls autoplay muted loop playsinline poster="'+selected.preview_url+'"></video>'
+    : '<img src="'+selected.preview_url+'" alt="'+esc(selected.filename)+'">';
+  const carousel=assets.length>1
+    ? '<button class="review-media-nav prev" type="button" onclick="stepReviewMedia(-1)" aria-label="Poprzedni slajd">‹</button>'+
+      '<button class="review-media-nav next" type="button" onclick="stepReviewMedia(1)" aria-label="Następny slajd">›</button>'
     : '';
-  return '<div class="review-card-media"><img src="'+selected.preview_url+'" alt="'+esc(selected.filename)+'">'+counter+'</div>'+thumbs;
+  return '<div class="review-card-media">'+media+counter+carousel+'</div>';
 }
 function manualReviewGroups(){
   return (state.posts||[])
@@ -98,11 +100,10 @@ function renderCurrentReview(){
           '<button class="review-action edit" onclick="editCurrentCopy()">✎ Edytuj copy</button>'+
           '<button class="review-action cancel" onclick="cancelCurrentEdit()">Anuluj</button>'+
           '<button class="review-action save" onclick="saveCurrentCopy()">Zapisz copy</button>'+
-          (group.manual_post_id?'':'<button class="review-action more" onclick="moreLikeCurrent()">↻ Więcej podobnych</button>')+
           '<button class="review-action approve" onclick="approveCurrent()">✓ Akceptuj</button>'+
         '</div>'+
       '</article>'+
-      '<div class="review-shortcuts">← odrzuć · E edytuj · M więcej podobnych · → akceptuj · 1–3 wariant</div>'+
+      '<div class="review-shortcuts">← odrzuć · E edytuj · → akceptuj · przesuń materiał strzałkami na karuzeli</div>'+
     '</div>';
   if(reviewEditing){
     requestAnimationFrame(()=>{const editor=document.querySelector('#reviewCopyEditor');if(editor){editor.focus();editor.setSelectionRange(editor.value.length,editor.value.length);}});
@@ -141,6 +142,12 @@ function selectReviewOption(index){
   optionPosition=index;mediaPosition=0;reviewEditing=false;renderCurrentReview();
 }
 function selectReviewMedia(index){mediaPosition=index;renderCurrentReview();}
+function stepReviewMedia(delta){
+  const assets=(activeOption()?.assets||[]).filter(a=>["image","video"].includes(a.media_type));
+  if(assets.length<2)return;
+  mediaPosition=(mediaPosition+delta+assets.length)%assets.length;
+  renderCurrentReview();
+}
 async function approveCurrent(){
   const group=activeGroup(),option=activeOption();if(!group||!option)return;
   try{
@@ -232,7 +239,6 @@ document.addEventListener('keydown',e=>{
   if(e.key==='ArrowLeft'){e.preventDefault();declineCurrent();}
   if(e.key==='ArrowRight'){e.preventDefault();approveCurrent();}
   if(e.key.toLowerCase()==='e'){e.preventDefault();editCurrentCopy();}
-  if(e.key.toLowerCase()==='m'){e.preventDefault();moreLikeCurrent();}
   if(['1','2','3'].includes(e.key)){
     const i=Number(e.key)-1;
     if(activeGroup()?.options?.[i])selectReviewOption(i);
@@ -246,4 +252,5 @@ window.editCurrentCopy=editCurrentCopy;
 window.saveCurrentCopy=saveCurrentCopy;
 window.cancelCurrentEdit=cancelCurrentEdit;
 window.selectReviewMedia=selectReviewMedia;
+window.stepReviewMedia=stepReviewMedia;
 window.selectReviewOption=selectReviewOption;
