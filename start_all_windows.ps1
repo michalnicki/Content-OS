@@ -227,6 +227,26 @@ Write-Host "       Content OS - start wszystkiego"
 Write-Host "=========================================="
 Write-Host ""
 
+$AutoUpdateOnStart = (Get-Config "CONTENT_OS_AUTO_UPDATE_ON_START" "true").Trim().ToLowerInvariant()
+$UpdateBranch = (Get-Config "CONTENT_OS_UPDATE_BRANCH" "dev").Trim()
+if ($AutoUpdateOnStart -in @("1", "true", "yes", "on")) {
+    $Updater = Join-Path $Root "update_windows_silent.ps1"
+    if (Test-Path $Updater) {
+        $CurrentBranch = (& git branch --show-current 2>$null).Trim()
+        if ($LASTEXITCODE -eq 0 -and $CurrentBranch -eq $UpdateBranch) {
+            Write-Host "[UPDATE] Sprawdzam aktualizacje Content OS..." -ForegroundColor Cyan
+            & powershell -NoProfile -ExecutionPolicy Bypass -File $Updater -Root $Root -Branch $UpdateBranch
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "[UPDATE] Automatyczna aktualizacja pominieta. Startuje obecna wersje." -ForegroundColor Yellow
+            } else {
+                Write-Host "[OK] Aktualizacja startowa zakonczona." -ForegroundColor Green
+            }
+        } else {
+            Write-Host "[UPDATE] Pomijam auto-update: aktualny branch '$CurrentBranch', oczekiwany '$UpdateBranch'." -ForegroundColor Yellow
+        }
+    }
+}
+
 if (-not (Test-Path (Join-Path $Root ".venv\Scripts\python.exe"))) {
     throw "Brak .venv. Najpierw uruchom setup_windows.bat."
 }

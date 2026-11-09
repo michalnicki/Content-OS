@@ -641,3 +641,20 @@ body.error-dialog-open{overflow:hidden}
   .schedule-status-filter select{width:100%}
   .schedule-month-head{align-items:flex-start;flex-direction:column}
 }
+
+
+/* System updater */
+.update-card{display:grid;gap:16px;margin:16px 0;padding:18px 20px;border:1px solid #29313a;border-radius:16px;background:#11161b}
+.update-card-main{display:flex;justify-content:space-between;align-items:flex-start;gap:18px}
+.update-card-main h3{margin:5px 0 5px;font-size:17px}
+.update-card-main p{margin:0;color:#8d99a5;font-size:11px;line-height:1.5}
+.update-settings{display:grid;gap:9px;padding:13px 14px;border:1px solid #242c34;border-radius:12px;background:#0e1216}
+.update-settings label{display:flex;align-items:center;gap:9px;color:#c3ccd5;font-size:11px;cursor:pointer}
+.update-settings input{accent-color:var(--accent)}
+.update-actions{display:flex;gap:8px;flex-wrap:wrap}
+.update-detail{min-height:14px;color:#74808c;font-size:9px;line-height:1.5}
+.update-card .integration-state{white-space:nowrap}
+@media(max-width:680px){
+  .update-card-main{flex-direction:column}
+  .update-actions .button{flex:1}
+}

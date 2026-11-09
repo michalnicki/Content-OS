@@ -2,23 +2,34 @@ const initialNow=new Date();
 const initialMonth=`${initialNow.getFullYear()}-${String(initialNow.getMonth()+1).padStart(2,'0')}-01`;
 const state = { workspaces: [], workspaceId: '', profiles: [], profileId: 'michal', posts: [], assets: [], review: [], calendar: null, analytics: null, trends: null, ads: null, adsRecommendations: [], calendarMonth: initialMonth, chat: [], aiStatus: null, integrations: [], providerConnections: [], readiness: null, health: null, bootstrap: null, publicationUnknown: [], sessions: [], policy: null, comfyTemplates: [], comfyOptions: {}, comfyPrompt: null, comfyStatus: null, comfyPreviewUrls: [] };
 let comfyPollTimer=null;
+let activeMutationCount=0;
+let updatePollTimer=null;
+let updateApplying=false;
+let updateStatusCache=null;
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const fmtDate = (v) => v ? new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v)) : 'bez terminu';
 
 async function api(url, options={}) {
   const workspaceHeaders=state.workspaceId?{'X-Workspace-ID':state.workspaceId}:{};
-  const res = await fetch(url, {headers:{'Content-Type':'application/json',...workspaceHeaders,...(options.headers||{})},...options});
-  if(!res.ok) {
-    let message = await res.text();
-    try {
-      const j=JSON.parse(message);
-      const detail=j.detail??message;
-      message=typeof detail==='string' ? detail : JSON.stringify(detail);
-    } catch(_) {}
-    throw new Error(message);
+  const method=String(options.method||'GET').toUpperCase();
+  const mutating=!['GET','HEAD','OPTIONS'].includes(method);
+  if(mutating)activeMutationCount++;
+  try{
+    const res = await fetch(url, {headers:{'Content-Type':'application/json',...workspaceHeaders,...(options.headers||{})},...options});
+    if(!res.ok) {
+      let message = await res.text();
+      try {
+        const j=JSON.parse(message);
+        const detail=j.detail??message;
+        message=typeof detail==='string' ? detail : JSON.stringify(detail);
+      } catch(_) {}
+      throw new Error(message);
+    }
+    return res.status===204 ? null : res.json();
+  }finally{
+    if(mutating)activeMutationCount=Math.max(0,activeMutationCount-1);
   }
-  return res.status===204 ? null : res.json();
 }
 function toast(msg){ const el=$('#toast'); if(!el)return; el.textContent=msg; el.classList.add('show'); setTimeout(()=>el.classList.remove('show'),2600); }
 
@@ -79,6 +90,132 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#errorDialog')?.hidden)closeError();});
 });
+
+function shortSha(value=''){return String(value||'').slice(0,7)||'—';}
+function updateIdle(){
+  const dialogOpen=!$('#errorDialog')?.hidden||!$('#copyChatDialog')?.hidden;
+  const publishing=(state.posts||[]).some(p=>['PUBLISHING'].includes(String(p.status||'').toUpperCase()));
+  return activeMutationCount===0&&!comfyPollTimer&&!dialogOpen&&!publishing&&!updateApplying;
+}
+function renderUpdateStatus(data){
+  updateStatusCache=data||{};
+  const text=$('#updateStatusText'),badge=$('#updateVersionBadge'),detail=$('#updateDetail');
+  const apply=$('#applyUpdateBtn'),startToggle=$('#autoUpdateOnStart'),bgToggle=$('#backgroundAutoUpdate');
+  if(!text||!badge)return;
+  if(startToggle)startToggle.checked=!!data?.auto_update_on_start;
+  if(bgToggle)bgToggle.checked=!!data?.background_auto_update;
+  const progress=data?.progress||{};
+  if(data?.error){
+    text.textContent='Nie udało się sprawdzić aktualizacji.';
+    badge.textContent='błąd';
+    if(detail)detail.textContent=data.error;
+    if(apply)apply.disabled=true;
+    return;
+  }
+  if(progress.state&&['checking','fetching','updating','dependencies'].includes(progress.state)){
+    text.textContent=progress.message||'Aktualizacja w toku...';
+    badge.textContent='aktualizacja';
+    if(detail)detail.textContent='Nie zamykaj Content OS. Strona przeładuje się automatycznie.';
+    if(apply)apply.disabled=true;
+    return;
+  }
+  if(!data?.branch_match){
+    text.textContent='Automatyczna aktualizacja jest wstrzymana na tym branchu.';
+    badge.textContent=data?.current_branch||'branch';
+    if(detail)detail.textContent='Auto-update śledzi '+(data?.branch||'dev')+'.';
+    if(apply)apply.disabled=true;
+    return;
+  }
+  if(data?.dirty){
+    text.textContent='Wykryto lokalne zmiany. Aktualizacja nie nadpisze ich automatycznie.';
+    badge.textContent='lokalne zmiany';
+    if(detail)detail.textContent='Najpierw commit/stash zmian w repozytorium.';
+    if(apply)apply.disabled=true;
+    return;
+  }
+  if(data?.update_available){
+    text.textContent='Dostępna jest nowsza wersja Content OS.';
+    badge.textContent='update';
+    if(detail)detail.textContent='Lokalnie '+shortSha(data.local_sha)+' · dev '+shortSha(data.remote_sha);
+    if(apply){apply.disabled=!data.can_apply;apply.textContent='Aktualizuj i przeładuj';}
+    return;
+  }
+  text.textContent='Masz najnowszą wersję Content OS.';
+  badge.textContent='aktualne';
+  if(detail)detail.textContent='Commit '+shortSha(data?.local_sha)+' · branch '+(data?.current_branch||data?.branch||'dev');
+  if(apply){apply.disabled=true;apply.textContent='Aktualizuj teraz';}
+}
+async function loadUpdateStatus(refreshRemote=false){
+  try{
+    const data=await api('/api/system/update?refresh_remote='+(refreshRemote?'true':'false'));
+    renderUpdateStatus(data);
+    return data;
+  }catch(e){
+    renderUpdateStatus({error:e.message||String(e)});
+    return null;
+  }
+}
+async function saveUpdateSettings(){
+  try{
+    const data=await api('/api/system/update/settings',{
+      method:'PATCH',
+      body:JSON.stringify({
+        auto_update_on_start:!!$('#autoUpdateOnStart')?.checked,
+        background_auto_update:!!$('#backgroundAutoUpdate')?.checked
+      })
+    });
+    if(updateStatusCache)renderUpdateStatus({...updateStatusCache,...data});
+    toast('Zapisano ustawienia aktualizacji');
+  }catch(e){showError(e,{title:'Nie udało się zapisać ustawień aktualizacji',context:'System / Aktualizacje'});}
+}
+async function waitForUpdateAndReload(targetSha=''){
+  const deadline=Date.now()+120000;
+  while(Date.now()<deadline){
+    await new Promise(r=>setTimeout(r,1800));
+    try{
+      const data=await api('/api/system/update?refresh_remote=false');
+      renderUpdateStatus(data);
+      const done=(data?.progress?.state==='complete')||(targetSha&&data?.local_sha===targetSha);
+      if(done){
+        location.reload();
+        return;
+      }
+      if(data?.progress?.state==='error')throw new Error(data.progress.message||'Aktualizacja nie powiodła się.');
+    }catch(e){
+      // Backend may briefly disappear while uvicorn reloads. Keep probing.
+    }
+  }
+  showError(new Error('Backend nie wrócił po aktualizacji w oczekiwanym czasie.'),{title:'Aktualizacja wymaga sprawdzenia',context:'System / Aktualizacje'});
+}
+async function applyUpdate({background=false}={}){
+  if(updateApplying)return;
+  if(background&&!updateIdle())return;
+  updateApplying=true;
+  try{
+    const result=await api('/api/system/update/apply',{method:'POST',body:'{}'});
+    if(!result?.started){
+      toast(result?.message||'Content OS jest już aktualny');
+      await loadUpdateStatus(false);
+      return;
+    }
+    renderUpdateStatus({...result.status,progress:{state:'updating',message:'Aktualizuję Content OS...'}});
+    await waitForUpdateAndReload(result.status?.remote_sha||'');
+  }catch(e){
+    showError(e,{title:'Nie udało się zaktualizować Content OS',context:'System / Aktualizacje'});
+  }finally{
+    updateApplying=false;
+  }
+}
+function startBackgroundUpdateWatcher(){
+  if(updatePollTimer)clearInterval(updatePollTimer);
+  updatePollTimer=setInterval(async()=>{
+    if(!state.workspaceId||document.visibilityState==='hidden')return;
+    const data=await loadUpdateStatus(true);
+    if(data?.background_auto_update&&data?.update_available&&data?.can_apply&&updateIdle()){
+      await applyUpdate({background:true});
+    }
+  },60000);
+}
 
 function applyTheme(name){
   const allowed=['soft-ember','sage-berry','terracotta-calm','indigo-mist'];
@@ -142,12 +279,18 @@ async function init(){
   $('#comfyCollectBtn')?.addEventListener('click',collectComfyPrompt);
   $('#comfySizePreset')?.addEventListener('change',applyComfySizePreset);
   $('#comfyTemplateSelect')?.addEventListener('change',renderComfyEngine);
+  $('#checkUpdateBtn')?.addEventListener('click',()=>loadUpdateStatus(true));
+  $('#applyUpdateBtn')?.addEventListener('click',()=>applyUpdate());
+  $('#autoUpdateOnStart')?.addEventListener('change',saveUpdateSettings);
+  $('#backgroundAutoUpdate')?.addEventListener('change',saveUpdateSettings);
   renderAIStatus();
   if(state.profileId){
     await refresh();
     await loadProfilePolicy();
   }
   setSystemTab('overview');
+  await loadUpdateStatus(false);
+  startBackgroundUpdateWatcher();
   if(!state.profiles.length||location.hash==='#onboarding') window.openOnboarding?.();
 }
 
@@ -184,7 +327,7 @@ function switchView(name){
   $('#viewTitle').textContent=titles[name]||name;
   $$('.view-actions').forEach(x=>x.classList.toggle('active',x.dataset.forView===name));
   if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');
-  if(name==='settings'){loadIntegrations();loadComfyEngine();}
+  if(name==='settings'){loadIntegrations();loadComfyEngine();loadUpdateStatus(true);}
   if(['analytics','ads'].includes(name))refresh();
   if(name==='calendar')reconcileMetaCalendar();
   if(name==='chat')loadChat();

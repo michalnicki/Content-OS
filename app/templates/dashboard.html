@@ -4,9 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Content OS</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261109-schedule-v1" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261109-updater-v1" />
   <link rel="stylesheet" href="/static/facebook-history.css?v=1" />
-  <link rel="stylesheet" href="/static/review.css?v=20261109-copy-chat-v1" />
+  <link rel="stylesheet" href="/static/review.css?v=20261109-copy-chat-v2" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/showcase.css?v=20261102-v2demo" />
   <link rel="stylesheet" href="/static/first-use.css?v=1" />
@@ -360,6 +360,25 @@
             <button data-theme-choice="indigo-mist" title="Indigo Mist"><span class="theme-swatch indigo"></span><strong>Indigo Mist</strong></button>
           </div>
         </section>
+        <section class="update-card system-section overview">
+          <div class="update-card-main">
+            <div>
+              <span class="eyebrow">AKTUALIZACJE</span>
+              <h3>Content OS aktualizuje się sam</h3>
+              <p id="updateStatusText">Sprawdzam wersję...</p>
+            </div>
+            <span id="updateVersionBadge" class="integration-state">sprawdzam</span>
+          </div>
+          <div class="update-settings">
+            <label><input id="autoUpdateOnStart" type="checkbox"> Aktualizuj automatycznie przy każdym uruchomieniu</label>
+            <label><input id="backgroundAutoUpdate" type="checkbox"> Aktualizuj w tle, gdy aplikacja jest bezczynna</label>
+          </div>
+          <div class="update-actions">
+            <button id="checkUpdateBtn" class="button secondary" type="button">Sprawdź aktualizacje</button>
+            <button id="applyUpdateBtn" class="button primary" type="button">Aktualizuj teraz</button>
+          </div>
+          <div id="updateDetail" class="update-detail"></div>
+        </section>
         <div class="section-head system-section connections"><div><h2>Integracje</h2><p>Połączenia z usługami używanymi przez Content OS.</p></div><button id="configureIntegrationsBtn" class="button secondary">Skonfiguruj konta</button></div>
         <div class="integration-note system-section connections">Klucze i tokeny nie są wyświetlane w przeglądarce.</div>
         <div class="section-head system-section connections"><div><h2>Konta providerów</h2><p>Status połączeń profilu i przyznanych możliwości.</p></div></div>
@@ -535,9 +554,9 @@
       </section>
     </main>
   </div>
-  <script src="/static/app.js?v=20261109-review-schedule-v1"></script>
+  <script src="/static/app.js?v=20261109-updater-v1"></script>
   <script src="/static/showcase.js?v=20261102-v2demo"></script>
-  <script src="/static/review.js?v=20261109-copy-chat-v1"></script>
+  <script src="/static/review.js?v=20261109-copy-chat-v2"></script>
   <script src="/static/drive-library.js?v=20261031-ads1"></script>
   <script src="/static/quality-library.js?v=20261109-vision-v2"></script>
   <script src="/static/visuals.js?v=20261109-schedule-v1"></script>

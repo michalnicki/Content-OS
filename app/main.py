@@ -28,7 +28,7 @@ from .schemas import (
     OnboardingProfileCreate, OnboardingWorkspaceCreate, OverviewOut, PostCreate, PostOut,
     PostUpdate, ProfileCreate, ProfileOut, ProfileUpdate, WorkspaceOut,
     ProviderConnectRequest, ProviderConnectionOut, ProviderConnectStartOut, ProviderReconnectRequest,
-    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate, AdPolicyUpdate, AdRecommendationDecision, AdCreativeCreate, AdPerformanceCreate, CampaignCreate, CampaignOut, CampaignUpdate, ComfyGenerateRequest, ComfyCollectRequest, BrandKitUpdate, BrandKitOut, BrandSuggestionRequest, ProviderResourceSelectRequest, LibraryReviewCreate, ManualCopySuggestRequest
+    ScanResult, StatusUpdate, SlotScheduleUpdate, ProfilePolicyOut, ProfilePolicyUpdate, ReviewOptionEdit, BusinessEventCreate, ReferenceItemCreate, AdPolicyUpdate, AdRecommendationDecision, AdCreativeCreate, AdPerformanceCreate, CampaignCreate, CampaignOut, CampaignUpdate, ComfyGenerateRequest, ComfyCollectRequest, BrandKitUpdate, BrandKitOut, BrandSuggestionRequest, ProviderResourceSelectRequest, LibraryReviewCreate, ManualCopySuggestRequest, UpdateSettingsRequest
 )
 from .seed import seed
 from .services.tenancy import TenantAccessDenied, TenantContext, configured_fake_identity, resolve_context
@@ -36,7 +36,7 @@ from .services import workspace_scope
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center, brand_kit, manual_copy, facebook_history, meta_scheduling, distribution_service, prompt_agent
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center, brand_kit, manual_copy, facebook_history, meta_scheduling, distribution_service, prompt_agent, update_service
 from .providers import is_fake_provider
 from .providers.base import ProviderAdapterError
 from .research import assess_trends, collect_research, provider_statuses
@@ -222,6 +222,28 @@ def presentation_demo(request: Request):
 @app.get("/api/health")
 def health():
     return {"ok": True, "version": "0.4.0-dev", "time": datetime.utcnow().isoformat()}
+
+
+@app.get("/api/system/update")
+def system_update_status(refresh_remote: bool = False):
+    return update_service.status(refresh_remote=refresh_remote)
+
+
+@app.patch("/api/system/update/settings")
+def system_update_settings(payload: UpdateSettingsRequest):
+    return update_service.set_settings(
+        auto_update_on_start=payload.auto_update_on_start,
+        background_auto_update=payload.background_auto_update,
+    )
+
+
+@app.post("/api/system/update/apply")
+def system_update_apply():
+    try:
+        return update_service.launch_update()
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
 
 def current_tenant(request: Request, db: Session = Depends(get_db)) -> TenantContext:
     user_id, configured_workspace_id = configured_fake_identity()

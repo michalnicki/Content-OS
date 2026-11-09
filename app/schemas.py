@@ -174,6 +174,11 @@ class ManualCopySuggestRequest(BaseModel):
     asset_id: int | None = None
 
 
+class UpdateSettingsRequest(BaseModel):
+    auto_update_on_start: bool | None = None
+    background_auto_update: bool | None = None
+
+
 class PostCreate(BaseModel):
     profile_id: str
     campaign_id: int | None = None
