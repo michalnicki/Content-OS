@@ -291,7 +291,6 @@ def _asset_intelligence_queue(conn):
             WHEN ai_score IS NOT NULL THEN 'DONE'
             ELSE 'PENDING'
         END
-        WHERE index_status IS NULL OR index_status=''
     """))
     conn.execute(text("UPDATE assets SET index_attempts=0 WHERE index_attempts IS NULL"))
     conn.execute(text("UPDATE assets SET index_error='' WHERE index_error IS NULL"))
