@@ -1,0 +1,72 @@
+param(
+    [Parameter(Mandatory=$true)][string]$Root,
+    [string]$Branch = "dev",
+    [switch]$NoBrowserReload
+)
+
+$ErrorActionPreference = "Stop"
+Set-Location $Root
+$RuntimeDir = Join-Path $Root ".runtime"
+$StatusFile = Join-Path $RuntimeDir "update_status.json"
+New-Item -ItemType Directory -Force -Path $RuntimeDir | Out-Null
+
+function Write-Status([string]$State, [string]$Message, [string]$Sha = "") {
+    $payload = @{
+        state = $State
+        message = $Message
+        sha = $Sha
+        updated_at = (Get-Date).ToString("o")
+    } | ConvertTo-Json
+    Set-Content -LiteralPath $StatusFile -Value $payload -Encoding UTF8
+}
+
+try {
+    Write-Status "checking" "Sprawdzam repozytorium..."
+
+    $currentBranch = (git branch --show-current).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "Nie udało się odczytać aktualnego brancha." }
+    if ($currentBranch -ne $Branch) {
+        throw "Aktualizacja działa tylko na branchu '$Branch'. Aktualny branch: '$currentBranch'."
+    }
+
+    $dirty = git status --porcelain
+    if ($LASTEXITCODE -ne 0) { throw "Nie udało się sprawdzić lokalnych zmian." }
+    if ($dirty) {
+        throw "Repozytorium ma lokalne zmiany. Aktualizacja została zatrzymana."
+    }
+
+    Write-Status "fetching" "Pobieram najnowszą wersję..."
+    git fetch origin $Branch
+    if ($LASTEXITCODE -ne 0) { throw "git fetch nie powiódł się." }
+
+    $before = (git rev-parse HEAD).Trim()
+    $remote = (git rev-parse "origin/$Branch").Trim()
+
+    if ($before -eq $remote) {
+        Write-Status "up_to_date" "Content OS jest już aktualny." $before
+        exit 0
+    }
+
+    git merge-base --is-ancestor $before $remote
+    if ($LASTEXITCODE -ne 0) {
+        throw "Lokalny branch nie jest prostym przodkiem origin/$Branch. Aktualizacja wymaga ręcznego sprawdzenia."
+    }
+
+    Write-Status "updating" "Aktualizuję Content OS..."
+    git pull --ff-only origin $Branch
+    if ($LASTEXITCODE -ne 0) { throw "git pull --ff-only nie powiódł się." }
+
+    $python = Join-Path $Root ".venv\Scripts\python.exe"
+    if (Test-Path $python) {
+        Write-Status "dependencies" "Sprawdzam zależności..."
+        & $python -m pip install -r (Join-Path $Root "requirements.txt") --disable-pip-version-check | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Aktualizacja zależności nie powiodła się." }
+    }
+
+    $after = (git rev-parse HEAD).Trim()
+    Set-Content -LiteralPath (Join-Path $RuntimeDir "reload.flag") -Value $after -Encoding UTF8
+    Write-Status "complete" "Aktualizacja zakończona. Przeładowuję Content OS..." $after
+} catch {
+    Write-Status "error" $_.Exception.Message
+    exit 1
+}
