@@ -273,6 +273,31 @@ def _content_run_request(conn):
     conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_session_request ON content_sessions(profile_id, request_key)"))
 
 
+def _asset_intelligence_queue(conn):
+    cols=_column_names(conn,"assets")
+    additions={
+        "index_status":"VARCHAR(32) DEFAULT 'PENDING'",
+        "index_attempts":"INTEGER DEFAULT 0",
+        "index_error":"TEXT DEFAULT ''",
+        "index_not_before":"DATETIME",
+        "indexed_at":"DATETIME",
+    }
+    for name,definition in additions.items():
+        if name not in cols:
+            conn.execute(text(f"ALTER TABLE assets ADD COLUMN {name} {definition}"))
+    conn.execute(text("""
+        UPDATE assets
+        SET index_status=CASE
+            WHEN ai_score IS NOT NULL THEN 'DONE'
+            ELSE 'PENDING'
+        END
+    """))
+    conn.execute(text("UPDATE assets SET index_attempts=0 WHERE index_attempts IS NULL"))
+    conn.execute(text("UPDATE assets SET index_error='' WHERE index_error IS NULL"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_assets_index_status ON assets(index_status)"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_assets_index_not_before ON assets(index_not_before)"))
+
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
@@ -282,6 +307,7 @@ MIGRATIONS: list[Migration] = [
     (6, "provider_workspace_scope_hardening", _provider_workspace_scope_hardening),
     (7, "daily_distribution", _daily_distribution),
     (8, "content_run_request", _content_run_request),
+    (9, "asset_intelligence_queue", _asset_intelligence_queue),
 ]
 
 def apply(engine:Engine)->dict:

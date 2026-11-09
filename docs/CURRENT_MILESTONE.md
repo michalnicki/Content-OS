@@ -417,5 +417,12 @@ The immediate engineering goal is not “add more buttons”. It is to make one 
 ContentSession/PipelineJob, its approval-first boundary, progress, restart behavior
 and local acceptance requirements. It supports a bounded single-profile batch to
 Review without adding a Command Center UI or another orchestration engine. This
-implements part of A/C; it does not close the whole Rolling Autonomy milestone or
-claim the parallel Automatic Asset Intelligence work is complete.
+implements part of A/C; it does not close the whole Rolling Autonomy milestone.
+
+## Slice B implementation: Automatic Asset Intelligence v1
+
+`docs/AUTOMATIC_ASSET_INTELLIGENCE_V1.md` records the durable per-Asset indexing state,
+restart recovery, bounded retries, automatic background processing, Library progress and
+generated-media baseline metadata. Imported media no longer depends on repeated manual
+"Analyze 10" batches as the normal workflow. Real large-library throughput and GPU scheduling
+still require local workstation acceptance before Slice B is considered fully proven.

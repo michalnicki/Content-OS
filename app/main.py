@@ -32,7 +32,7 @@ from .schemas import (
 )
 from .seed import seed
 from .services.tenancy import TenantAccessDenied, TenantContext, configured_fake_identity, resolve_context
-from .services import workspace_scope, content_runs
+from .services import workspace_scope, content_runs, library_indexer
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
@@ -159,6 +159,7 @@ async def lifespan(app: FastAPI):
         seed(db)
         publication_service.recover_interrupted(db)
         content_runs.recover(db)
+        library_indexer.recover(db)
     tasks=[]
     if scheduler.enabled():
         tasks.append(asyncio.create_task(_scheduler_loop()))
@@ -1664,11 +1665,40 @@ def assess_asset_quality(asset_id: int, use_vision: bool = True, force: bool = F
         asset.tags = ai_quality.merge_quality_tags(asset, result)
         asset.ai_score = result["overall_score"]
         asset.status = "AI_REVIEWED" if use_vision else asset.status
+        if use_vision:
+            library_indexer.mark_done(asset)
         db.commit()
         return {"cached": False, **stored}
     except Exception as exc:
         db.rollback()
         raise HTTPException(422, str(exc))
+
+@app.get("/api/library/{profile_id}/intelligence")
+def library_intelligence_progress(
+    profile_id: str,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_profile(db, context, profile_id)
+    return library_indexer.progress(db, profile_id)
+
+
+@app.post("/api/library/{profile_id}/intelligence/retry")
+def retry_library_intelligence(
+    profile_id: str,
+    force: bool = False,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_profile(db, context, profile_id)
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    stmt=select(Asset.id).where(
+        Asset.profile_id==profile_id,
+        Asset.index_status=="ERROR",
+    )
+    ids=list(db.scalars(stmt).all())
+    return library_indexer.enqueue_assets(db, profile_id, ids, force=force)
+
 
 @app.get("/api/quality/{asset_id}")
 def get_asset_quality(asset_id: int, db: Session = Depends(get_db)):
@@ -1704,6 +1734,7 @@ def quality_batch(profile_id: str, limit: int = Query(10, ge=1, le=50),
             asset.ai_score = result["overall_score"]
             if use_vision:
                 asset.status = "AI_REVIEWED"
+                library_indexer.mark_done(asset)
             db.commit()
             completed += 1
         except Exception as exc:
@@ -1744,6 +1775,7 @@ def quality_selected_assets(profile_id:str, asset_ids:list[int], use_vision:bool
             asset.ai_score=result["overall_score"]
             if use_vision:
                 asset.status="AI_REVIEWED"
+                library_indexer.mark_done(asset)
             db.add(asset);db.commit()
             completed+=1
         except Exception as exc:

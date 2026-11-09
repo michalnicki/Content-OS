@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Asset, EditorialSlot, ReviewOption, SlotAsset
-from . import ai_quality, video_intelligence, generative_qa
+from . import ai_quality, video_intelligence, generative_qa, library_indexer
 
 def _norm(v:str)->str:
     v=unicodedata.normalize("NFKD",(v or "").casefold())
@@ -53,6 +53,7 @@ def _ensure_quality(db:Session,slot:EditorialSlot,row:SlotAsset,profile_descript
         asset.tags=ai_quality.merge_quality_tags(asset,result)
         asset.ai_score=result["overall_score"]
         asset.status="AI_REVIEWED"
+        library_indexer.mark_done(asset)
         db.add(asset)
         detail["quality_generated"]=True
     relevance=_relevance(slot,asset)

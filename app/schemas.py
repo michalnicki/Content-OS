@@ -168,6 +168,11 @@ class AssetOut(BaseModel):
     status: str
     ai_score: float | None = None
     tags: str = "[]"
+    index_status: str = "PENDING"
+    index_attempts: int = 0
+    index_error: str = ""
+    index_not_before: datetime | None = None
+    indexed_at: datetime | None = None
     created_at: datetime
 
 class ManualCopySuggestRequest(BaseModel):
