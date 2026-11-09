@@ -143,13 +143,13 @@ function renderUpdateStatus(data){
   if(data?.update_available){
     text.textContent='Dostępna jest nowsza wersja Content OS.';
     badge.textContent='update';
-    if(detail)detail.textContent='Lokalnie '+shortSha(data.local_sha)+' · dev '+shortSha(data.remote_sha);
+    if(detail)detail.textContent='Pliki '+shortSha(data.local_sha)+' · backend '+shortSha(data.runtime_sha)+' · dev '+shortSha(data.remote_sha);
     if(apply){apply.disabled=!data.can_apply;apply.textContent='Aktualizuj i przeładuj';}
     return;
   }
   text.textContent='Masz najnowszą wersję Content OS.';
   badge.textContent='aktualne';
-  if(detail)detail.textContent='Commit '+shortSha(data?.local_sha)+' · branch '+(data?.current_branch||data?.branch||'dev');
+  if(detail)detail.textContent='Pliki '+shortSha(data?.local_sha)+' · backend '+shortSha(data?.runtime_sha)+' · branch '+(data?.current_branch||data?.branch||'dev');
   if(apply){apply.disabled=true;apply.textContent='Aktualizuj teraz';}
 }
 async function loadUpdateStatus(refreshRemote=false){
@@ -186,11 +186,11 @@ async function waitForUpdateAndReload(targetSha=''){
       if(data?.progress?.state==='error'){
         throw new Error(data.progress.message||'Aktualizacja nie powiodła się.');
       }
-      if(targetSha&&data?.local_sha===targetSha){
+      if(targetSha&&data?.runtime_sha===targetSha){
         location.reload();
         return;
       }
-      if(data?.progress?.state==='complete'&&(!targetSha||data?.progress?.sha===targetSha)){
+      if(!targetSha&&data?.progress?.state==='complete'&&data?.runtime_sha===data?.local_sha){
         location.reload();
         return;
       }
@@ -234,7 +234,7 @@ async function applyUpdate({background=false}={}){
 
     try{
       const result=await api('/api/system/update/apply',{method:'POST',body:'{}'});
-      if(result?.after_sha===targetSha || result?.status?.local_sha===targetSha){
+      if(result?.runtime_sha===targetSha || result?.status?.runtime_sha===targetSha){
         location.reload();
         return;
       }
