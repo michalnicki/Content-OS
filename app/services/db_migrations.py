@@ -267,6 +267,12 @@ def _daily_distribution(conn):
                      "p": post["id"], "platform": platform})
 
 
+def _content_run_request(conn):
+    if "request_key" not in _column_names(conn, "content_sessions"):
+        conn.execute(text("ALTER TABLE content_sessions ADD COLUMN request_key VARCHAR(120)"))
+    conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_session_request ON content_sessions(profile_id, request_key)"))
+
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
@@ -275,6 +281,7 @@ MIGRATIONS: list[Migration] = [
     (5, "backend_v2_campaign_foundation", _backend_v2_campaign_foundation),
     (6, "provider_workspace_scope_hardening", _provider_workspace_scope_hardening),
     (7, "daily_distribution", _daily_distribution),
+    (8, "content_run_request", _content_run_request),
 ]
 
 def apply(engine:Engine)->dict:

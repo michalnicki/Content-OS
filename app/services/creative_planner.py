@@ -64,7 +64,10 @@ def enrich_session(db:Session,session_id:int,profile_id:str)->dict:
         "For a generative profile create a concrete visual direction but do not write final ComfyUI prompts and do not modify workflow logic. "
         "Do not invent client names, locations, shoots, products or factual claims. Keep concepts varied across the calendar."
     )
+    from ..models import ContentSession
+    session=db.get(ContentSession,session_id)
     user={
+        "operator_brief":session.goal if session else "",
         "profile":{
             "id":profile.id,"name":profile.name,"type":profile.profile_type,
             "description":profile.description,"tone":profile.tone_prompt

@@ -22,7 +22,19 @@ def execute_media_job(db: Session, job: PipelineJob) -> dict:
             raise RuntimeError(f"Brak EditorialSlot {slot_id}")
 
     if mode == "existing_media":
-        result = media_intelligence.select_for_slot(db, slot)
+        from ..models import ContentSession
+        session=db.get(ContentSession,job.session_id)
+        used=set()
+        if session and session.kind=="content_run":
+            used=set(db.scalars(select(SlotAsset.asset_id).join(EditorialSlot).where(
+                EditorialSlot.session_id==session.id, EditorialSlot.id!=slot.id)).all())
+        result=media_intelligence.select_for_slot(db,slot,excluded_ids=used)
+        if session and session.kind=="content_run":
+            result["selected"]=media_intelligence.select_diverse(result["candidates"],result["desired"])
+            selected=result["selected"]
+            result["coverage"]="good" if len(selected)>=result["desired"] and all(x["score"]>=0.45 for x in selected) else "weak"
+            # Persist only selected candidates; do not reserve the whole ranked library.
+            result["candidates"]=selected
         selected_ids={x["asset_id"] for x in (result.get("selected") or [])}
         for rank, item in enumerate(result.get("candidates") or result.get("selected") or [], start=1):
             existing = db.scalar(select(SlotAsset).where(SlotAsset.slot_id == slot.id, SlotAsset.asset_id == item["asset_id"]))

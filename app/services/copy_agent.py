@@ -13,11 +13,11 @@ def _cfg():
         "model":os.getenv("CONTENT_OS_PLANNER_MODEL","").strip(),
     }
 
-def _asset_context(db:Session,ids:list[int])->list[dict]:
+def _asset_context(db:Session,ids:list[int],profile_id:str)->list[dict]:
     out=[]
     for aid in ids:
         asset=db.get(Asset,aid)
-        if not asset:
+        if not asset or asset.profile_id!=profile_id:
             continue
         try:
             data=json.loads(asset.tags or "{}")
@@ -41,7 +41,7 @@ def _research_context(db:Session,slot:EditorialSlot)->list[dict]:
     out=[]
     for rid in ids[:10]:
         row=db.get(ResearchSignal,rid)
-        if not row:
+        if not row or row.profile_id!=slot.profile_id:
             continue
         out.append({
             "id":row.id,
@@ -75,7 +75,7 @@ def write_slot_copy(db:Session,slot:EditorialSlot)->dict:
         payload.append({
             "option_id":option.id,
             "option_no":option.option_no,
-            "assets":_asset_context(db,ids),
+            "assets":_asset_context(db,ids,slot.profile_id),
         })
     system=(
         "You are Copy Agent in Content OS. Return ONLY JSON. Write natural social copy for the profile. "
