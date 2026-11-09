@@ -1,7 +1,9 @@
 # Rolling Autonomy v1
 
-Updated: 2026-11-07
-Status: PROPOSED NEXT MILESTONE. Do not activate until Core Daily Workflow v1 / issue #75 passes its live acceptance gate.
+Updated: 2026-11-09
+Status: **ACTIVE MILESTONE.** Core Daily Workflow v1 acceptance is closed enough to stop blocking progress. Maintenance regressions may still be fixed when they block this milestone.
+
+Current binding scope and implementation order: `docs/CURRENT_MILESTONE.md`.
 
 ## Why this milestone exists
 
@@ -40,19 +42,11 @@ research / performance refresh
 
 The human remains the approval gate. v1 does not auto-approve content.
 
-## Activation gate
+## Activation state
 
-Do not start implementation of this milestone until Core Daily Workflow v1 passes real-provider acceptance for the culinary Facebook profile.
+Rolling Autonomy is activated as of 2026-11-09.
 
-Required inherited guarantees:
-- Library / composer / Calendar basic CRUD is usable;
-- native Meta scheduling and bidirectional reconciliation work;
-- publish-now and cancel preserve correct local/provider state;
-- Prompt Agent is mandatory for normal generation;
-- manual asset usage is never blocked merely because AI analysis rejected or has not analyzed the asset;
-- Review is one coherent operator surface.
-
-If those guarantees are not true, fix #75 first instead of expanding this milestone.
+The inherited Core Daily Workflow guarantees remain required, but they are now maintenance constraints rather than a milestone activation blocker. If a regression in Library, Review, Calendar, provider reconciliation, updater or error UX blocks Rolling Autonomy acceptance, fix it as maintenance and return to this milestone.
 
 ## Product objective
 
