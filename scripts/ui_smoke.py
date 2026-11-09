@@ -93,7 +93,7 @@ try:
         assert lib_box and lib_box["width"]>900, lib_box
         assert_rendered_image(page, "#assetGrid img")
         assert page.locator("#libraryGenerateBtn").is_visible()
-        page.locator("#assetGrid .media-card-open").first.click()
+        page.locator("#assetGrid .library-media-open").first.click()
         page.locator("#assetCreatePostBtn").wait_for(state="visible")
         page.locator("#assetCreatePostBtn").click()
         page.locator("#postComposerDialog").wait_for(state="visible")
