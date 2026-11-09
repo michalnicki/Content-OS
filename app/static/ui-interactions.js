@@ -73,10 +73,24 @@
   }
 
   function bindLibraryFocus(){
-    document.addEventListener('dblclick',event=>{
-      if(!event.target.closest?.('#assetGrid .library-media-open'))return;
-      openLibraryFocus();
-    });
+    let lastAssetId=null,lastClickAt=0;
+    document.addEventListener('click',event=>{
+      const button=event.target.closest?.('#assetGrid .library-media-open');
+      if(!button)return;
+      const raw=button.getAttribute('onclick')||'';
+      const match=raw.match(/openAssetDetail\((\d+)\)/);
+      const assetId=match?Number(match[1]):null;
+      if(!assetId)return;
+      const now=performance.now();
+      const isSecond=lastAssetId===assetId&&(now-lastClickAt)<=420;
+      lastAssetId=assetId;
+      lastClickAt=now;
+      if(isSecond){
+        lastAssetId=null;
+        lastClickAt=0;
+        requestAnimationFrame(()=>requestAnimationFrame(openLibraryFocus));
+      }
+    },true);
   }
 
   function brandDefaults(){
