@@ -135,7 +135,7 @@ async function approveCurrent(){
     if(reviewPosition>=reviewItems.length)reviewPosition=Math.max(0,reviewItems.length-1);
     optionPosition=0;
     await refresh();
-  }catch(e){toast(e.message||'Błąd akceptacji');}
+  }catch(e){window.showError?.(e,{title:'Nie udało się zaakceptować propozycji',context:'Review'});}
 }
 async function declineCurrent(){
   const group=activeGroup(),option=activeOption();if(!group||!option)return;
@@ -151,7 +151,7 @@ async function declineCurrent(){
     }
     toast('Wariant odrzucony');
     renderCurrentReview();
-  }catch(e){toast(e.message||'Błąd odrzucenia');}
+  }catch(e){window.showError?.(e,{title:'Nie udało się odrzucić propozycji',context:'Review'});}
 }
 function editCurrentCopy(){
   const option=activeOption();if(!option)return;
@@ -177,7 +177,7 @@ async function saveCurrentCopy(){
     reviewEditing=false;
     toast('Copy zaktualizowane');
     renderCurrentReview();
-  }catch(e){toast(e.message||'Nie udało się zapisać copy');}
+  }catch(e){window.showError?.(e,{title:'Nie udało się zapisać copy',context:'Review'});}
 }
 async function moreLikeCurrent(){
   const option=activeOption();if(!option)return;
@@ -185,7 +185,7 @@ async function moreLikeCurrent(){
     const result=await api('/api/review/options/'+option.id+'/feedback?action=MORE_LIKE_THIS',{method:'POST'});
     const revision=result?.revision||{};
     toast(revision.created?'Generuję nowe warianty na bazie tej propozycji':'Zapisano: więcej podobnych');
-  }catch(e){toast(e.message||'Błąd feedbacku');}
+  }catch(e){window.showError?.(e,{title:'Nie udało się zapisać feedbacku',context:'Review'});}
 }
 document.addEventListener('keydown',e=>{
   if(!document.querySelector('#dashboardView')?.classList.contains('active'))return;
