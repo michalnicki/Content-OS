@@ -77,15 +77,21 @@ def _write_env_value(name: str, value: str) -> None:
 def settings() -> dict[str, Any]:
     return {
         "auto_update_on_start": _bool_setting("CONTENT_OS_AUTO_UPDATE_ON_START", True),
+        "background_auto_update": _bool_setting("CONTENT_OS_BACKGROUND_AUTO_UPDATE", False),
         "branch": _setting("CONTENT_OS_UPDATE_BRANCH", "dev") or "dev",
     }
 
 
-def set_settings(*, auto_update_on_start: bool | None = None) -> dict[str, Any]:
+def set_settings(*, auto_update_on_start: bool | None = None, background_auto_update: bool | None = None) -> dict[str, Any]:
     if auto_update_on_start is not None:
         _write_env_value(
             "CONTENT_OS_AUTO_UPDATE_ON_START",
             "true" if auto_update_on_start else "false",
+        )
+    if background_auto_update is not None:
+        _write_env_value(
+            "CONTENT_OS_BACKGROUND_AUTO_UPDATE",
+            "true" if background_auto_update else "false",
         )
     return settings()
 
