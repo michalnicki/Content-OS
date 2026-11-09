@@ -134,7 +134,10 @@ window.renderVisualCalendar=function(){
     for(let d=new Date(start);d<end;d.setDate(d.getDate()+1)){
       const key=localDateKey(d),items=byDay[key]||[];
       html+='<section class="calendar-fortnight-day '+(key===today?'today':'')+'" data-date="'+key+'"><header><span>'+new Intl.DateTimeFormat('pl-PL',{weekday:'short'}).format(d)+'</span><strong>'+d.getDate()+'</strong></header>'+
-        '<div>'+items.slice(0,4).map(x=>renderCalendarItem(x,true)).join('')+(items.length>4?'<small class="calendar-more">+'+(items.length-4)+' więcej</small>':'')+'</div></section>';
+        '<div class="calendar-fortnight-items">'+
+          (items.length?items.slice(0,2).map(x=>renderCalendarItem(x,false)).join(''):'<button class="calendar-add-slot" type="button" onclick="window.openPostComposer?.({scheduledFor:\''+defaultComposerTime(key)+'\'})">+ Zaplanuj</button>')+
+          (items.length>2?'<small class="calendar-more">+'+(items.length-2)+' więcej</small>':'')+
+        '</div></section>';
     }
     html+='</div>';
     root.className='calendar-grid mode-14';
