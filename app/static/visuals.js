@@ -617,20 +617,21 @@ window.renderAnalyticsDashboard=function(){
     impact.innerHTML=rows.length?rows.map(x=>'<div class="impact-row '+x.type+'"><span class="impact-dot"></span><div><span>'+esc(x.title)+'</span><strong>'+esc(x.text)+'</strong><small>'+esc(x.note)+'</small></div></div>').join(''):'<div class="analytics-empty-card"><strong>Strategia jeszcze się uczy</strong><span>Gdy pojawi się więcej danych, zobaczysz tutaj konkretne zmiany wynikające z trendów i performance.</span></div>';
   }
 };
-async function moveMonth(delta){
-  const current=new Date(state.calendarMonth+'T12:00:00');
-  current.setMonth(current.getMonth()+delta,1);
-  state.calendarMonth=current.toISOString().slice(0,10);
-  state.calendar=await api('/api/calendar/'+state.profileId+'?month='+encodeURIComponent(state.calendarMonth));
-  window.renderVisualCalendar();
+async function moveCalendar(delta){
+  if(calendarMode==='month'){
+    calendarCursor.setMonth(calendarCursor.getMonth()+delta,1);
+  }else{
+    calendarCursor.setDate(calendarCursor.getDate()+delta*(calendarMode==='14'?14:7));
+  }
+  await loadCalendarRange();
 }
+window.refreshTerminarzCalendar=loadCalendarRange;
 document.addEventListener('DOMContentLoaded',()=>{
-  document.getElementById('calendarPrev')?.addEventListener('click',()=>moveMonth(-1).catch(e=>toast(e.message)));
-  document.getElementById('calendarNext')?.addEventListener('click',()=>moveMonth(1).catch(e=>toast(e.message)));
+  document.getElementById('calendarPrev')?.addEventListener('click',()=>moveCalendar(-1).catch(e=>window.showError?.(e,{title:'Nie udało się zmienić zakresu kalendarza',context:'Terminarz / Kalendarz'})));
+  document.getElementById('calendarNext')?.addEventListener('click',()=>moveCalendar(1).catch(e=>window.showError?.(e,{title:'Nie udało się zmienić zakresu kalendarza',context:'Terminarz / Kalendarz'})));
   document.getElementById('calendarToday')?.addEventListener('click',async()=>{
-    const n=new Date();state.calendarMonth=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-01`;
-    state.calendar=await api('/api/calendar/'+state.profileId+'?month='+encodeURIComponent(state.calendarMonth));
-    window.renderVisualCalendar();
+    calendarCursor=new Date();calendarCursor.setHours(12,0,0,0);
+    await loadCalendarRange();
   });
 });
 })();
