@@ -85,16 +85,21 @@ def vision_quality(path: Path, profile_description: str = "") -> dict[str, Any]:
         im.save(buffer, "JPEG", quality=78, optimize=True)
     image_url = "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
     prompt = (
-        "Oceń zdjęcie dla Content OS. Profil: " + profile_description[:500] +
-        ". Zwróć WYŁĄCZNIE JSON z polami: "
-        "subject (krótki rzeczowy opis tego co faktycznie widać), "
-        "tags (lista 3-10 konkretnych słów kluczowych), "
+        "Jesteś modułem Media Intelligence w Content OS. Profil może dawać kontekst, ale NIE jest dowodem tego, co widać. "
+        "Profil: " + profile_description[:500] + ". "
+        "Oceń WYŁĄCZNIE widoczną zawartość obrazu i zwróć WYŁĄCZNIE JSON z polami: "
+        "subject (1 krótkie zdanie, rzeczowy opis wyłącznie tego co faktycznie widać), "
+        "tags (3-10 krótkich tagów opisujących wyłącznie widoczne obiekty, cechy, kolorystykę lub typ sceny), "
         "composition_score (liczba 0-100), "
         "aesthetic_score (liczba 0-100), "
         "publishability_score (liczba 0-100), "
-        "issues (lista konkretnych problemów), "
-        "suggested_formats (lista z photo, carousel, reel jeśli uzasadnione). "
-        "Nie wymyślaj marki/modelu, miejsca ani trendów, jeśli nie można ich rozpoznać. "
+        "issues (lista wyłącznie WIDOCZNYCH problemów wizualnych lub publikacyjnych; jeśli brak istotnych problemów, zwróć []), "
+        "suggested_formats (lista z photo, carousel, reel tylko jeśli wynika to z samego obrazu). "
+        "Zakazane: wymyślanie przepisu, składników, właściwości zdrowotnych, okazji, lokalizacji, marki, intencji autora, "
+        "stylu życia, 'domowej kuchni', trendu lub przeznaczenia, jeśli nie da się tego bezpośrednio stwierdzić z pikseli. "
+        "Nie uznawaj braku nazwy dania, przepisu, składników ani kontekstu marki za problem obrazu. "
+        "Nie oceniaj tła jako problemu tylko dlatego, że zawiera drugi obiekt; zgłaszaj je tylko, gdy realnie rozprasza, "
+        "zasłania główny temat, psuje kompozycję albo obniża czytelność. "
         "Nie opisuj toku rozumowania."
     )
     headers = {}
