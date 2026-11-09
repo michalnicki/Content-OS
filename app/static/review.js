@@ -210,16 +210,25 @@ function renderCopyChat(){
   const variants=document.querySelector('#copyChatVariants');
   const messages=document.querySelector('#copyChatMessages');
   const apply=document.querySelector('#copyChatApply');
-  variants.innerHTML=(copyChatState.options||[]).map((o,i)=>
-    '<button type="button" class="copy-chat-variant '+(copyChatState.selectedIndex===i?'active':'')+'" onclick="selectCopyChatVariant('+i+')">'+
-      '<span>Wariant '+(i+1)+'</span><strong>'+esc(o.angle||'Propozycja')+'</strong><p>'+esc(o.caption||'')+'</p>'+
-    '</button>'
-  ).join('');
+  const selected=copyChatState.options?.[copyChatState.selectedIndex];
+  variants.innerHTML=
+    '<div class="copy-chat-tabs">'+
+      (copyChatState.options||[]).map((o,i)=>
+        '<button type="button" class="copy-chat-tab '+(copyChatState.selectedIndex===i?'active':'')+'" onclick="selectCopyChatVariant('+i+')">'+
+          '<span>Wariant '+(i+1)+'</span><strong>'+esc(o.angle||'Propozycja')+'</strong>'+
+        '</button>'
+      ).join('')+
+    '</div>'+
+    (selected
+      ? '<article class="copy-chat-preview">'+
+          '<div class="copy-chat-preview-head"><span>Wybrany wariant</span><strong>'+esc(selected.angle||'Propozycja')+'</strong></div>'+
+          '<p>'+esc(selected.caption||'')+'</p>'+
+        '</article>'
+      : '<div class="copy-chat-preview empty">Generuję warianty…</div>');
   messages.innerHTML=(copyChatState.messages||[]).map(m=>
     '<div class="copy-chat-message '+(m.role==='user'?'user':'assistant')+'"><span>'+(m.role==='user'?'Ty':'AI')+'</span><p>'+esc(m.text)+'</p></div>'
   ).join('');
   if(messages)messages.scrollTop=messages.scrollHeight;
-  const selected=copyChatState.options?.[copyChatState.selectedIndex];
   if(apply)apply.disabled=!selected?.caption||copyChatState.loading;
   const send=document.querySelector('#copyChatSend');
   if(send){send.disabled=copyChatState.loading;send.textContent=copyChatState.loading?'Piszę…':'Wyślij';}
