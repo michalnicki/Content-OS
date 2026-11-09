@@ -176,62 +176,91 @@ async function saveUpdateSettings(){
   }catch(e){showError(e,{title:'Nie udało się zapisać ustawień aktualizacji',context:'System / Aktualizacje'});}
 }
 async function waitForUpdateAndReload(targetSha=''){
-  const deadline=Date.now()+120000;
-  let backendUnavailable=false;
+  const deadline=Date.now()+90000;
+  let sawDisconnect=false;
   while(Date.now()<deadline){
-    await new Promise(r=>setTimeout(r,1800));
+    await new Promise(r=>setTimeout(r,1500));
     try{
       const data=await api('/api/system/update?refresh_remote=false');
-      backendUnavailable=false;
       renderUpdateStatus(data);
       if(data?.progress?.state==='error'){
         throw new Error(data.progress.message||'Aktualizacja nie powiodła się.');
       }
-      const done=(data?.progress?.state==='complete')||(targetSha&&data?.local_sha===targetSha);
-      if(done){
+      if(targetSha&&data?.local_sha===targetSha){
+        location.reload();
+        return;
+      }
+      if(data?.progress?.state==='complete'&&(!targetSha||data?.progress?.sha===targetSha)){
         location.reload();
         return;
       }
     }catch(e){
       const message=String(e?.message||e||'');
-      const looksLikeNetwork=/fetch|network|failed to fetch|load failed/i.test(message);
-      if(looksLikeNetwork){
-        backendUnavailable=true;
+      if(/fetch|network|failed to fetch|load failed/i.test(message)){
+        sawDisconnect=true;
         continue;
       }
       showError(e,{title:'Aktualizacja nie powiodła się',context:'System / Aktualizacje'});
       return;
     }
   }
-  const message=backendUnavailable
-    ? 'Backend nie wrócił po aktualizacji w oczekiwanym czasie.'
-    : 'Aktualizacja nie zakończyła się w oczekiwanym czasie.';
-  showError(new Error(message),{title:'Aktualizacja wymaga sprawdzenia',context:'System / Aktualizacje'});
+  showError(new Error(
+    sawDisconnect
+      ? 'Backend nie wrócił na nowej wersji po aktualizacji.'
+      : 'Nie potwierdzono nowego commita po aktualizacji.'
+  ),{title:'Aktualizacja wymaga sprawdzenia',context:'System / Aktualizacje'});
 }
+
 async function applyUpdate({background=false}={}){
   if(updateApplying)return;
   if(background&&!updateIdle())return;
   updateApplying=true;
+  let targetSha='';
   try{
-    const result=await api('/api/system/update/apply',{method:'POST',body:'{}'});
-    if(!result?.started){
-      await loadUpdateStatus(false);
-      showError(new Error(result?.message||'Content OS jest już aktualny'),{
-        title:'Aktualizacja nie została uruchomiona',
-        context:'System / Aktualizacje',
-        action:'Updater nie rozpoczął pobierania nowej wersji.',
-        hint:'Sprawdź status wersji w System. Jeśli aplikacja jest aktualna, nie trzeba nic robić.'
-      });
+    const before=await loadUpdateStatus(true);
+    targetSha=before?.remote_sha||'';
+
+    if(!before?.update_available){
+      renderUpdateStatus(before||{});
+      if(!background) toast('Content OS jest już aktualny');
       return;
     }
-    renderUpdateStatus({...result.status,progress:{state:'updating',message:'Aktualizuję Content OS...'}});
-    await waitForUpdateAndReload(result.status?.remote_sha||'');
+
+    if(!before?.can_apply){
+      throw new Error('Aktualizacja nie może zostać zastosowana. Sprawdź branch oraz lokalne zmiany w repozytorium.');
+    }
+
+    renderUpdateStatus({...before,progress:{state:'updating',message:'Aktualizuję Content OS do '+shortSha(targetSha)+'...'}});
+
+    try{
+      const result=await api('/api/system/update/apply',{method:'POST',body:'{}'});
+      if(result?.after_sha===targetSha || result?.status?.local_sha===targetSha){
+        location.reload();
+        return;
+      }
+      if(result?.dependencies_changed){
+        showError(new Error('Zmieniono requirements.txt. Wymagany jest pełny restart Content OS przez start_all_windows.bat.'),{
+          title:'Aktualizacja wymaga restartu',
+          context:'System / Aktualizacje',
+          action:'Kod został zaktualizowany, ale zmieniły się zależności Pythona.',
+          hint:'Uruchom ponownie Content OS przez start_all_windows.bat.'
+        });
+        return;
+      }
+    }catch(e){
+      const message=String(e?.message||e||'');
+      const reloadExpected=/fetch|network|failed to fetch|load failed/i.test(message);
+      if(!reloadExpected) throw e;
+    }
+
+    await waitForUpdateAndReload(targetSha);
   }catch(e){
     showError(e,{title:'Nie udało się zaktualizować Content OS',context:'System / Aktualizacje'});
   }finally{
     updateApplying=false;
   }
 }
+
 function startBackgroundUpdateWatcher(){
   if(updatePollTimer)clearInterval(updatePollTimer);
   updatePollTimer=setInterval(async()=>{
