@@ -162,6 +162,8 @@ try:
         assert mobile.locator(".sidebar").evaluate("el => getComputedStyle(el).display")=="none"
         assert mobile.locator(".mobile-nav").evaluate("el => getComputedStyle(el).display")!="none"
         assert mobile.locator(".mobile-nav [data-view='dashboard']").is_visible()
+        mobile.locator(".mobile-nav [data-view='dashboard']").click()
+        mobile.locator("#dashboardView").wait_for(state="visible")
         assert_rendered_image(mobile, "#activeReviewCard img")
         mobile.screenshot(path="artifacts/ui-mobile-review.png",full_page=True)
         mobile.locator(".mobile-nav [data-view='analytics']").click()
