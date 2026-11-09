@@ -21,6 +21,7 @@ POST_FIELDS = (
     "id,message,created_time,permalink_url,full_picture,shares,"
     "comments.limit(0).summary(true),reactions.limit(0).summary(true)"
 )
+BASIC_POST_FIELDS = "id,message,created_time,permalink_url"
 
 
 def _selected_page(profile_id: str) -> tuple[str, str]:
@@ -52,14 +53,28 @@ def sync_page(db: Session, profile_id: str, *, after: str = "", limit: int = 100
     }
     if after:
         params["after"] = after
+
+    degraded_fields = False
     try:
         response = httpx.get(f"{meta_api.base()}/{page_id}/posts", params=params, timeout=45)
         payload = response.json()
+        if response.status_code == 400:
+            # Some Page/token combinations reject one of the engagement/media fields.
+            # Preserve history import with the minimal stable post fields instead of
+            # failing the entire analytics backfill.
+            fallback_params = dict(params)
+            fallback_params["fields"] = BASIC_POST_FIELDS
+            response = httpx.get(f"{meta_api.base()}/{page_id}/posts", params=fallback_params, timeout=45)
+            payload = response.json()
+            degraded_fields = response.is_success
     except (httpx.HTTPError, ValueError) as exc:
         raise RuntimeError("Nie udało się pobrać historii strony z Meta.") from exc
     if not response.is_success or not isinstance(payload, dict):
-        # Never leak a full Graph response or token into frontend diagnostics.
-        raise RuntimeError(f"Meta odmówiło odczytu historii (HTTP {response.status_code}).")
+        error = payload.get("error") if isinstance(payload, dict) else {}
+        message = str(error.get("message") or "").replace(token, "[REDACTED]") if isinstance(error, dict) else ""
+        code = error.get("code") if isinstance(error, dict) else None
+        detail = (message[:240] + (f" [code {code}]" if code is not None else "")) if message else f"HTTP {response.status_code}"
+        raise RuntimeError(f"Meta odmówiło odczytu historii: {detail}.")
 
     new_count = 0
     updated_count = 0
@@ -117,6 +132,7 @@ def sync_page(db: Session, profile_id: str, *, after: str = "", limit: int = 100
         "next_cursor": next_cursor,
         "has_more": bool(next_cursor),
         "captured_at": captured.isoformat(),
+        "degraded_fields": degraded_fields,
     }
 
 
