@@ -160,7 +160,7 @@ window.renderVisualCalendar=function(){
 };
 
 function postManagerBounds(){
-  const now=new Date();now.setHours(0,0,0,0);
+  const now=new Date();
   if(postDirection==='custom'){
     const startRaw=document.getElementById('postRangeStart')?.value;
     const endRaw=document.getElementById('postRangeEnd')?.value;
@@ -172,15 +172,17 @@ function postManagerBounds(){
   if(postDirection==='past'){
     return {start:new Date(now.getTime()-postRangeDays*86400000),end:new Date(now.getTime()-1)};
   }
-  return {start:now,end:new Date(now.getTime()+postRangeDays*86400000-1)};
+  return {start:now,end:new Date(now.getTime()+postRangeDays*86400000)};
 }
 
 function normalizeLocalPost(p){
   const bucket=schedulePostBucket(p);
   const distribution=(p.distributions||[]).find(x=>x.platform==='facebook')||{};
+  const publishedConfirmed=!!(p.published_at||String(distribution.state||'').toUpperCase()==='PUBLISHED');
+  const effectiveBucket=publishedConfirmed?'published':bucket;
   return {
-    source:'local',id:p.id,post:p,bucket,
-    at:p.published_at||p.publish_at||null,
+    source:'local',id:p.id,post:p,bucket:effectiveBucket,
+    at:publishedConfirmed?(p.published_at||p.publish_at||null):(p.publish_at||null),
     title:p.title||p.caption||'Post',
     caption:p.caption||'',
     image_url:(p.assets||[])[0]?.id?'/api/assets/'+p.assets[0].id+'/preview':'',
@@ -212,6 +214,8 @@ window.renderScheduleList=function(){
   const {start,end}=postManagerBounds();
   const filter=document.getElementById('scheduleStatusFilter')?.value||'all';
   const rows=mergedPostManagerRows().filter(row=>{
+    if(postDirection==='future'&&row.bucket==='published')return false;
+    if(postDirection==='past'&&row.bucket!=='published'&&row.bucket!=='problem')return false;
     if(filter!=='all'&&row.bucket!==filter)return false;
     if(row.bucket==='unscheduled')return filter==='unscheduled'||(filter==='all'&&postDirection==='future');
     if(!row.at)return false;
