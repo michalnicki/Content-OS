@@ -632,7 +632,7 @@ def asset_media(asset_id: int, db: Session = Depends(get_db), context: TenantCon
     media_type = mimetypes.guess_type(asset.filename or str(path))[0]
     if not media_type:
         media_type = "video/mp4" if asset.media_type == "video" else "application/octet-stream"
-    return FileResponse(path, media_type=media_type, filename=asset.filename)
+    return FileResponse(path, media_type=media_type)
 
 
 @app.post("/api/ingest/{profile_id}/scan", response_model=ScanResult)
