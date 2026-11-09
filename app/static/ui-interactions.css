@@ -70,14 +70,6 @@ select option{
 .library-media-visual img{
   transition:transform .42s cubic-bezier(.2,.72,.2,1),filter .25s ease;
 }
-.library-media-card.ui-card-enter{
-  animation:uiCardIn .34s cubic-bezier(.2,.72,.2,1) both;
-}
-@keyframes uiCardIn{
-  from{opacity:.25;transform:translateY(12px) scale(.985)}
-  to{opacity:1;transform:none}
-}
-
 .library-detail-pane{
   transition:transform .34s cubic-bezier(.2,.72,.2,1),opacity .25s ease,box-shadow .3s ease,width .3s ease;
 }

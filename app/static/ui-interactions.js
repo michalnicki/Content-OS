@@ -34,45 +34,48 @@
     sync();
   }
 
-  function animateLibraryCards(){
-    const cards=$$('#assetGrid .library-media-card');
-    cards.forEach((card,index)=>{
-      if(card.dataset.uiAnimated)return;
-      card.dataset.uiAnimated='1';
-      card.classList.add('ui-card-enter');
-      card.style.animationDelay=Math.min(index,12)*18+'ms';
-      card.addEventListener('animationend',()=>{card.classList.remove('ui-card-enter');card.style.animationDelay='';},{once:true});
-    });
-  }
-
-  let libraryObserver=null;
-  function bindLibraryObserver(){
-    const root=$('#assetGrid');if(!root)return;
-    libraryObserver?.disconnect();
-    libraryObserver=new MutationObserver(()=>animateLibraryCards());
-    libraryObserver.observe(root,{childList:true});
-    animateLibraryCards();
-  }
-
+  let libraryPaneHome=null;
   function closeLibraryFocus(){
-    $('#libraryDetailPane')?.classList.remove('library-focus-mode');
+    const pane=$('#libraryDetailPane');
+    if(pane){
+      pane.classList.remove('library-focus-mode');
+      if(libraryPaneHome?.parent){
+        const {parent,next}=libraryPaneHome;
+        if(next&&next.parentNode===parent)parent.insertBefore(pane,next);
+        else parent.appendChild(pane);
+      }
+    }
+    libraryPaneHome=null;
     $('.library-focus-backdrop')?.remove();
     document.body.classList.remove('library-focus-open');
   }
   function openLibraryFocus(){
     const pane=$('#libraryDetailPane');if(!pane)return;
-    closeLibraryFocus();
+    if(!libraryPaneHome){
+      libraryPaneHome={parent:pane.parentNode,next:pane.nextSibling};
+    }
+    $('.library-focus-backdrop')?.remove();
     const backdrop=document.createElement('button');
     backdrop.type='button';
     backdrop.className='library-focus-backdrop';
     backdrop.setAttribute('aria-label','Zamknij podgląd');
     backdrop.addEventListener('click',closeLibraryFocus);
     document.body.appendChild(backdrop);
+    document.body.appendChild(pane);
     pane.classList.add('library-focus-mode');
     document.body.classList.add('library-focus-open');
   }
 
   function bindLibraryFocus(){
+    const originalClose=window.closeAssetDetail;
+    if(typeof originalClose==='function'&&!originalClose.__uiFocusWrapped){
+      const wrapped=function(...args){
+        closeLibraryFocus();
+        return originalClose.apply(this,args);
+      };
+      wrapped.__uiFocusWrapped=true;
+      window.closeAssetDetail=wrapped;
+    }
     let lastAssetId=null,lastClickAt=0;
     document.addEventListener('click',event=>{
       const button=event.target.closest?.('#assetGrid .library-media-open');
@@ -211,7 +214,6 @@
       '#libraryTabs','#terminarzTabs','#calendarViewTabs','#postDirectionTabs','#postRangeTabs',
       '.library-view-toggle'
     ].forEach(enhanceSegmented);
-    bindLibraryObserver();
     bindLibraryFocus();
     bindProfileEditor();
 
