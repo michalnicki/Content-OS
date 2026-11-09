@@ -25,20 +25,14 @@ function statusClass(s=''){
   return 'planned';
 }
 
-let scheduleRangeMode='7';
-
-function scheduleBounds(){
-  const now=new Date(); now.setHours(0,0,0,0);
-  if(scheduleRangeMode==='custom'){
-    const startRaw=document.getElementById('scheduleRangeStart')?.value;
-    const endRaw=document.getElementById('scheduleRangeEnd')?.value;
-    const start=startRaw?new Date(startRaw+'T00:00:00'):now;
-    const end=endRaw?new Date(endRaw+'T23:59:59'):new Date(now.getTime()+6*86400000);
-    return {start,end};
-  }
-  const days=Number(scheduleRangeMode||7);
-  return {start:now,end:new Date(now.getTime()+(days-1)*86400000+86399999)};
-}
+let calendarMode='7';
+let calendarCursor=new Date();
+calendarCursor.setHours(12,0,0,0);
+let calendarRangeItems=[];
+let postDirection='future';
+let postRangeDays=7;
+let postHistoryCache=[];
+let postHistoryProfileId='';
 
 function schedulePostBucket(post){
   const status=String(post.status||'').toUpperCase();
@@ -51,116 +45,283 @@ function schedulePostBucket(post){
   return 'other';
 }
 
-window.renderScheduleList=function(){
-  const root=document.getElementById('scheduleList');
-  const summary=document.getElementById('scheduleRangeSummary');
-  if(!root)return;
-  const {start,end}=scheduleBounds();
-  const filter=document.getElementById('scheduleStatusFilter')?.value||'all';
-  const rows=(state.posts||[])
-    .filter(p=>p.status!=='WAITING_FOR_HUMAN'&&p.status!=='REJECTED'&&p.status!=='ARCHIVED'&&p.status!=='CANCELLED')
-    .filter(p=>{
-      const bucket=schedulePostBucket(p);
-      if(filter!=='all'&&bucket!==filter)return false;
-      if(bucket==='unscheduled')return filter==='unscheduled'||filter==='all';
-      const at=p.publish_at?new Date(p.publish_at):null;
-      return at&&at>=start&&at<=end;
-    })
-    .sort((a,b)=>{
-      if(!a.publish_at&&!b.publish_at)return Number(b.id)-Number(a.id);
-      if(!a.publish_at)return 1;if(!b.publish_at)return -1;
-      return new Date(a.publish_at)-new Date(b.publish_at);
-    });
+function termStatusLabel(bucket,status=''){
+  if(bucket==='scheduled')return 'Zaplanowany';
+  if(bucket==='published')return 'Opublikowany';
+  if(bucket==='problem')return 'Wymaga uwagi';
+  if(bucket==='unscheduled')return 'Bez terminu';
+  return dailyStateLabel(status)||'Inny';
+}
 
-  if(summary){
-    const fmt=d=>new Intl.DateTimeFormat('pl-PL',{day:'2-digit',month:'short'}).format(d);
-    summary.textContent=fmt(start)+' – '+fmt(end)+' · '+rows.length+' postów';
+function calendarModeBounds(){
+  const cursor=new Date(calendarCursor);
+  cursor.setHours(12,0,0,0);
+  if(calendarMode==='month'){
+    const start=new Date(cursor.getFullYear(),cursor.getMonth(),1,12);
+    const end=new Date(cursor.getFullYear(),cursor.getMonth()+1,1,12);
+    return {start,end};
   }
-  if(!rows.length){
-    root.innerHTML='<div class="schedule-empty">Brak postów w wybranym zakresie.</div>';
-    return;
+  const days=calendarMode==='14'?14:7;
+  const start=new Date(cursor);
+  const day=(start.getDay()+6)%7;
+  start.setDate(start.getDate()-day);
+  const end=new Date(start);end.setDate(end.getDate()+days);
+  return {start,end};
+}
+
+function monthKeyFor(date){
+  return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-01';
+}
+
+async function loadCalendarRange(){
+  const {start,end}=calendarModeBounds();
+  const months=[];
+  for(let d=new Date(start.getFullYear(),start.getMonth(),1,12);d<end;d.setMonth(d.getMonth()+1)){
+    months.push(monthKeyFor(d));
   }
-  root.innerHTML=rows.map(p=>{
-    const asset=(p.assets||[])[0];
-    const bucket=schedulePostBucket(p);
-    const when=p.publish_at?new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(p.publish_at)):'Bez terminu';
-    const thumb=asset?'<img src="/api/assets/'+asset.id+'/preview" alt="" loading="lazy">':'<div class="schedule-thumb-placeholder">•</div>';
-    return '<button class="schedule-row" type="button" onclick="openDailyPost('+p.id+')">'+
+  if(calendarMode==='month') state.calendarMonth=months[0];
+  const payloads=await Promise.all(months.map(month=>api('/api/calendar/'+state.profileId+'?month='+encodeURIComponent(month))));
+  calendarRangeItems=payloads.flatMap(x=>x.items||[]);
+  if(payloads[0])state.calendar=payloads[0];
+  window.renderVisualCalendar?.();
+}
+
+function renderCalendarItem(item,compact=false){
+  const post=item.post_id?state.posts.find(p=>p.id===item.post_id):null;
+  const asset=(post?.assets||[])[0]||null;
+  const thumb=asset?'<img src="/api/assets/'+asset.id+'/preview" loading="lazy" alt="">':'<div class="calendar-item-placeholder">'+(String(item.status||'').toLowerCase().includes('waiting')?'R':'•')+'</div>';
+  const canDrag=(item.kind==='post'&&['SCHEDULED','APPROVED'].includes(item.status))||(item.kind==='slot'&&!['PUBLISHED','CANCELLED','REJECTED'].includes(item.status));
+  return '<button class="calendar-item '+statusClass(item.status)+(compact?' compact':'')+'" draggable="'+canDrag+'" data-kind="'+item.kind+'" data-id="'+item.id+'" data-at="'+esc(item.at)+'" onclick="openCalendarDetail(\''+item.kind+'\','+item.id+')" title="'+esc(item.status+' · '+(item.objective||''))+'">'+
+    '<div class="calendar-item-thumb">'+thumb+'</div><div class="calendar-item-copy">'+
+    '<span class="calendar-item-time">'+new Intl.DateTimeFormat('pl-PL',{hour:'2-digit',minute:'2-digit'}).format(new Date(item.at))+'</span>'+
+    '<strong>'+esc(item.theme||'Post')+'</strong>'+
+    '<small>'+esc(item.format||'')+' · '+esc(item.meta_scheduled?'Meta':dailyStateLabel(item.status))+'</small></div></button>';
+}
+
+window.renderVisualCalendar=function(){
+  const root=document.getElementById('calendarGrid');if(!root)return;
+  const {start,end}=calendarModeBounds();
+  const title=document.getElementById('calendarTitle');
+  const titleFmt=new Intl.DateTimeFormat('pl-PL',calendarMode==='month'?{month:'long',year:'numeric'}:{day:'2-digit',month:'short'});
+  if(title){
+    const last=new Date(end);last.setDate(last.getDate()-1);
+    title.textContent=calendarMode==='month'?titleFmt.format(start):titleFmt.format(start)+' – '+titleFmt.format(last);
+  }
+  const byDay={};
+  for(const item of calendarRangeItems){
+    const at=new Date(item.at);
+    if(at<start||at>=end)continue;
+    const key=localDateKey(at);(byDay[key]||(byDay[key]=[])).push(item);
+  }
+  Object.values(byDay).forEach(items=>items.sort((a,b)=>new Date(a.at)-new Date(b.at)));
+  const today=localDateKey(new Date());
+
+  if(calendarMode==='7'){
+    let html='<div class="calendar-week-view">';
+    for(let d=new Date(start);d<end;d.setDate(d.getDate()+1)){
+      const key=localDateKey(d),items=byDay[key]||[];
+      html+='<section class="calendar-agenda-day '+(key===today?'today':'')+'" data-date="'+key+'">'+
+        '<header><span>'+new Intl.DateTimeFormat('pl-PL',{weekday:'short'}).format(d)+'</span><strong>'+d.getDate()+'</strong><small>'+new Intl.DateTimeFormat('pl-PL',{month:'short'}).format(d)+'</small></header>'+
+        '<div class="calendar-agenda-items">'+
+        (items.length?items.map(x=>renderCalendarItem(x,false)).join(''):'<button class="calendar-add-slot" type="button" onclick="window.openPostComposer?.({scheduledFor:\''+defaultComposerTime(key)+'\'})">+ Zaplanuj</button>')+
+        '</div></section>';
+    }
+    html+='</div>';
+    root.className='calendar-grid mode-7';
+    root.innerHTML=html;
+  }else if(calendarMode==='14'){
+    let html='<div class="calendar-fortnight-view">';
+    for(let d=new Date(start);d<end;d.setDate(d.getDate()+1)){
+      const key=localDateKey(d),items=byDay[key]||[];
+      html+='<section class="calendar-fortnight-day '+(key===today?'today':'')+'" data-date="'+key+'"><header><span>'+new Intl.DateTimeFormat('pl-PL',{weekday:'short'}).format(d)+'</span><strong>'+d.getDate()+'</strong></header>'+
+        '<div>'+items.slice(0,4).map(x=>renderCalendarItem(x,true)).join('')+(items.length>4?'<small class="calendar-more">+'+(items.length-4)+' więcej</small>':'')+'</div></section>';
+    }
+    html+='</div>';
+    root.className='calendar-grid mode-14';
+    root.innerHTML=html;
+  }else{
+    const monthStart=new Date(start),monthEnd=new Date(end);
+    const gridStart=new Date(monthStart);gridStart.setDate(gridStart.getDate()-((gridStart.getDay()+6)%7));
+    const gridEnd=new Date(monthEnd);const tail=(7-((gridEnd.getDay()+6)%7))%7;gridEnd.setDate(gridEnd.getDate()+tail);
+    let html='<div class="calendar-weekdays"><span>Pon</span><span>Wt</span><span>Śr</span><span>Czw</span><span>Pt</span><span>Sob</span><span>Nd</span></div><div class="calendar-month-grid">';
+    for(let d=new Date(gridStart);d<gridEnd;d.setDate(d.getDate()+1)){
+      const key=localDateKey(d),outside=d.getMonth()!==monthStart.getMonth(),items=byDay[key]||[];
+      html+='<div class="calendar-day '+(outside?'outside ':'')+(key===today?'today':'')+'" data-date="'+key+'"><div class="calendar-day-number">'+d.getDate()+'</div><div class="calendar-day-items">'+
+        items.slice(0,5).map(x=>renderCalendarItem(x,true)).join('')+(items.length>5?'<div class="calendar-more">+'+(items.length-5)+' więcej</div>':'')+'</div></div>';
+    }
+    html+='</div>';
+    root.className='calendar-grid mode-month';
+    root.innerHTML=html;
+  }
+  bindCalendarDragDrop(root);
+};
+
+function postManagerBounds(){
+  const now=new Date();now.setHours(0,0,0,0);
+  if(postDirection==='custom'){
+    const startRaw=document.getElementById('postRangeStart')?.value;
+    const endRaw=document.getElementById('postRangeEnd')?.value;
+    return {
+      start:startRaw?new Date(startRaw+'T00:00:00'):new Date(now.getTime()-7*86400000),
+      end:endRaw?new Date(endRaw+'T23:59:59'):new Date(now.getTime()+7*86400000)
+    };
+  }
+  if(postDirection==='past'){
+    return {start:new Date(now.getTime()-postRangeDays*86400000),end:new Date(now.getTime()-1)};
+  }
+  return {start:now,end:new Date(now.getTime()+postRangeDays*86400000-1)};
+}
+
+function normalizeLocalPost(p){
+  const bucket=schedulePostBucket(p);
+  const distribution=(p.distributions||[]).find(x=>x.platform==='facebook')||{};
+  return {
+    source:'local',id:p.id,post:p,bucket,
+    at:p.published_at||p.publish_at||null,
+    title:p.title||p.caption||'Post',
+    caption:p.caption||'',
+    image_url:(p.assets||[])[0]?.id?'/api/assets/'+p.assets[0].id+'/preview':'',
+    permalink:distribution.permalink||'',
+    metrics:null
+  };
+}
+
+function normalizeHistoryPost(h){
+  return {
+    source:'meta',id:'meta-'+h.id,post:null,bucket:'published',
+    at:h.published_at,title:(h.caption||'Post Facebook').split('\n')[0]||'Post Facebook',
+    caption:h.caption||'',image_url:h.image_url||'',permalink:h.permalink||'',
+    external_id:h.external_id||'',
+    metrics:{likes:h.likes,comments:h.comments,shares:h.shares,views:h.views,reach:h.reach}
+  };
+}
+
+function mergedPostManagerRows(){
+  const local=(state.posts||[]).filter(p=>p.status!=='WAITING_FOR_HUMAN'&&p.status!=='REJECTED'&&p.status!=='ARCHIVED'&&p.status!=='CANCELLED').map(normalizeLocalPost);
+  const knownRemote=new Set(local.flatMap(x=>(x.post?.distributions||[]).map(d=>String(d.remote_id||'')).filter(Boolean)));
+  const history=(postHistoryCache||[]).filter(x=>!knownRemote.has(String(x.external_id||''))).map(normalizeHistoryPost);
+  return [...local,...history];
+}
+
+window.renderScheduleList=function(){
+  const root=document.getElementById('scheduleList'),summary=document.getElementById('scheduleRangeSummary'),stats=document.getElementById('scheduleStats');
+  if(!root)return;
+  const {start,end}=postManagerBounds();
+  const filter=document.getElementById('scheduleStatusFilter')?.value||'all';
+  const rows=mergedPostManagerRows().filter(row=>{
+    if(filter!=='all'&&row.bucket!==filter)return false;
+    if(row.bucket==='unscheduled')return filter==='unscheduled'||(filter==='all'&&postDirection==='future');
+    if(!row.at)return false;
+    const at=new Date(row.at);return at>=start&&at<=end;
+  }).sort((a,b)=>postDirection==='past'?new Date(b.at||0)-new Date(a.at||0):new Date(a.at||0)-new Date(b.at||0));
+
+  const fmt=d=>new Intl.DateTimeFormat('pl-PL',{day:'2-digit',month:'short',year:'numeric'}).format(d);
+  if(summary)summary.textContent=fmt(start)+' – '+fmt(end)+' · '+rows.length+' postów';
+
+  const published=rows.filter(x=>x.bucket==='published');
+  const metric=(key)=>published.reduce((sum,x)=>sum+Number(x.metrics?.[key]||0),0);
+  if(stats){
+    stats.innerHTML=[
+      ['Posty',rows.length],
+      ['Zaplanowane',rows.filter(x=>x.bucket==='scheduled').length],
+      ['Opublikowane',published.length],
+      ['Wymaga uwagi',rows.filter(x=>x.bucket==='problem').length],
+      ['Reakcje',metric('likes')||'—'],
+      ['Komentarze',metric('comments')||'—'],
+      ['Udostępnienia',metric('shares')||'—'],
+      ['Zasięg',metric('reach')||'—']
+    ].map(x=>'<article><span>'+esc(String(x[0]))+'</span><strong>'+esc(Number.isFinite(x[1])?Number(x[1]).toLocaleString('pl-PL'):String(x[1]))+'</strong></article>').join('');
+  }
+  if(!rows.length){root.innerHTML='<div class="schedule-empty">Brak postów w wybranym zakresie.</div>';return;}
+  root.innerHTML=rows.map(row=>{
+    const when=row.at?new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(row.at)):'Bez terminu';
+    const thumb=row.image_url?'<img src="'+esc(row.image_url)+'" alt="" loading="lazy">':'<div class="schedule-thumb-placeholder">•</div>';
+    const metrics=row.metrics?'<span class="schedule-metrics">'+
+      (row.metrics.reach!=null?'<b>'+Number(row.metrics.reach).toLocaleString('pl-PL')+'</b> zasięg':'')+
+      (row.metrics.views!=null?'<b>'+Number(row.metrics.views).toLocaleString('pl-PL')+'</b> wyśw.':'')+
+      (row.metrics.likes!=null?'<b>'+Number(row.metrics.likes).toLocaleString('pl-PL')+'</b> reakcje':'')+
+      '</span>':'';
+    const click=row.source==='local'?'onclick="openDailyPost('+row.id+')"':(row.permalink?'onclick="window.open(\''+esc(row.permalink)+'\',\'_blank\')"':'');
+    return '<button class="schedule-row status-'+row.bucket+'" type="button" '+click+'>'+
       '<span class="schedule-thumb">'+thumb+'</span>'+
-      '<span class="schedule-main"><strong>'+esc(p.title||'Post')+'</strong><small>'+esc((p.caption||'').slice(0,110))+'</small></span>'+
+      '<span class="schedule-main"><strong>'+esc(row.title.slice(0,150))+'</strong><small>'+esc(row.caption.slice(0,150))+'</small>'+metrics+'</span>'+
       '<span class="schedule-when">'+esc(when)+'</span>'+
-      '<span class="asset-state '+(bucket==='problem'?'problem':bucket==='published'?'published':bucket==='scheduled'?'scheduled':'planned')+'">'+esc(dailyStateLabel(p.status))+'</span>'+
+      '<span class="schedule-status-badge '+row.bucket+'">'+esc(termStatusLabel(row.bucket,row.post?.status))+'</span>'+
     '</button>';
   }).join('');
 };
 
-function bindScheduleControls(){
-  const today=new Date();
-  const end=new Date(today.getTime()+13*86400000);
-  const key=d=>localDateKey(d);
-  const startInput=document.getElementById('scheduleRangeStart');
-  const endInput=document.getElementById('scheduleRangeEnd');
-  if(startInput&&!startInput.value)startInput.value=key(today);
-  if(endInput&&!endInput.value)endInput.value=key(end);
-  document.querySelectorAll('[data-schedule-range]').forEach(button=>{
-    button.addEventListener('click',()=>{
-      scheduleRangeMode=button.dataset.scheduleRange||'7';
-      document.querySelectorAll('[data-schedule-range]').forEach(x=>x.classList.toggle('active',x===button));
-      const custom=document.getElementById('scheduleCustomRange');
-      if(custom)custom.hidden=scheduleRangeMode!=='custom';
-      window.renderScheduleList?.();
-      window.renderVisualCalendar?.();
-    });
-  });
-  const activateCustomRange=()=>{
-    scheduleRangeMode='custom';
-    document.querySelectorAll('[data-schedule-range]').forEach(x=>x.classList.toggle('active',x.dataset.scheduleRange==='custom'));
-    const custom=document.getElementById('scheduleCustomRange'); if(custom)custom.hidden=false;
+async function loadPostHistory(force=false){
+  if(postHistoryProfileId!==state.profileId){postHistoryCache=[];postHistoryProfileId=state.profileId;}
+  if(postHistoryCache.length&&!force)return;
+  try{
+    postHistoryCache=await api('/api/facebook/'+encodeURIComponent(state.profileId)+'/history?limit=5000');
+    postHistoryProfileId=state.profileId;
+  }catch(e){console.warn('Post history unavailable',e);postHistoryCache=[];}
+}
+
+async function syncPostHistory(){
+  const btn=document.getElementById('scheduleHistorySync');if(btn){btn.disabled=true;btn.textContent='Pobieram…';}
+  try{
+    let after='';let guard=0;
+    do{
+      const result=await api('/api/facebook/'+encodeURIComponent(state.profileId)+'/history/sync?limit=100'+(after?'&after='+encodeURIComponent(after):''),{method:'POST'});
+      after=result.next_cursor||'';guard++;
+    }while(after&&guard<20);
+    postHistoryCache=[];postHistoryProfileId=state.profileId;
+    await loadPostHistory(true);
     window.renderScheduleList?.();
-    window.renderVisualCalendar?.();
+    toast('Historia Meta odświeżona');
+  }catch(e){window.showError?.(e,{title:'Nie udało się pobrać historii Meta',context:'Terminarz / Posty'});}
+  finally{if(btn){btn.disabled=false;btn.textContent='Odśwież dane z Meta';}}
+}
+
+function setTerminarzTab(name){
+  document.querySelectorAll('[data-terminarz-tab]').forEach(x=>x.classList.toggle('active',x.dataset.terminarzTab===name));
+  document.getElementById('terminarzCalendarPane')?.classList.toggle('active',name==='calendar');
+  document.getElementById('terminarzPostsPane')?.classList.toggle('active',name==='posts');
+  if(name==='posts'){loadPostHistory().then(()=>window.renderScheduleList?.());}
+}
+
+function bindScheduleControls(){
+  const today=new Date(),past=new Date(today.getTime()-30*86400000),future=new Date(today.getTime()+30*86400000);
+  const key=d=>localDateKey(d);
+  const startInput=document.getElementById('postRangeStart'),endInput=document.getElementById('postRangeEnd');
+  if(startInput&&!startInput.value)startInput.value=key(past);
+  if(endInput&&!endInput.value)endInput.value=key(future);
+
+  document.querySelectorAll('[data-terminarz-tab]').forEach(btn=>btn.addEventListener('click',()=>setTerminarzTab(btn.dataset.terminarzTab||'calendar')));
+  document.querySelectorAll('[data-calendar-mode]').forEach(btn=>btn.addEventListener('click',async()=>{
+    calendarMode=btn.dataset.calendarMode||'7';
+    document.querySelectorAll('[data-calendar-mode]').forEach(x=>x.classList.toggle('active',x===btn));
+    await loadCalendarRange();
+  }));
+  document.querySelectorAll('[data-post-direction]').forEach(btn=>btn.addEventListener('click',async()=>{
+    postDirection=btn.dataset.postDirection||'future';
+    document.querySelectorAll('[data-post-direction]').forEach(x=>x.classList.toggle('active',x===btn));
+    const custom=document.getElementById('postCustomRange');if(custom)custom.hidden=postDirection!=='custom';
+    const presets=document.getElementById('postRangeTabs');if(presets)presets.hidden=postDirection==='custom';
+    if(postDirection==='past')await loadPostHistory();
+    window.renderScheduleList?.();
+  }));
+  document.querySelectorAll('[data-post-range]').forEach(btn=>btn.addEventListener('click',()=>{
+    postRangeDays=Number(btn.dataset.postRange||7);
+    document.querySelectorAll('[data-post-range]').forEach(x=>x.classList.toggle('active',x===btn));
+    window.renderScheduleList?.();
+  }));
+  const activateCustom=()=>{
+    postDirection='custom';setTerminarzTab('posts');
+    document.querySelectorAll('[data-post-direction]').forEach(x=>x.classList.toggle('active',x.dataset.postDirection==='custom'));
+    const custom=document.getElementById('postCustomRange');if(custom)custom.hidden=false;
+    const presets=document.getElementById('postRangeTabs');if(presets)presets.hidden=true;
+    window.renderScheduleList?.();
   };
-  document.getElementById('scheduleRangeStart')?.addEventListener('change',activateCustomRange);
-  document.getElementById('scheduleRangeEnd')?.addEventListener('change',activateCustomRange);
+  startInput?.addEventListener('change',activateCustom);
+  endInput?.addEventListener('change',activateCustom);
   document.getElementById('scheduleStatusFilter')?.addEventListener('change',()=>window.renderScheduleList?.());
+  document.getElementById('scheduleHistorySync')?.addEventListener('click',syncPostHistory);
 }
 document.addEventListener('DOMContentLoaded',bindScheduleControls);
-window.renderVisualCalendar=function(){
-  const data=state.calendar,root=document.getElementById('calendarGrid');
-  if(!data||!root)return;
-  const title=document.getElementById('calendarTitle');if(title)title.textContent=monthLabel(data.month);
-  const {start:rangeStart,end:rangeEnd}=scheduleBounds();
-  const byDay={};
-  for(const item of data.items||[]){
-    const itemDate=new Date(item.at);
-    if(itemDate<rangeStart||itemDate>rangeEnd)continue;
-    const key=localDateKey(item.at);(byDay[key]||(byDay[key]=[])).push(item);
-  }
-  const start=new Date(data.grid_start+'T12:00:00'),end=new Date(data.grid_end+'T12:00:00');
-  const activeMonth=data.month.slice(0,7),today=localDateKey(new Date());
-  let html='';
-  for(let d=new Date(start);d<end;d.setDate(d.getDate()+1)){
-    const key=localDateKey(d),outside=!key.startsWith(activeMonth),items=byDay[key]||[];
-    html+='<div class="calendar-day '+(outside?'outside ':'')+(key===today?'today':'')+'" data-date="'+key+'">';
-    html+='<div class="calendar-day-number">'+d.getDate()+'</div>';
-    html+='<div class="calendar-day-items">';
-    for(const item of items.slice(0,5)){
-      const post=item.post_id?state.posts.find(p=>p.id===item.post_id):null;
-      const asset=(post?.assets||[])[0]||null;
-      const thumb=asset?'<img src="/api/assets/'+asset.id+'/preview" loading="lazy" alt="">':'<div class="calendar-item-placeholder">'+(String(item.status||'').toLowerCase().includes('waiting')?'R':'•')+'</div>';
-      const canDrag=(item.kind==='post'&&['SCHEDULED','APPROVED'].includes(item.status))||(item.kind==='slot'&&!['PUBLISHED','CANCELLED','REJECTED'].includes(item.status));
-      html+='<button class="calendar-item '+statusClass(item.status)+'" draggable="'+canDrag+'" data-kind="'+item.kind+'" data-id="'+item.id+'" data-at="'+esc(item.at)+'" onclick="openCalendarDetail(\''+item.kind+'\','+item.id+')" title="'+esc(item.status+' · '+(item.objective||''))+'">';
-      html+='<div class="calendar-item-thumb">'+thumb+'</div><div class="calendar-item-copy">';
-      html+='<span class="calendar-item-time">'+new Intl.DateTimeFormat('pl-PL',{hour:'2-digit',minute:'2-digit'}).format(new Date(item.at))+'</span>';
-      html+='<strong>'+esc(item.theme||'Post')+'</strong>';
-      html+='<small>'+esc(item.format||'')+' · '+esc(item.meta_scheduled?'Zaplanowany w Meta':(item.status==='SCHEDULED'?'Plan lokalny':item.status||''))+'</small></div></button>';
-    }
-    if(items.length>5)html+='<div class="calendar-more">+'+(items.length-5)+' więcej</div>';
-    html+='</div></div>';
-  }
-  root.innerHTML=html;
-  bindCalendarDragDrop(root);
-  window.renderScheduleList?.();
-};
 
 function sameClockOnDate(originalValue,dateKey){
   const raw=String(originalValue||'');
@@ -193,7 +354,7 @@ function bindCalendarDragDrop(root){
     });
     el.addEventListener('dragend',()=>{el.classList.remove('dragging');root.querySelectorAll('.calendar-day.drag-over').forEach(x=>x.classList.remove('drag-over'));payload=null;});
   });
-  root.querySelectorAll('.calendar-day[data-date]').forEach(day=>{
+  root.querySelectorAll('[data-date]').forEach(day=>{
     day.addEventListener('click',e=>{
       if(payload||e.target.closest('.calendar-item'))return;
       window.openPostComposer?.({scheduledFor:defaultComposerTime(day.dataset.date)});
@@ -225,7 +386,8 @@ window.openDailyPost=async function(id){
   }catch(err){window.showError?.(err,{title:'Nie udało się otworzyć posta',context:'Kalendarz'});}
 };
 window.openCalendarDetail=function(kind,id){
-  const item=(state.calendar?.items||[]).find(x=>x.kind===kind&&Number(x.id)===Number(id)); if(!item)return;
+  const items=calendarRangeItems.length?calendarRangeItems:(state.calendar?.items||[]);
+  const item=items.find(x=>x.kind===kind&&Number(x.id)===Number(id)); if(!item)return;
   const post=item.post_id?state.posts.find(p=>p.id===item.post_id):null;
   const assets=post?.assets||[];
   const preview=assets.length?'<div class="calendar-detail-media">'+assets.map(a=>'<img src="/api/assets/'+a.id+'/preview" alt="'+esc(a.filename)+'">').join('')+'</div>':'<div class="calendar-detail-empty">'+(post?.format==='text'?'Post tekstowy':'Materiał jest jeszcze w produkcji albo nie został przypisany.')+'</div>';
@@ -470,20 +632,21 @@ window.renderAnalyticsDashboard=function(){
     impact.innerHTML=rows.length?rows.map(x=>'<div class="impact-row '+x.type+'"><span class="impact-dot"></span><div><span>'+esc(x.title)+'</span><strong>'+esc(x.text)+'</strong><small>'+esc(x.note)+'</small></div></div>').join(''):'<div class="analytics-empty-card"><strong>Strategia jeszcze się uczy</strong><span>Gdy pojawi się więcej danych, zobaczysz tutaj konkretne zmiany wynikające z trendów i performance.</span></div>';
   }
 };
-async function moveMonth(delta){
-  const current=new Date(state.calendarMonth+'T12:00:00');
-  current.setMonth(current.getMonth()+delta,1);
-  state.calendarMonth=current.toISOString().slice(0,10);
-  state.calendar=await api('/api/calendar/'+state.profileId+'?month='+encodeURIComponent(state.calendarMonth));
-  window.renderVisualCalendar();
+async function moveCalendar(delta){
+  if(calendarMode==='month'){
+    calendarCursor.setMonth(calendarCursor.getMonth()+delta,1);
+  }else{
+    calendarCursor.setDate(calendarCursor.getDate()+delta*(calendarMode==='14'?14:7));
+  }
+  await loadCalendarRange();
 }
+window.refreshTerminarzCalendar=loadCalendarRange;
 document.addEventListener('DOMContentLoaded',()=>{
-  document.getElementById('calendarPrev')?.addEventListener('click',()=>moveMonth(-1).catch(e=>toast(e.message)));
-  document.getElementById('calendarNext')?.addEventListener('click',()=>moveMonth(1).catch(e=>toast(e.message)));
+  document.getElementById('calendarPrev')?.addEventListener('click',()=>moveCalendar(-1).catch(e=>window.showError?.(e,{title:'Nie udało się zmienić zakresu kalendarza',context:'Terminarz / Kalendarz'})));
+  document.getElementById('calendarNext')?.addEventListener('click',()=>moveCalendar(1).catch(e=>window.showError?.(e,{title:'Nie udało się zmienić zakresu kalendarza',context:'Terminarz / Kalendarz'})));
   document.getElementById('calendarToday')?.addEventListener('click',async()=>{
-    const n=new Date();state.calendarMonth=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-01`;
-    state.calendar=await api('/api/calendar/'+state.profileId+'?month='+encodeURIComponent(state.calendarMonth));
-    window.renderVisualCalendar();
+    calendarCursor=new Date();calendarCursor.setHours(12,0,0,0);
+    await loadCalendarRange();
   });
 });
 })();
