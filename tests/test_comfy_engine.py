@@ -117,10 +117,14 @@ def test_generic_comfy_template_submit_and_collect(tmp_path, monkeypatch):
     assert asset.filename == "result.png"
     assert Path(asset.path).read_bytes() == fake_png
     tags = json.loads(asset.tags)
-    assert "generated" in tags
-    assert "comfyui" in tags
-    assert "template:social_image" in tags
-    assert "prompt:prompt-123" in tags
+    assert tags["generated_metadata_version"] == 1
+    assert tags["generation"]["source"] == "comfyui"
+    assert tags["generation"]["prompt_id"] == "prompt-123"
+    assert tags["generation"]["template_id"] == "social_image"
+    assert "generated" in tags["vision"]["tags"]
+    assert "comfyui" in tags["vision"]["tags"]
+    assert "template:social_image" in tags["vision"]["tags"]
+    assert "prompt:prompt-123" in tags["vision"]["tags"]
 
     # Re-collecting the same output is idempotent by content hash.
     with patch("app.services.comfy_engine.comfyui_api.history", return_value=history_payload), \
