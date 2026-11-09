@@ -68,7 +68,7 @@ def test_wave1_migration_adds_nullable_campaign_links_without_rewriting_rows():
         for version in range(1, 5):
             conn.execute(text("INSERT INTO schema_migrations VALUES (:v, 'old', 'now')"), {"v": version})
     result = db_migrations.apply(engine)
-    assert result["applied"] == [5, 6, 7, 8]
+    assert result["applied"] == [5, 6, 7, 8, 9]
     with engine.connect() as conn:
         assert "campaign_id" in {row[1] for row in conn.execute(text("PRAGMA table_info(posts)"))}
         assert "campaign_id" in {row[1] for row in conn.execute(text("PRAGMA table_info(content_sessions)"))}
