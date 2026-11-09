@@ -346,7 +346,6 @@ async function init(){
   $('#comfyCollectBtn')?.addEventListener('click',collectComfyPrompt);
   $('#comfySizePreset')?.addEventListener('change',applyComfySizePreset);
   $('#comfyTemplateSelect')?.addEventListener('change',renderComfyEngine);
-  $('#checkUpdateBtn')?.addEventListener('click',()=>loadUpdateStatus(true));
   $('#applyUpdateBtn')?.addEventListener('click',()=>applyUpdate());
   $('#autoUpdateOnStart')?.addEventListener('change',saveUpdateSettings);
   $('#backgroundAutoUpdate')?.addEventListener('change',saveUpdateSettings);
