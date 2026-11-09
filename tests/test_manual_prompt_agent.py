@@ -33,7 +33,7 @@ def response(positive):
     return result
 
 
-def test_fresh_brief_profile_brand_context_and_final_debug(db, monkeypatch):
+def test_fresh_brief_is_authoritative_and_profile_semantics_are_excluded(db, monkeypatch):
     monkeypatch.setenv('CONTENT_OS_PLANNER_MODEL','local-model')
     with patch.object(prompt_agent.httpx,'post',side_effect=[response('approved visual A'),response('approved visual B')]) as lm, \
          patch.object(comfy_engine.comfyui_api,'queue_prompt',side_effect=[{'prompt_id':'a'},{'prompt_id':'b'}]) as queue, \
@@ -45,9 +45,14 @@ def test_fresh_brief_profile_brand_context_and_final_debug(db, monkeypatch):
     assert first['reasoning']==second['reasoning']=='off'
     assert first['store'] is second['store'] is False
     context=json.loads(second['input'])
-    assert context['profile']['tone']=='Natural'
-    assert context['profile']['brand_kit']['brand_voice']=='Warm restaurant light'
     assert context['slot']['user_brief']=='Brief B: cake'
+    assert context['profile']['manual_mode'] is True
+    assert context['profile']['id']=='food'
+    assert 'description' not in context['profile']
+    assert 'brand_kit' not in context['profile']
+    assert 'tone' not in context['profile']
+    assert 'Culinary' not in json.dumps(second)
+    assert 'Warm restaurant light' not in json.dumps(second)
     assert 'Brief A' not in json.dumps(second)
     workflow_b=json.dumps(queue.call_args_list[1].args[0])
     assert 'approved visual B' in workflow_b and 'approved visual A' not in workflow_b and 'Brief B' not in workflow_b
@@ -63,6 +68,25 @@ def test_fresh_brief_profile_brand_context_and_final_debug(db, monkeypatch):
     assert restore.call_count == 2
     assert all(call.args == ('plan',) for call in restore.call_args_list)
     assert unload.call_count == 2
+
+
+
+def test_manual_snow_brief_does_not_receive_food_profile_semantics(db, monkeypatch):
+    monkeypatch.setenv('CONTENT_OS_PLANNER_MODEL','local-model')
+    with patch.object(prompt_agent.httpx,'post',return_value=response('snowy forest at dusk')) as lm, \
+         patch.object(comfy_engine.comfyui_api,'queue_prompt',return_value={'prompt_id':'snow'}), \
+         patch('app.services.lmstudio_manager.restore_for_ai_stage'), \
+         patch('app.services.lmstudio_manager.unload_managed'):
+        prompt_agent.generate_manual(db,'food','samotny zasniezony las, blekitna godzina','landscape',client_id='snow')
+
+    payload=lm.call_args.kwargs['json']
+    request=json.loads(payload['input'])
+    assert request['slot']['user_brief']=='samotny zasniezony las, blekitna godzina'
+    assert request['profile']=={'id':'food','fixed_identity':False,'manual_mode':True}
+    system=payload['system_prompt']
+    assert 'absolute source of truth' in system
+    assert 'restaurant' not in json.dumps(request).lower()
+    assert 'culinary' not in json.dumps(request).lower()
 
 
 @pytest.mark.parametrize('failure',['unavailable','invalid'])
@@ -131,6 +155,6 @@ def test_normal_api_rejects_raw_prompt_bypass_and_stores_metadata(monkeypatch):
             assert detail['user_brief']=='Pasta at dinner'
             assert detail['final_positive_prompt']=='final restaurant image'
             assert detail['prompt_agent_model']=='local'
-            assert detail['context_sources']==['user_brief','profile','brand_kit']
+            assert detail['context_sources']==['user_brief']
             for row in rows: session.delete(row)
             session.commit()
