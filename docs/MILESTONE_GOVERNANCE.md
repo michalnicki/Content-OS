@@ -1,6 +1,6 @@
 # Milestone Governance
 
-Updated: 2026-11-07
+Updated: 2026-11-09
 Status: BINDING PROJECT GOVERNANCE
 
 ## Core rule
@@ -51,11 +51,13 @@ If it is unclear whether a task belongs to the active milestone, treat it as out
 
 ## Current agreed sequence
 
-As of 2026-11-07:
+As of 2026-11-09:
 
-1. Core Daily Workflow v1 — ACTIVE
-2. Rolling Autonomy v1 — PROPOSED NEXT
+1. Core Daily Workflow v1 — ACCEPTANCE CLOSED; maintenance-only unless a regression blocks the active milestone
+2. Rolling Autonomy / Content Orchestration — ACTIVE
 3. Campaign Core v1 — FUTURE AFTER Rolling Autonomy
+
+The active milestone source of truth is `docs/CURRENT_MILESTONE.md`.
 
 Video Studio, large batch-generation factories, Ads expansion and other major modules remain later/future unless the user explicitly changes the milestone through the two-step gate.
 
