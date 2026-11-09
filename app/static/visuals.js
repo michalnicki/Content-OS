@@ -38,8 +38,11 @@ function schedulePostBucket(post){
   const status=String(post.status||'').toUpperCase();
   const distribution=(post.distributions||[]).find(x=>x.platform==='facebook');
   const remote=String(distribution?.state||'').toUpperCase();
-  if(status==='PUBLISHED'||remote==='PUBLISHED')return 'published';
+  const publishAt=post.publish_at?new Date(post.publish_at):null;
+  const futurePublishedConflict=(status==='PUBLISHED'||remote==='PUBLISHED')&&publishAt&&publishAt>new Date(Date.now()+5*60*1000);
+  if(futurePublishedConflict)return 'problem';
   if(['ERROR','PUBLISH_UNKNOWN','UNKNOWN'].includes(status)||['UNKNOWN','ERROR'].includes(remote))return 'problem';
+  if(status==='PUBLISHED'||remote==='PUBLISHED')return 'published';
   if(!post.publish_at&&['APPROVED','SCHEDULED'].includes(status))return 'unscheduled';
   if(['SCHEDULED','APPROVED'].includes(status)||remote==='REMOTE_SCHEDULED')return 'scheduled';
   return 'other';
@@ -178,11 +181,10 @@ function postManagerBounds(){
 function normalizeLocalPost(p){
   const bucket=schedulePostBucket(p);
   const distribution=(p.distributions||[]).find(x=>x.platform==='facebook')||{};
-  const publishedConfirmed=!!(p.published_at||String(distribution.state||'').toUpperCase()==='PUBLISHED');
-  const effectiveBucket=publishedConfirmed?'published':bucket;
+  const publishedConfirmed=bucket==='published';
   return {
-    source:'local',id:p.id,post:p,bucket:effectiveBucket,
-    at:publishedConfirmed?(p.published_at||p.publish_at||null):(p.publish_at||null),
+    source:'local',id:p.id,post:p,bucket,
+    at:publishedConfirmed?(p.published_at||p.publish_at||null):(p.publish_at||p.published_at||null),
     title:p.title||p.caption||'Post',
     caption:p.caption||'',
     image_url:(p.assets||[])[0]?.id?'/api/assets/'+p.assets[0].id+'/preview':'',

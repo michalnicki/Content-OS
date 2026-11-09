@@ -424,3 +424,43 @@ def test_publish_now_projects_actual_time_and_cancel_removes_calendar_entry(db, 
     assert second.status == 'APPROVED'
     assert second.publish_at is None
     assert not any(x.get('post_id') == second.id for x in calendar_service.build_calendar(db, 'food', month)['items'])
+
+
+def test_background_reconcile_rechecks_published_and_downgrades_missing_remote(db, remote):
+    obj = post(db)
+    service.schedule(db, obj)
+    remote[0]['page_post']['is_published'] = True
+    service.reconcile(db, obj)
+    row = service.get(db, obj)
+    assert row.state == 'PUBLISHED'
+    assert obj.status == 'PUBLISHED'
+
+    # Simulate the Page object disappearing or access to it being lost.
+    remote[0].clear()
+    result = service.reconcile_profile(db, 'food')
+
+    db.refresh(obj)
+    db.refresh(row)
+    assert result['checked'] >= 1
+    assert row.state == 'UNKNOWN'
+    assert obj.status == 'PUBLISH_UNKNOWN'
+
+
+def test_calendar_flags_future_date_on_published_record_as_conflict(db, remote):
+    from app.services import calendar_service
+    obj = post(db)
+    service.schedule(db, obj)
+    remote[0]['page_post']['is_published'] = True
+    service.reconcile(db, obj)
+    assert obj.status == 'PUBLISHED'
+
+    # Corrupt/stale local state from an old UI path: publication is historical
+    # but publish_at was moved into the future.
+    obj.publish_at = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=3)
+    db.commit()
+
+    calendar = calendar_service.build_calendar(db, 'food', obj.publish_at.date().isoformat())
+    item = next(x for x in calendar['items'] if x.get('post_id') == obj.id)
+    assert item['status'] == 'PUBLISH_UNKNOWN'
+    assert item['published_confirmed'] is False
+    assert item['publication_conflict'] is True

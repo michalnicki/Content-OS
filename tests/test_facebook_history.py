@@ -61,3 +61,62 @@ def test_facebook_history_rejects_absent_selected_analytics_connection():
     with patch("app.services.facebook_history.provider_connection_account",return_value={}):
         with raises(ValueError,match="analityki"):
             facebook_history._selected_page("test")
+
+
+def test_facebook_history_retries_basic_fields_after_graph_400():
+    engine=create_engine("sqlite:///:memory:",future=True)
+    Base.metadata.create_all(engine)
+    Session=sessionmaker(bind=engine)
+
+    class Response:
+        def __init__(self,status,payload):
+            self.status_code=status
+            self.is_success=200 <= status < 300
+            self.payload=payload
+        def json(self):return self.payload
+
+    rejected=Response(400,{"error":{"message":"Unsupported field full_picture","code":100}})
+    ok=Response(200,{"data":[
+        {"id":"page_3","message":"Fallback działa","created_time":"2025-02-01T12:00:00+0000"}
+    ],"paging":{}})
+
+    try:
+        with Session() as db, patch("app.services.facebook_history.provider_connection_account",
+             return_value={"page_id":"PAGE", "access_token":"PAGE_SECRET"}),              patch("app.services.facebook_history.httpx.get",side_effect=[rejected,ok]) as get:
+            result=facebook_history.sync_page(db,"test")
+            assert result["created"]==1
+            assert result["degraded_fields"] is True
+            assert get.call_count==2
+            assert get.call_args_list[0].kwargs["params"]["fields"]==facebook_history.POST_FIELDS
+            assert get.call_args_list[1].kwargs["params"]["fields"]==facebook_history.BASIC_POST_FIELDS
+            row=db.scalar(select(PerformanceSnapshot).where(
+                PerformanceSnapshot.external_content_id=="page_3"))
+            assert row is not None
+            assert row.likes is None and row.comments is None and row.shares is None
+    finally:
+        engine.dispose()
+
+
+def test_facebook_history_exposes_safe_graph_error_without_token():
+    engine=create_engine("sqlite:///:memory:",future=True)
+    Base.metadata.create_all(engine)
+    Session=sessionmaker(bind=engine)
+
+    class Response:
+        status_code=400
+        is_success=False
+        def json(self):
+            return {"error":{"message":"Invalid OAuth access token PAGE_SECRET","code":190}}
+
+    try:
+        with Session() as db, patch("app.services.facebook_history.provider_connection_account",
+             return_value={"page_id":"PAGE", "access_token":"PAGE_SECRET"}),              patch("app.services.facebook_history.httpx.get",side_effect=[Response(),Response()]):
+            from pytest import raises
+            with raises(RuntimeError) as exc:
+                facebook_history.sync_page(db,"test")
+            message=str(exc.value)
+            assert "Invalid OAuth access token" in message
+            assert "code 190" in message
+            assert "PAGE_SECRET" not in message
+    finally:
+        engine.dispose()
