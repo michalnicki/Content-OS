@@ -284,7 +284,7 @@
     if(!root||!state)return;
     if(root.dataset.ready==='true')return;
     root.dataset.ready='true';
-    root.innerHTML='<div class="quick-image-card"><div class="section-head"><div><h2>Wygeneruj zdjęcie</h2><p>Opisz pomysł. Lokalny asystent uwzględni profil i markę, a następnie przygotuje obraz.</p></div><button class="button secondary" type="button" id="quickImageClose">Zamknij</button></div>'+
+    root.innerHTML='<div class="quick-image-card"><div class="section-head"><div><h2>Wygeneruj zdjęcie</h2><p>Opisz dokładnie obraz. Ten brief jest nadrzędny i nie zostanie zastąpiony tematyką profilu.</p></div><button class="button secondary" type="button" id="quickImageClose">Zamknij</button></div>'+
       '<label>Brief obrazu<textarea id="quickImagePrompt" rows="4" placeholder="Np. Carbonara na drewnianym stole, ciepłe światło, bez napisów"></textarea></label>'+
       '<label>Format<select id="quickImageFormat"><option value="post">Post 4:5</option><option value="square">Kwadrat 1:1</option><option value="story">Relacja 9:16</option><option value="landscape">Poziomy 16:9</option></select></label>'+
       '<div class="integration-actions"><button id="quickImageGenerate" class="button primary" type="button">Generuj obraz</button>'+

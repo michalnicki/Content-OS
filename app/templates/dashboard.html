@@ -439,45 +439,6 @@
         <div id="systemHealthSummary" class="system-health-summary system-section advanced"></div>
         <div id="systemHealthWarnings" class="health-warnings system-section advanced"></div>
         <div id="publicationExceptions" class="publication-exceptions system-section overview"></div>
-        <div id="comfyGenerationRoot">
-        <div class="section-head system-section connections"><div><h2>ComfyUI Generation Engine</h2><p>Lokalne GPU jako silnik generacji dla Library i Creative Studio.</p></div><button id="comfyTestBtn" class="button secondary">Testuj ComfyUI</button></div>
-        <article id="comfyEngineCard" class="policy-card system-section connections">
-          <div class="integration-head">
-            <div><span class="eyebrow">LOCAL GENERATION WORKER</span><h3>Generuj asset przez ComfyUI</h3></div>
-            <span id="comfyEngineStatus" class="integration-state">Nie sprawdzono</span>
-          </div>
-          <div class="policy-grid" hidden inert>
-            <label><span>Workflow</span><select id="comfyTemplateSelect"><option value="">Brak workflowów</option></select></label>
-            <label><span>Format</span><select id="comfySizePreset">
-              <option value="1024x1024">Square 1:1 · 1024×1024</option>
-              <option value="1024x1280">Post 4:5 · 1024×1280</option>
-              <option value="864x1536">Story / Reel 9:16 · 864×1536</option>
-              <option value="1280x720">Landscape 16:9 · 1280×720</option>
-              <option value="custom">Własny rozmiar</option>
-            </select></label>
-            <label><span>Model</span><select id="comfyModelSelect"><option value="">Domyślny z workflow</option></select></label>
-            <label><span>Warianty</span><select id="comfyBatchSize">
-              <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
-            </select></label>
-            <label><span>Seed</span><input id="comfySeed" type="number" placeholder="losowy"></label>
-            <label><span>Steps</span><input id="comfySteps" type="number" min="1" max="100" value="8"></label>
-            <label><span>CFG</span><input id="comfyCfg" type="number" min="0" max="30" step="0.1" value="1"></label>
-            <label><span>Sampler</span><select id="comfySampler"><option value="res_multistep">res_multistep</option></select></label>
-            <label><span>Scheduler</span><select id="comfyScheduler"><option value="simple">simple</option></select></label>
-            <label><span>Szerokość</span><input id="comfyWidth" type="number" min="64" max="8192" step="8" value="1024"></label>
-            <label><span>Wysokość</span><input id="comfyHeight" type="number" min="64" max="8192" step="8" value="1024"></label>
-          </div>
-          <label class="comfy-prompt-field"><span>Brief obrazu</span><textarea id="comfyPositivePrompt" rows="4" placeholder="Opisz pomysł; lokalny asystent przygotuje instrukcje obrazu"></textarea></label>
-          <label class="comfy-prompt-field" hidden inert><span>Negative prompt</span><textarea id="comfyNegativePrompt" rows="2" placeholder="Opcjonalnie"></textarea></label>
-          <div class="integration-actions">
-            <button id="comfyGenerateBtn" class="button primary">Generuj w ComfyUI</button>
-            <button id="comfyCollectBtn" class="button secondary" disabled>Zbierz do Library</button>
-            <label class="comfy-inline-toggle"><input id="comfyAutoCollect" type="checkbox" checked> Auto → Library</label>
-          </div>
-          <div id="comfyJobStatus" class="integration-detail">Opisz obraz. Lokalny Prompt Agent przygotuje generację.</div>
-          <div id="comfyPreview" class="comfy-preview" hidden></div>
-        </article>
-        </div>
         <div class="section-head system-section connections"><div><h2>Połączenia</h2></div></div>
         <div id="integrationsGrid" class="integrations-grid system-section connections"></div>
       </section>
@@ -580,14 +541,14 @@
       </section>
     </main>
   </div>
-  <script src="/static/app.js?v=20261109-updater-runtime-v6"></script>
+  <script src="/static/app.js?v=20261109-pre-autonomy-v1"></script>
   <script src="/static/showcase.js?v=20261102-v2demo"></script>
   <script src="/static/review.js?v=20261109-acceptance-v5"></script>
   <script src="/static/drive-library.js?v=20261031-ads1"></script>
   <script src="/static/quality-library.js?v=20261109-vision-v2"></script>
   <script src="/static/visuals.js?v=20261109-acceptance-v5"></script>
   <script src="/static/onboarding.js?v=20261102-c3"></script>
-  <script src="/static/first-use.js?v=20261107-acceptance-v1"></script>
+  <script src="/static/first-use.js?v=20261109-pre-autonomy-v1"></script>
   <script src="/static/facebook-history-ui.js?v=1"></script>
 </body>
 </html>
