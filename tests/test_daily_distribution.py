@@ -387,6 +387,21 @@ def test_profile_reconcile_updates_remote_time_without_manual_button(db, remote)
     assert obj.publish_at == row.confirmed_at
 
 
+
+def test_calendar_never_marks_future_unconfirmed_post_as_published(db):
+    from app.services import calendar_service
+    obj = post(db)
+    obj.status = "PUBLISHED"
+    obj.published_at = None
+    db.commit()
+
+    calendar = calendar_service.build_calendar(db, "food", obj.publish_at.date().isoformat())
+    row = next(x for x in calendar["items"] if x.get("post_id") == obj.id)
+
+    assert row["status"] == "SCHEDULED"
+    assert row["published_confirmed"] is False
+
+
 def test_publish_now_projects_actual_time_and_cancel_removes_calendar_entry(db, remote):
     from app.services import calendar_service
     first = post(db)
