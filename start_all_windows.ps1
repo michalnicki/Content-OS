@@ -268,6 +268,26 @@ if (Test-Endpoint $LmHealth) {
 # Content OS must have one unambiguous planner model configured and loaded.
 Ensure-PlannerModel $LmNativeBase
 
+# If no separate vision model is configured, reuse the planner only when
+# LM Studio reports it as vision-capable. This keeps AI Copy / Media
+# Intelligence zero-config on multimodal planner models without guessing.
+$ConfiguredVision = (Get-Config "CONTENT_OS_VISION_MODEL" "").Trim()
+if (-not $ConfiguredVision) {
+    $PlannerModelName = (Get-Config "CONTENT_OS_PLANNER_MODEL" "").Trim()
+    $PlannerRow = @(Get-LmModels $LmNativeBase | Where-Object { [string]$_.key -eq $PlannerModelName }) | Select-Object -First 1
+    if ($PlannerRow) {
+        $capabilityText = ($PlannerRow | ConvertTo-Json -Depth 8 -Compress).ToLowerInvariant()
+        if ($capabilityText -match '"vision"\s*:\s*true' -or
+            $capabilityText -match '"vision"' -or
+            $capabilityText -match '"image"') {
+            Set-DotEnvValue (Join-Path $Root ".env") "CONTENT_OS_VISION_MODEL" $PlannerModelName
+            Write-Host "[CONFIG] Vision korzysta z multimodalnego planera: $PlannerModelName" -ForegroundColor Yellow
+        } else {
+            Write-Host "[INFO] Planner nie raportuje obslugi vision. CONTENT_OS_VISION_MODEL pozostaje pusty." -ForegroundColor Yellow
+        }
+    }
+}
+
 $ComfyBase = (Get-Config "COMFYUI_URL" "http://127.0.0.1:8188").TrimEnd("/")
 $ComfyHealth = "$ComfyBase/system_stats"
 
