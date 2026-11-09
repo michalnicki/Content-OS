@@ -116,7 +116,7 @@ window.openDailyPost=async function(id){
     state.calendar.items.push({kind:'post',id,post_id:id,at:post.publish_at||post.created_at,
       theme:post.title||'Post',platform:'facebook',format:post.format,status:post.status});
     window.openCalendarDetail('post',id);
-  }catch(err){toast(err.message);}
+  }catch(err){window.showError?.(err,{title:'Nie udało się otworzyć posta',context:'Kalendarz'});}
 };
 window.openCalendarDetail=function(kind,id){
   const item=(state.calendar?.items||[]).find(x=>x.kind===kind&&Number(x.id)===Number(id)); if(!item)return;
@@ -178,7 +178,7 @@ window.openCalendarDetail=function(kind,id){
         window.closeCalendarDetail();
         await refresh();
         toast(action==='cancel'?'Usunięto z planu':action==='publish'?'Opublikowano':'Termin zmieniony');
-      }catch(err){status.textContent=err.message||'Nie udało się wykonać działania';await refresh().catch(()=>{});}
+      }catch(err){status.textContent='Operacja zatrzymana.';window.showError?.(err,{title:'Nie udało się wykonać operacji na poście',context:'Kalendarz'});await refresh().catch(()=>{});}
       finally{button.disabled=false;}
     }));
   }
@@ -187,7 +187,7 @@ window.openCalendarDetail=function(kind,id){
     try{
       await api('/api/slots/'+item.id+'/schedule',{method:'PATCH',body:JSON.stringify({scheduled_for:document.getElementById('calendarPostDate').value})});
       window.closeCalendarDetail();await refresh();
-    }catch(err){root.querySelector('#calendarSlotStatus').textContent=err.message;}
+    }catch(err){root.querySelector('#calendarSlotStatus').textContent='Operacja zatrzymana.';window.showError?.(err,{title:'Nie udało się zmienić terminu',context:'Kalendarz'});}
     finally{button.disabled=false;}
   });
   document.getElementById('calendarModal')?.classList.add('open');

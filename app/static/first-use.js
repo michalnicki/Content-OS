@@ -52,7 +52,7 @@
       }
       root.hidden=false;
       status.textContent='Wybierz wariant i dopracuj go przed publikacją.';
-    }catch(e){status.textContent=e.message||'AI Copy jest niedostępne.';}
+    }catch(e){status.textContent='AI Copy jest niedostępne.';window.showError?.(e,{title:'AI Copy nie zadziałało',context:'Tworzenie posta'});}
     finally{button.disabled=false;}
   }
   async function openComposer(options={}){
@@ -261,7 +261,7 @@
         if(!result.ok)throw new Error('Publikacja nie została potwierdzona. Sprawdź status przed ponowieniem.');
       }
       c().toast(approve?'Post zatwierdzony':cancel?'Usunięto z planu':'Post opublikowany');
-    }catch(err){c().toast(err.message||'Operacja nie powiodła się');}
+    }catch(err){window.showError?.(err,{title:'Nie udało się wykonać operacji na poście',context:'Review / publikacja'});}
     finally{
       await c().refresh().catch(()=>{});
       button.disabled=false;
@@ -330,7 +330,7 @@
         }
       }
       status.textContent='Generowanie trwa dłużej niż zwykle. Sprawdź ComfyUI i historię jobów w System.';
-    }catch(e){status.textContent='Nie udało się wygenerować obrazu: '+(e.message||'błąd');}
+    }catch(e){status.textContent='Generowanie zatrzymane.';window.showError?.(e,{title:'Nie udało się wygenerować obrazu',context:'Library / ComfyUI'});}
     finally{generatorBusy=false;btn.disabled=false;}
   }
   function init(){

@@ -43,7 +43,7 @@
    try{
      c().state.analytics=await c().api('/api/analytics/'+encodeURIComponent(profileId)+'?days='+days);
      if(c().state.profileId===profileId)window.renderAnalyticsDashboard?.();
-   }catch(e){c().toast('Nie udało się pobrać analityki: '+(e.message||'błąd'));}
+   }catch(e){window.showError?.(e,{title:'Nie udało się pobrać analityki Facebooka',context:'Analytics / Facebook'});}
  }
  $('facebookHistorySync')?.addEventListener('click',sync);
  $('facebookAnalyticsRange')?.addEventListener('change',selectRange);

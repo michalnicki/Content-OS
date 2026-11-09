@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Content OS</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261031-ads1" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261109-errors-v1" />
   <link rel="stylesheet" href="/static/facebook-history.css?v=1" />
   <link rel="stylesheet" href="/static/review.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
@@ -458,7 +458,30 @@
           <p id="postComposerFeedback" class="post-composer-hint" role="status" aria-live="polite"></p>
         </div>
       </section>
-      <div id="toast" class="toast"></div>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+      <section id="errorDialog" class="error-dialog" hidden aria-labelledby="errorDialogTitle" aria-describedby="errorDialogMessage">
+        <div class="error-dialog-backdrop" aria-hidden="true"></div>
+        <div class="error-dialog-card" role="alertdialog" aria-modal="true">
+          <div class="error-dialog-icon" aria-hidden="true">!</div>
+          <div class="error-dialog-content">
+            <span class="eyebrow">OPERACJA ZATRZYMANA</span>
+            <h2 id="errorDialogTitle">Nie udało się wykonać operacji</h2>
+            <p id="errorDialogMessage" class="error-dialog-message"></p>
+            <div class="error-dialog-explain">
+              <div><span>Co nie działa</span><p id="errorDialogAction"></p></div>
+              <div><span>Co zrobić</span><p id="errorDialogHint"></p></div>
+            </div>
+            <details id="errorDialogDetails" class="error-dialog-details">
+              <summary>Szczegóły techniczne</summary>
+              <pre id="errorDialogTechnical"></pre>
+            </details>
+            <div class="error-dialog-actions">
+              <button id="errorDialogCopy" class="button secondary" type="button">Kopiuj szczegóły</button>
+              <button id="errorDialogClose" class="button primary" type="button">Rozumiem</button>
+            </div>
+          </div>
+        </div>
+      </section>
       <section id="onboardingModal" class="onboarding-modal" hidden aria-label="Konfiguracja Content OS">
         <div class="onboarding-dialog" role="dialog" aria-modal="true">
           <button id="onboardingClose" class="onboarding-close" type="button" aria-label="Zamknij">×</button>
@@ -467,7 +490,7 @@
       </section>
     </main>
   </div>
-  <script src="/static/app.js?v=20261107-acceptance-v2"></script>
+  <script src="/static/app.js?v=20261109-errors-v1"></script>
   <script src="/static/showcase.js?v=20261102-v2demo"></script>
   <script src="/static/review.js?v=20261031-ads1"></script>
   <script src="/static/drive-library.js?v=20261031-ads1"></script>
