@@ -1665,6 +1665,8 @@ def assess_asset_quality(asset_id: int, use_vision: bool = True, force: bool = F
         asset.tags = ai_quality.merge_quality_tags(asset, result)
         asset.ai_score = result["overall_score"]
         asset.status = "AI_REVIEWED" if use_vision else asset.status
+        if use_vision:
+            library_indexer.mark_done(asset)
         db.commit()
         return {"cached": False, **stored}
     except Exception as exc:
@@ -1732,6 +1734,7 @@ def quality_batch(profile_id: str, limit: int = Query(10, ge=1, le=50),
             asset.ai_score = result["overall_score"]
             if use_vision:
                 asset.status = "AI_REVIEWED"
+                library_indexer.mark_done(asset)
             db.commit()
             completed += 1
         except Exception as exc:
@@ -1772,6 +1775,7 @@ def quality_selected_assets(profile_id:str, asset_ids:list[int], use_vision:bool
             asset.ai_score=result["overall_score"]
             if use_vision:
                 asset.status="AI_REVIEWED"
+                library_indexer.mark_done(asset)
             db.add(asset);db.commit()
             completed+=1
         except Exception as exc:
