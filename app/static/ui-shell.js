@@ -37,7 +37,8 @@
     if(nameEl)nameEl.textContent=name;
     if(avatar){
       avatar.textContent=initials(name);
-      avatar.setAttribute('aria-label',name);
+      const profileLabel=window.ContentOSI18n?.t?.('shell.profile')||'Profil';
+      avatar.setAttribute('aria-label',profileLabel+': '+name);
     }
 
     let kit=null;
