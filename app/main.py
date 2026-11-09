@@ -2201,10 +2201,39 @@ def profile_calendar(profile_id:str, month:str|None=None, db:Session=Depends(get
 
 
 @app.get("/api/autonomy/status")
-def autonomy_status(db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
+def autonomy_status(profile_id:str|None=None, db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
+    global_enabled=autonomy.enabled()
+    profiles=autonomy.ensure_replenishment(db,dry_run=True,workspace_id=context.workspace_id) if global_enabled else {"enabled":False,"profiles":[]}
+    target=None
+    if profile_id:
+        profile=workspace_scope.require_profile(db,context,profile_id)
+        policy=profile_policy.get(db,profile.id)
+        row=next((x for x in (profiles.get("profiles") or []) if x.get("profile_id")==profile.id),None)
+        reasons=[]
+        if not global_enabled:
+            reasons.append("Globalny worker autonomii jest wyłączony w konfiguracji procesu.")
+        if not policy or not policy.autonomy_enabled:
+            reasons.append("Autonomia jest wyłączona w polityce tego profilu.")
+        if global_enabled and policy and policy.autonomy_enabled and row is None:
+            reasons.append("Profil nie został zakwalifikowany do bieżącego zakresu autonomii.")
+        if row and row.get("active"):
+            reasons.append("Profil ma już aktywny cykl.")
+        if row and int(row.get("coverage_days") or 0)>=int(profiles.get("minimum_days") or 21):
+            reasons.append("Kalendarz ma już wymagane pokrycie.")
+        target={
+            "profile_id":profile.id,
+            "profile_autonomy_enabled":bool(policy and policy.autonomy_enabled),
+            "eligible":bool(global_enabled and policy and policy.autonomy_enabled and row is not None),
+            "coverage_days":int(row.get("coverage_days") or 0) if row else 0,
+            "active":bool(row and row.get("active")),
+            "recent_cycle":bool(row and row.get("recent_cycle")),
+            "reasons":reasons,
+        }
     return {
-        "enabled":autonomy.enabled(),
-        "profiles":autonomy.ensure_replenishment(db,dry_run=True,workspace_id=context.workspace_id) if autonomy.enabled() else {"enabled":False},
+        "enabled":global_enabled,
+        "global_enabled":global_enabled,
+        "profiles":profiles,
+        "target":target,
         "interval_seconds":max(2,int(os.getenv("CONTENT_OS_AUTONOMY_INTERVAL_SECONDS","5") or "5")),
     }
 
