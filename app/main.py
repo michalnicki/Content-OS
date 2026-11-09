@@ -221,7 +221,12 @@ def presentation_demo(request: Request):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version": "0.4.0-dev", "time": datetime.utcnow().isoformat()}
+    return {
+        "ok": True,
+        "version": "0.4.0-dev",
+        "runtime_sha": update_service.RUNTIME_SHA,
+        "time": datetime.utcnow().isoformat(),
+    }
 
 
 @app.get("/api/system/update")
