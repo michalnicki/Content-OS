@@ -451,6 +451,23 @@ def reconcile_profile(db: Session, profile_id: str, limit: int = 100) -> dict:
             PostDistribution.state.in_(["REMOTE_SCHEDULED", "UNKNOWN"]),
         ).order_by(PostDistribution.id.asc()).limit(max(1, min(limit, 200)))
     ).all()
+
+    # Published rows are normally stable, but a stale local mirror can survive
+    # after provider deletion/permission loss. Re-verify a small rotating sample
+    # so PUBLISHED is not trusted forever.
+    published_probe = db.scalars(
+        select(PostDistribution).where(
+            PostDistribution.profile_id == profile_id,
+            PostDistribution.platform == "facebook",
+            PostDistribution.remote_id != "",
+            PostDistribution.state == "PUBLISHED",
+        ).order_by(
+            PostDistribution.reconciled_at.asc(),
+            PostDistribution.id.asc(),
+        ).limit(10)
+    ).all()
+    known_ids = {row.id for row in rows}
+    rows.extend(row for row in published_probe if row.id not in known_ids)
     checked = updated = problems = 0
     results = []
     for row in rows:
