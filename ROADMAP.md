@@ -46,6 +46,11 @@
 - [ ] PostgreSQL migration when needed
 - [x] storage retention + optional generated-master Drive archive foundation
 - [ ] optional desktop wrapper
+- [ ] Identity & Avatar Engine foundation under Production Artifacts
+- [ ] identity-controlled stills (LoRA/reference packs)
+- [ ] authorized voice profiles / voice cloning adapters
+- [ ] talking-avatar generation -> QA -> Review
+- [ ] driving-video character replacement -> QA -> Review
 
 
 ## Active milestone — 2026-11-09

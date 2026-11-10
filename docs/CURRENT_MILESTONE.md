@@ -334,7 +334,12 @@ Pipeline should autonomously produce valid Review candidates and expose explicit
 - scripts/shot lists/storyboards/briefs become durable artifacts;
 - Production Board lifecycle;
 - Drive/media handoff;
-- path back into Review after final media is ready.
+- path back into Review after final media is ready;
+- Identity & Avatar Engine foundation for durable owner-authorized or fictional personas;
+- Production Artifacts may reference Identity Profiles for LoRA/reference-controlled stills, voice, talking avatars and character-replacement video;
+- Avatar generation/replacement remains an artifact-production path feeding the same QA -> Review lifecycle, not a parallel orchestrator.
+
+See `docs/IDENTITY_AVATAR_ENGINE.md` for the planned domain, consent/provenance rules and provider boundaries.
 
 ### Slice F — multi-profile orchestration
 
