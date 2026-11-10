@@ -32,6 +32,40 @@
     ['ads','campaigns','creative','video'].forEach(v=>$$('.nav[data-view="'+v+'"]').forEach(el=>el.classList.add('developer-only')));
     document.querySelectorAll('.showcase-badge,.showcase-sub').forEach(el=>el.closest('.view')?.classList.add('developer-surface'));
   }
+  async function pickLibraryImage(title='Wybierz obraz z Library'){
+    const app=window.contentOS;if(!app?.api||!app.state?.profileId)return null;
+    let data;
+    try{data=await app.api('/api/library/'+encodeURIComponent(app.state.profileId)+'/browse?page=1&page_size=80&media_type=image&sort=newest');}
+    catch(error){window.showError?.(error,{title:'Nie udało się otworzyć Library',context:'Brand'});return null;}
+    return new Promise(resolve=>{
+      $('#operatorMediaChooser')?.remove();
+      const overlay=document.createElement('div');overlay.id='operatorMediaChooser';overlay.className='operator-choice-overlay';
+      const items=data.items||[];
+      overlay.innerHTML='<section class="operator-choice-card operator-media-card" role="dialog" aria-modal="true"><span class="eyebrow">LIBRARY</span><h2>'+escapeHtml(title)+'</h2><div class="operator-media-grid">'+(items.length?items.map(a=>'<button type="button" data-asset="'+a.id+'" title="'+escapeHtml(a.filename)+'"><img src="/api/assets/'+a.id+'/preview" alt=""><span>'+escapeHtml(a.filename)+'</span></button>').join(''):'<p>Brak obrazów w Library.</p>')+'</div><button type="button" class="button secondary" data-cancel>Anuluj</button></section>';
+      document.body.appendChild(overlay);
+      const done=value=>{overlay.remove();resolve(value);};
+      overlay.addEventListener('click',e=>{const b=e.target.closest('[data-asset]');if(b)done('/api/assets/'+b.dataset.asset+'/preview');else if(e.target===overlay||e.target.closest('[data-cancel]'))done(null);});
+    });
+  }
+  async function uploadManagedImage(){
+    const app=window.contentOS;if(!app?.state?.profileId)return null;
+    const input=document.createElement('input');input.type='file';input.accept='image/*';
+    return new Promise(resolve=>{
+      input.addEventListener('change',async()=>{
+        const file=input.files?.[0];if(!file){resolve(null);return;}
+        const fd=new FormData();fd.append('files',file);
+        try{
+          const headers=app.state.workspaceId?{'X-Workspace-ID':app.state.workspaceId}:{};
+          const res=await fetch('/api/ingest/'+encodeURIComponent(app.state.profileId)+'/upload',{method:'POST',headers,body:fd});
+          if(!res.ok)throw new Error(await res.text());
+          const result=await res.json();
+          resolve(result.assets?.[0]?.preview_url||null);
+        }catch(error){window.showError?.(error,{title:'Nie udało się dodać obrazu',context:'Brand / Library'});resolve(null);}
+      },{once:true});
+      input.click();
+    });
+  }
+
   function installSettings(){
     const appearance=$('.appearance-card');if(!appearance||$('#operatorUiSettings'))return;
     const box=document.createElement('div');box.id='operatorUiSettings';box.className='operator-settings';
@@ -47,7 +81,7 @@
         <button type="button" class="button secondary" data-operator-bg="image">Zdjęcie</button>
         <button type="button" class="button secondary" data-operator-bg="none">Brak</button>
       </div>
-      <div class="operator-setting-row"><span>Zdjęcie tła</span><input id="operatorBgImage" type="text" placeholder="/api/assets/123/preview lub bezpośredni URL obrazu" value="${prefs.bgImage.replace(/"/g,'&quot;')}"></div>
+      <div class="operator-setting-row"><span>Zdjęcie tła</span><button type="button" class="button secondary" id="operatorBgLibrary">Wybierz z Library</button><button type="button" class="button secondary" id="operatorBgUpload">Dodaj z komputera</button><input id="operatorBgImage" class="developer-only" type="text" placeholder="/api/assets/123/preview lub bezpośredni URL obrazu" value="${prefs.bgImage.replace(/"/g,'&quot;')}"></div>
       <div class="operator-setting-row"><span>Przyciemnienie</span><input id="operatorBgDim" type="range" min="35" max="96" value="${prefs.bgDim}"></div>
       <div class="operator-setting-row"><span>Widok dewelopera</span><label><input type="checkbox" data-operator-dev-toggle> Pokaż diagnostykę, surowe statusy i moduły w budowie</label></div>
       <div class="operator-bg-preview"></div>`;
@@ -57,6 +91,8 @@
       const b=e.target.closest('[data-operator-bg]');if(b){prefs.bgMode=b.dataset.operatorBg;savePrefs();}
     });
     $('#operatorBgImage')?.addEventListener('change',e=>{prefs.bgImage=String(e.target.value||'').trim();prefs.bgMode=prefs.bgImage?'image':prefs.bgMode;savePrefs();});
+    $('#operatorBgLibrary')?.addEventListener('click',async()=>{const url=await pickLibraryImage('Wybierz tło');if(url){prefs.bgImage=url;prefs.bgMode='image';savePrefs();}});
+    $('#operatorBgUpload')?.addEventListener('click',async()=>{const url=await uploadManagedImage();if(url){prefs.bgImage=url;prefs.bgMode='image';savePrefs();}});
     $('#operatorBgDim')?.addEventListener('input',e=>{prefs.bgDim=Number(e.target.value||82);savePrefs();});
     box.querySelector('[data-operator-dev-toggle]')?.addEventListener('change',e=>{prefs.dev=!!e.target.checked;savePrefs();});
   }
@@ -209,6 +245,14 @@
     const fonts=['Manrope','Inter','DM Sans','Montserrat','Poppins','Playfair Display','Lora','Bebas Neue'];
     tools.innerHTML='<div><span class="eyebrow">SZYBKI START</span><h3>Popularne palety</h3><div class="brand-palette-list">'+palettes.map((p,i)=>'<button type="button" class="brand-palette" data-palette="'+i+'"><i style="--p1:'+p[1]+'"></i><i style="--p2:'+p[2]+'"></i><i style="--p3:'+p[3]+'"></i><span>'+p[0]+'</span></button>').join('')+'</div></div><div><h3>Podgląd fontów</h3><div class="brand-font-list">'+fonts.map(f=>'<button type="button" class="brand-font-choice" data-font="'+f+'" style="font-family:\''+f+'\',sans-serif">'+f+'</button>').join('')+'</div><small>Kliknięcie ustawia font nagłówków. Shift + kliknięcie ustawia font tekstu.</small></div>';
     form.prepend(tools);
+    const logoInput=$('#profileEditorLogo');
+    if(logoInput&&!$('#brandAvatarTools')){
+      const row=document.createElement('div');row.id='brandAvatarTools';row.className='operator-setting-row brand-avatar-tools';
+      row.innerHTML='<span>Avatar / logo</span><button type="button" class="button secondary" data-brand-library>Wybierz z Library</button><button type="button" class="button secondary" data-brand-upload>Dodaj z komputera</button>';
+      logoInput.closest('label')?.before(row);
+      row.querySelector('[data-brand-library]')?.addEventListener('click',async()=>{const url=await pickLibraryImage('Wybierz avatar marki');if(url){logoInput.value=url;logoInput.dispatchEvent(new Event('input',{bubbles:true}));}});
+      row.querySelector('[data-brand-upload]')?.addEventListener('click',async()=>{const url=await uploadManagedImage();if(url){logoInput.value=url;logoInput.dispatchEvent(new Event('input',{bubbles:true}));}});
+    }
     tools.addEventListener('click',e=>{
       const p=e.target.closest('[data-palette]');if(p){const row=palettes[Number(p.dataset.palette)];$('#profileEditorPrimary').value=row[1];$('#profileEditorSecondary').value=row[2];$('#profileEditorAccent').value=row[3];['profileEditorPrimary','profileEditorSecondary','profileEditorAccent'].forEach(id=>$('#'+id)?.dispatchEvent(new Event('input',{bubbles:true})));return;}
       const f=e.target.closest('[data-font]');if(f){const target=e.shiftKey?'#profileEditorBodyFont':'#profileEditorHeadingFont';$(target).value=f.dataset.font;$(target).dispatchEvent(new Event('input',{bubbles:true}));}
