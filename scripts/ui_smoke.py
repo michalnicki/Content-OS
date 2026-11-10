@@ -34,6 +34,7 @@ env.update({
     "PYTHONPATH":".",
     "DATABASE_URL":"sqlite:///./codex_ui_smoke.db",
     "CONTENT_OS_AUTONOMY_ENABLED":"false",
+    "CONTENT_OS_PIPELINE_WORKER_ENABLED":"false",
     "CONTENT_OS_AUTOPUBLISH_ENABLED":"false",
     "CONTENT_OS_BACKGROUND_INDEX_ENABLED":"false",
     "CONTENT_OS_MASTER_ARCHIVE_ENABLED":"false",
@@ -100,7 +101,8 @@ with SessionLocal() as db:
         page.locator(".nav-experimental > summary").click()
         page.locator("[data-view='command']").first.click()
         page.locator("#commandView").wait_for(state="visible")
-        assert "Marketing OS Command Center" in page.locator("#commandView").inner_text()
+        expect(page.locator("#ccRuns")).to_contain_text("Brak Content Runs")
+        assert "Black Friday" not in page.locator("#commandView").inner_text()
         page.screenshot(path="artifacts/ui-desktop-showcase.png",full_page=True)
         for view, selector, text_value in (
             ("campaigns", "#campaignsView", "Kampania jako centrum pracy"),
@@ -464,6 +466,8 @@ with SessionLocal() as db:
         assert not console_errors, console_errors
         assert not mobile_errors, mobile_errors
 
+        from command_center_smoke import exercise
+        exercise(browser,BASE,env)
         browser.close()
 finally:
     proc.terminate()

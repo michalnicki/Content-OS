@@ -315,6 +315,7 @@ async function init(){
     state.profileId=e.target.value; state.comfyPrompt=null;
     state.workspaceId=state.profiles.find(p=>p.id===state.profileId)?.workspace_id||state.workspaceId;
     try{localStorage.setItem('contentOsActiveProfile',state.profileId);}catch(_){}
+    window.dispatchEvent(new Event("contentos:workspacechange"));
     await refresh(); await loadProfilePolicy();
   });
   $('#scanBtn').addEventListener('click', scanFolder);
@@ -400,6 +401,7 @@ function switchView(name){
   if(['analytics','ads'].includes(name))refresh();
   if(name==='calendar'){reconcileMetaCalendar();window.refreshTerminarzCalendar?.().catch(console.warn);}
   if(name==='chat')loadChat();
+  window.dispatchEvent(new CustomEvent("contentos:viewchange",{detail:{view:name}}));
   if(name==='chat') setTimeout(()=>$('#chatInput')?.focus(),50);
 }
 

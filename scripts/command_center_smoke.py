@@ -1,0 +1,161 @@
+"""Rendered Slice G acceptance using a disposable preview tenant and real Content Run APIs."""
+from __future__ import annotations
+import json
+import subprocess
+import sys
+
+from playwright.sync_api import expect
+
+
+def seed(env, code):
+    assert env.get('CONTENT_OS_DEMO_FIXTURES_ENABLED') == 'true'
+    assert env.get('CONTENT_OS_PIPELINE_WORKER_ENABLED') == 'false'
+    return subprocess.check_output([sys.executable, '-c', code], env=env, text=True).strip()
+
+
+def exercise(browser, base, env):
+    seed(env, '''
+from app import main
+from app.database import SessionLocal
+from app.models import Workspace,WorkspaceMember,Profile,ProfilePolicy
+with SessionLocal() as db:
+    db.add(Workspace(id='command_smoke',name='Command acceptance',slug='command-acceptance'))
+    db.flush();db.add(WorkspaceMember(workspace_id='command_smoke',user_id='preview_user',role='owner'))
+    for pid,name in [('command_a','Pracownia · warsztat i sesje produktowe'),('command_b','Studio · przepisy i fotografia kulinarna')]:
+        db.add(Profile(id=pid,workspace_id='command_smoke',name=name))
+        db.flush();db.add(ProfilePolicy(profile_id=pid,autonomy_enabled=False,publishing_enabled=False))
+    db.commit()
+''')
+    pages=[];errors=[];expected_failure=[False]
+    for width in (1440,390):
+        context=browser.new_context(viewport={'width':width,'height':1000 if width==1440 else 844},extra_http_headers={'X-Workspace-ID':'command_smoke'})
+        page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
+        page.on('console',lambda message:errors.append(message.text) if message.type=='error' and not expected_failure[0] else None)
+        page.goto(base,wait_until='networkidle')
+        pending=[]
+        page.route('**/command-center',lambda route:pending.append(route))
+        page.locator('.nav[data-view="command"]:visible').click()
+        expect(page.locator('#ccRuns')).to_contain_text('Ładowanie')
+        expect(page.locator('#commandView')).to_have_attribute('aria-busy','true')
+        page.screenshot(path=f'artifacts/command-loading-{width}.png',full_page=True)
+        page.locator('#ccRefresh').click();page.locator('#ccRefresh').click()
+        assert len(pending)==1
+        pending.pop().continue_();page.unroute('**/command-center')
+        expect(page.locator('#ccRuns')).to_contain_text('Brak Content Runs')
+        expect(page.locator('#ccProduction')).to_contain_text('Brak aktywnej produkcji')
+        expect(page.locator('#ccReview')).to_contain_text('0 elementów')
+        expect(page.locator('#ccAutonomy')).to_contain_text('Wyłączona')
+        assert 'Black Friday' not in page.locator('#commandView').inner_text()
+        assert 'covered' not in page.locator('#commandView').inner_text()
+        assert page.locator('.nav[data-view="command"]:visible').count()==1
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.screenshot(path=f'artifacts/command-empty-{width}.png',full_page=True)
+        pages.append(page)
+    desktop,mobile=pages
+    desktop.locator('#ccBrief').fill('Przygotuj sześć skryptów o pracy w studiu na kolejne trzy tygodnie.')
+    desktop.locator('#ccProfiles input').first.check()
+    # The second check is explicit: 6 is total, not 6 per profile.
+    desktop.locator('#ccProfiles input').nth(1).check()
+    desktop.locator('#ccCount').fill('6');desktop.locator('#ccOutput').select_option('SCRIPT')
+    desktop.locator('#ccSubmit').dblclick()
+    expect(desktop.locator('#ccReceipt')).to_contain_text('Zapisano zlecenie')
+    roots=desktop.request.get(base+'/api/content-runs',headers={'X-Workspace-ID':'command_smoke'}).json()
+    assert len(roots)==1 and roots[0]['requested_count']==6 and sum(roots[0]['allocation'].values())==6
+    group=roots[0]['id']
+    assert sum(roots[0]['allocation'].values())==6
+    assert desktop.locator('#ccRuns [data-run-id]').count()==1
+    # Same body/key after a page restart is the same durable request.
+    desktop.reload(wait_until='networkidle');desktop.locator('.nav[data-view="command"]:visible').click()
+    expect(desktop.locator('#ccBrief')).to_have_value('Przygotuj sześć skryptów o pracy w studiu na kolejne trzy tygodnie.')
+    desktop.locator('#ccSubmit').click();expect(desktop.locator('#ccReceipt')).to_contain_text(f'#{group}')
+    assert len(desktop.request.get(base+'/api/content-runs').json())==1
+    for action,state in [('pause','Wstrzymane'),('resume','W kolejce')]:
+        desktop.locator(f'[data-cc-control="{action}"]').click()
+        expect(desktop.locator('#ccRuns')).to_contain_text(state)
+    desktop.locator('#ccNew').click();desktop.locator('#ccBrief').fill('Przygotuj trzy propozycje zdjęć do Review.')
+    desktop.locator('#ccProfiles input').nth(1).uncheck();desktop.locator('#ccCount').fill('3');desktop.locator('#ccOutput').select_option('SOCIAL_POST_CANDIDATE')
+    desktop.locator('#ccSubmit').click();expect(desktop.locator('#ccRuns [data-run-id]')).to_have_count(2)
+    roots=desktop.request.get(base+'/api/content-runs').json();single=next(r for r in roots if len(r['target_profile_ids'])==1)
+    single_id=single['id']
+    # Persisted gap/Review/production/research/provider fixtures, no planner/provider execution.
+    seed(env, f'''
+from app import main
+from app.database import SessionLocal
+from datetime import datetime
+from app.models import EditorialSlot,ReviewOption,ContentItem,ProductionArtifact,ProviderConnection,ResearchSignal,PipelineJob
+from sqlalchemy import select
+with SessionLocal() as db:
+    gap=EditorialSlot(profile_id='command_a',session_id={single_id},slot_key='gap',scheduled_for=datetime.now(),status='MEDIA_GAP',theme='Brak zdjęcia warsztatu')
+    ready=EditorialSlot(profile_id='command_a',session_id={single_id},slot_key='review',scheduled_for=datetime.now(),status='WAITING_FOR_HUMAN',theme='Praca nad produktem')
+    db.add_all([gap,ready]);db.flush()
+    db.add(ReviewOption(profile_id='command_a',slot_id=ready.id,option_no=1,status='READY',caption='Gotowy produkt po pracy w studiu.'))
+    item=ContentItem(workspace_id='command_smoke',profile_id='command_a',item_key='recording',title='Nagranie procesu');db.add(item);db.flush()
+    db.add(ProductionArtifact(workspace_id='command_smoke',profile_id='command_a',content_item_id=item.id,artifact_key='initial',artifact_type='SCRIPT',title='Nagraj proces tworzenia',status='TO_PRODUCE',payload_json='{{"text":"Nagraj proces"}}'))
+    db.add(ProviderConnection(workspace_id='command_smoke',profile_id='command_b',provider='fake',status='degraded',last_error='Fixture: wymaga ponownego połączenia'))
+    db.add(ResearchSignal(profile_id='command_b',topic='Sezonowe przepisy',source='calendar',confidence=.82))
+    db.commit()
+''')
+    for page in pages:
+        page.locator('#ccRefresh').click()
+        expect(page.locator('#ccAttention')).to_contain_text('Brakujące wyniki zlecenia')
+        expect(page.locator('#ccReview')).to_contain_text('1 elementów')
+        expect(page.locator('#ccProduction')).to_contain_text('Nagraj proces tworzenia')
+        expect(page.locator('#ccSystem')).to_contain_text('Ograniczone działanie')
+        expect(page.locator('#ccResearch')).to_contain_text('Sezonowe przepisy')
+        expect(page.locator('#ccRuns [data-run-id]')).to_have_count(2)
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.locator('#ccRuns details').first.locator('summary').click()
+        page.locator('#ccBrief').fill('Zachowaj niezapisany brief podczas odświeżania.')
+        page.locator('#ccRefresh').click()
+        expect(page.locator('#ccRuns details').first).to_have_attribute('open','')
+        expect(page.locator('#ccBrief')).to_have_value('Zachowaj niezapisany brief podczas odświeżania.')
+        # Global profile switch keeps both Workspace runs and explicit composer targets.
+        page.locator('#profileSelect').select_option('command_b')
+        expect(page.locator('#ccRuns [data-run-id]')).to_have_count(2)
+        page.locator('#ccRuns details').first.locator('summary').click()
+        width=page.viewport_size['width']
+        page.screenshot(path=f'artifacts/command-work-{width}.png',full_page=True)
+        page.evaluate("applyTheme('sage-berry')")
+        assert page.locator('html').get_attribute('data-theme')=='sage-berry'
+        page.screenshot(path=f'artifacts/command-sage-{width}.png',full_page=True)
+        page.evaluate("applyTheme('soft-ember')")
+    # An explicit loading state and persistent aggregate error, then successful recovery.
+    expected_failure[0]=True
+    desktop.route('**/command-center',lambda route:route.fulfill(status=503,json={'detail':'Controlled operational failure'}))
+    desktop.locator('#ccRefresh').click()
+    expect(desktop.locator('#ccStatus')).to_contain_text('Nie udało się odświeżyć')
+    expect(desktop.locator('#errorDialog')).to_be_visible()
+    desktop.screenshot(path='artifacts/command-error-1440.png',full_page=True)
+    desktop.locator('#errorDialogClose').click()
+    desktop.unroute('**/command-center')
+    expected_failure[0]=False
+    desktop.locator('#ccRefresh').click()
+    expect(desktop.locator('#ccStatus')).to_contain_text('Odczyt:')
+    # Open Review and Production through the canonical actions.
+    desktop.locator('#ccReview [data-cc-view="dashboard"]').first.click()
+    expect(desktop.locator('#dashboardView')).to_be_visible()
+    desktop.locator('.nav[data-view="command"]:visible').click()
+    desktop.locator('#ccProduction [data-cc-view="content"]').first.click()
+    expect(desktop.locator('#productionBoard')).to_be_visible()
+    # Viewer state enforced server-side as well as disabled composer controls.
+    seed(env, '''
+from app import main
+from app.database import SessionLocal
+from app.models import WorkspaceMember
+from sqlalchemy import select
+with SessionLocal() as db:
+    member=db.scalar(select(WorkspaceMember).where(WorkspaceMember.workspace_id=='command_smoke'));member.role='viewer';db.commit()
+''')
+    mobile.locator('#ccRefresh').click()
+    expect(mobile.locator('#ccSubmit')).to_be_disabled()
+    expect(mobile.locator('#ccReceipt')).to_contain_text('Tylko odczyt')
+    assert mobile.request.post(base+f'/api/content-runs/{group}/cancel',data={}).status==404
+    assert mobile.request.get(base+'/api/posts?profile_id=command_a').json()==[]
+    # Inactive views stop the one aggregate poll; composer and diagnostics were preserved above.
+    aggregate_reads=[]
+    mobile.on('request',lambda request:aggregate_reads.append(request.url) if request.url.endswith('/command-center') else None)
+    mobile.evaluate("switchView('dashboard')")
+    mobile.wait_for_timeout(8500)
+    assert not aggregate_reads, aggregate_reads
+    assert not errors, errors
+    for page in pages:page.context.close()

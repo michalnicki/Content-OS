@@ -4,6 +4,7 @@ set -euo pipefail
 export PYTHONPATH="${PYTHONPATH:-.}"
 export DATABASE_URL="${DATABASE_URL:-sqlite:///./codex_preview.db}"
 export CONTENT_OS_AUTONOMY_ENABLED="false"
+export CONTENT_OS_PIPELINE_WORKER_ENABLED="false"
 export CONTENT_OS_AUTOPUBLISH_ENABLED="false"
 export CONTENT_OS_BACKGROUND_INDEX_ENABLED="false"
 export CONTENT_OS_MASTER_ARCHIVE_ENABLED="false"

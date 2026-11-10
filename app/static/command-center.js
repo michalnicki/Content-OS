@@ -1,0 +1,169 @@
+/* Workspace operational projection. No workflow state is synthesized in the browser. */
+(()=>{
+  const i18n=window.ContentOSI18n;
+  i18n.register('pl',{
+    'cc.scope':'Praca całego workspace. Wybór profilu w nagłówku nie filtruje zleceń.',
+    'cc.refresh':'Odśwież','cc.newRun':'Co chcesz przygotować?','cc.brief':'Opisz cel i kontekst',
+    'cc.profiles':'Profile docelowe (1–10)','cc.count':'Liczba łącznie (1–20)','cc.horizon':'Horyzont w dniach (1–90)',
+    'cc.output':'Rodzaj materiału','cc.start':'Data początkowa (opcjonalna)',
+    'cc.boundary':'Liczba dotyczy wszystkich profili łącznie. Gotowe kandydatury trafią do Review; skrypty i briefy do Produkcji. Zlecenie nie zatwierdza ani nie publikuje treści.',
+    'cc.create':'Przygotuj','cc.newRequest':'Nowe zlecenie','cc.attention':'Wymaga uwagi','cc.runs':'Aktywne i ostatnie zlecenia',
+    'cc.production':'Produkcja','cc.calendar':'Kalendarz · następne 14 dni','cc.autonomy':'Autonomia','cc.system':'System i połączenia',
+    'cc.research':'Ostatnie sygnały · 30 dni','cc.learnings':'Utrwalone wnioski','cc.noLearnings':'Brak jeszcze utrwalonych, zweryfikowanych wniosków. Dane wynikowe i feedback nie są automatycznie rekomendacją.',
+    'cc.loading':'Ładowanie danych workspace…','cc.error':'Nie udało się odświeżyć. Widoczne dane mogą być nieaktualne. Spróbuj ponownie.',
+    'cc.emptyRuns':'Brak Content Runs. Opisz pierwsze zlecenie powyżej.','cc.noAttention':'Brak otwartych blokad w pokazanym zakresie.',
+    'cc.noProduction':'Brak aktywnej produkcji.','cc.noResearch':'Brak zapisanych sygnałów z ostatnich 30 dni.',
+    'cc.noProfiles':'Brak aktywnych profili. Dodaj profil w Systemie.','cc.viewOnly':'Tylko odczyt — ta rola nie może tworzyć ani sterować zleceniami.',
+    'cc.open':'Otwórz','cc.diagnostics':'Diagnostyka','cc.pause':'Wstrzymaj','cc.resume':'Wznów','cc.cancel':'Anuluj',
+    'cc.running':'Sterowanie dostępne po zakończeniu synchronicznego etapu.',
+    'cc.progress':'{produced} przygotowanych · {ready} do Review / {total} zamówionych łącznie',
+    'cc.gaps':'Luki: {count}','cc.allocation':'{profile}: przydział {allocated}, gotowe {produced}, luki {gaps}',
+    'cc.reuse':'Potencjalne użycie między profilami: {potential} · wykonane: {executed} (wyłącznie planowanie)',
+    'cc.waiting':'{count} elementów czeka na decyzję','cc.productionTotal':'{count} materiałów w produkcji',
+    'cc.coverage':'{profile}: {scheduled} zaplanowanych, {approved} zatwierdzonych z datą',
+    'cc.noCoverage':'Brak zatwierdzonych materiałów z datą w tym horyzoncie.',
+    'cc.on':'Włączona','cc.off':'Wyłączona','cc.publishing':'Publikowanie','cc.replenish':'Uzupełnianie może rozpocząć się przy następnym cyklu workera.',
+    'cc.configOnly':'Konfiguracja, nie test połączenia ani jakości modelu.','cc.noProviders':'Brak skonfigurowanych połączeń dostawców.',
+    'cc.updated':'Odczyt: {date}','cc.created':'Zapisano zlecenie #{id}. Ponowienie używa tego samego klucza. Aby zlecić identyczną pracę ponownie, wybierz „Nowe zlecenie”.',
+    'cc.profileError':'Wybierz od 1 do 10 aktywnych profili.','cc.requestError':'Nie udało się zapisać zlecenia. Ponów z tym samym formularzem — klucz pozostanie bez zmian.',
+    'cc.controlError':'Nie udało się zmienić stanu zlecenia.','cc.storageError':'Nie można zachować bezpiecznego klucza żądania w przeglądarce. Włącz pamięć lokalną przed utworzeniem zlecenia.',
+    'cc.AUTONOMY_WAIT':'Uzupełnianie wstrzymane','cc.PLANNER_NOT_CONFIGURED':'Brak modelu planowania w konfiguracji','cc.confidence':'Pewność','cc.score':'Ocena','cc.RUN_GAP':'Brakujące wyniki zlecenia','cc.RUN_FAILED':'Etap zlecenia zakończył się błędem','cc.PRODUCTION_WAIT':'Produkcja wymaga działania','cc.PROVIDER_ATTENTION':'Połączenie wymaga uwagi','cc.PROFILE_REQUIRED':'Dodaj profil',
+    'cc.GLOBAL_DISABLED':'Autonomia globalnie wyłączona','cc.PROFILE_INACTIVE':'Profil nieaktywny','cc.POLICY_DISABLED':'Autonomia profilu wyłączona','cc.OUTSIDE_WORKER_SCOPE':'Poza zakresem workera','cc.ACTIVE_CYCLE':'Trwa już cykl','cc.COOLDOWN':'Przerwa między cyklami','cc.PLANNED_HORIZON_SUFFICIENT':'Zaplanowany horyzont osiąga próg workera',
+    'cc.SOCIAL_POST_CANDIDATE':'Kandydatura do Review','cc.SCRIPT':'Skrypt','cc.STORYBOARD':'Storyboard','cc.SHOT_LIST':'Lista ujęć','cc.PHOTO_BRIEF':'Brief zdjęciowy','cc.VIDEO_BRIEF':'Brief wideo','cc.VOICEOVER':'Tekst lektorski','cc.PRODUCTION_NOTES':'Notatki produkcyjne',
+    'cc.planner_model':'Model planowania','cc.vision_model':'Model Vision','cc.embedding_model':'Embedding','cc.scheduler_enabled':'Scheduler','cc.comfy_workflow':'Stały workflow Comfy','cc.comfy_output':'Folder wyników Comfy',
+    'cc.CALENDAR_CONTEXT_TRUNCATED':'Ograniczony zakres kontekstu kalendarza','cc.REUSE_EVIDENCE_TRUNCATED':'Ograniczony zakres dowodów ponownego użycia','cc.RELATIONSHIP_CHANGED':'Zmieniono zgodę między profilami','cc.COORDINATION_GAP':'Brak bezpiecznego terminu','cc.COORDINATION_ADJUSTED':'Proponowany termin dostosowano do kalendarza','cc.configured':'Skonfigurowano','cc.missing':'Brak konfiguracji','cc.limited':'Pokazano ograniczony zakres. Szczegóły w odpowiednim module.',
+    'cc.single':'Jeden profil','cc.multi':'Wiele profili','cc.pending':'Operacja w toku…','cc.unknownPublication':'Niejednoznaczne publikacje do uzgodnienia: {count}'
+  });
+  i18n.register('en',{
+    'cc.scope':'Workspace-wide work. The header profile selector does not filter runs.','cc.refresh':'Refresh',
+    'cc.newRun':'What would you like to prepare?','cc.brief':'Describe the goal and context','cc.profiles':'Target profiles (1–10)',
+    'cc.count':'Total outputs (1–20)','cc.horizon':'Horizon in days (1–90)','cc.output':'Output type','cc.start':'Start date (optional)',
+    'cc.boundary':'The count is shared across all profiles. Candidates go to Review; scripts and briefs go to Production. Creating a run does not approve or publish content.',
+    'cc.create':'Prepare','cc.newRequest':'New request','cc.attention':'Needs attention','cc.runs':'Active and recent runs',
+    'cc.production':'Production','cc.calendar':'Calendar · next 14 days','cc.autonomy':'Autonomy','cc.system':'System and connections',
+    'cc.research':'Recent signals · 30 days','cc.learnings':'Persisted learnings','cc.noLearnings':'No persisted validated learnings yet. Raw performance and feedback are not automatically recommendations.',
+    'cc.loading':'Loading workspace data…','cc.error':'Refresh failed. Displayed data may be stale. Please retry.',
+    'cc.emptyRuns':'No Content Runs. Describe your first request above.','cc.noAttention':'No open blockers in the displayed scope.',
+    'cc.noProduction':'No active production.','cc.noResearch':'No stored signals from the last 30 days.','cc.noProfiles':'No active profiles. Add one in System.',
+    'cc.viewOnly':'Read only — this role cannot create or control runs.','cc.open':'Open','cc.diagnostics':'Diagnostics',
+    'cc.pause':'Pause','cc.resume':'Resume','cc.cancel':'Cancel','cc.running':'Controls become available after the synchronous stage finishes.',
+    'cc.progress':'{produced} produced · {ready} Review-ready / {total} requested total','cc.gaps':'Gaps: {count}',
+    'cc.allocation':'{profile}: allocated {allocated}, produced {produced}, gaps {gaps}',
+    'cc.reuse':'Potential cross-profile reuse: {potential} · executed: {executed} (planning only)',
+    'cc.waiting':'{count} items await a decision','cc.productionTotal':'{count} production artifacts',
+    'cc.coverage':'{profile}: {scheduled} scheduled, {approved} approved with a date','cc.noCoverage':'No approved dated content in this horizon.',
+    'cc.on':'Enabled','cc.off':'Disabled','cc.publishing':'Publishing','cc.replenish':'Replenishment may begin at the next worker cycle.',
+    'cc.configOnly':'Configuration only, not a connection or model-quality test.','cc.noProviders':'No provider connections configured.',
+    'cc.updated':'Read: {date}','cc.created':'Run #{id} saved. Retry uses the same key. Choose “New request” to intentionally repeat identical work.',
+    'cc.profileError':'Select 1–10 active profiles.','cc.requestError':'Could not save the run. Retry with the same form to retain its request key.',
+    'cc.controlError':'Could not change the run state.','cc.storageError':'Cannot persist a safe request key. Enable local storage before creating a run.',
+    'cc.AUTONOMY_WAIT':'Replenishment paused','cc.PLANNER_NOT_CONFIGURED':'Planner model not configured','cc.confidence':'Confidence','cc.score':'Score','cc.RUN_GAP':'Missing run outputs','cc.RUN_FAILED':'Run stage failed','cc.PRODUCTION_WAIT':'Production needs action','cc.PROVIDER_ATTENTION':'Connection needs attention','cc.PROFILE_REQUIRED':'Add a profile',
+    'cc.GLOBAL_DISABLED':'Global autonomy disabled','cc.PROFILE_INACTIVE':'Profile inactive','cc.POLICY_DISABLED':'Profile autonomy disabled','cc.OUTSIDE_WORKER_SCOPE':'Outside worker scope','cc.ACTIVE_CYCLE':'Existing active cycle','cc.COOLDOWN':'Cycle cooldown','cc.PLANNED_HORIZON_SUFFICIENT':'Planned horizon meets worker threshold',
+    'cc.SOCIAL_POST_CANDIDATE':'Review candidate','cc.SCRIPT':'Script','cc.STORYBOARD':'Storyboard','cc.SHOT_LIST':'Shot list','cc.PHOTO_BRIEF':'Photo brief','cc.VIDEO_BRIEF':'Video brief','cc.VOICEOVER':'Voice-over text','cc.PRODUCTION_NOTES':'Production notes',
+    'cc.planner_model':'Planner model','cc.vision_model':'Vision model','cc.embedding_model':'Embedding','cc.scheduler_enabled':'Scheduler','cc.comfy_workflow':'Fixed Comfy workflow','cc.comfy_output':'Comfy output folder','cc.CALENDAR_CONTEXT_TRUNCATED':'Calendar context limited','cc.REUSE_EVIDENCE_TRUNCATED':'Reuse evidence limited','cc.RELATIONSHIP_CHANGED':'Profile permission changed','cc.COORDINATION_GAP':'No safe calendar time','cc.COORDINATION_ADJUSTED':'Proposed timing adjusted for calendar','cc.configured':'Configured','cc.missing':'Not configured',
+    'cc.limited':'A bounded selection is shown. Open the relevant module for details.','cc.single':'Single profile','cc.multi':'Multiple profiles','cc.pending':'Operation in progress…','cc.unknownPublication':'Ambiguous publications requiring reconciliation: {count}'
+  });
+  i18n.register('pl',{"cc.state.MEDIA_GAP": "Brak odpowiednich mediów", "cc.state.QUALITY_GAP": "Brak mediów spełniających QA", "cc.state.COPY_GAP": "Brak gotowego tekstu", "cc.state.NEW": "Nowe", "cc.state.QUEUED": "W kolejce", "cc.state.RUNNING": "W trakcie", "cc.state.PAUSED": "Wstrzymane", "cc.state.CANCELLED": "Anulowane", "cc.state.ERROR": "Zablokowane", "cc.state.DONE": "Zakończone", "cc.state.WAITING_FOR_HUMAN": "Czeka na decyzję", "cc.state.STRATEGY_READY": "Strategia gotowa", "cc.state.PLANNED": "Zaplanowane", "cc.state.STRATEGY": "Strategia", "cc.state.SESSION_PLAN": "Planowanie", "cc.state.CREATIVE_PLAN": "Plan treści", "cc.state.MEDIA_INDEX": "Indeksowanie mediów", "cc.state.MEDIA": "Dobór mediów", "cc.state.MEDIA_SELECT_OR_GENERATE": "Pozyskiwanie mediów", "cc.state.QUALITY": "Kontrola jakości", "cc.state.COPY": "Tekst", "cc.state.REVIEW": "Review", "cc.state.ARTIFACT_PLAN": "Przygotowanie materiałów", "cc.state.HUMAN_PRODUCTION": "Produkcja z udziałem człowieka", "cc.state.DRAFT": "Szkic", "cc.state.IDEA": "Pomysł", "cc.state.READY_FOR_APPROVAL": "Do zatwierdzenia produkcji", "cc.state.APPROVED": "Zatwierdzone", "cc.state.TO_PRODUCE": "Do nagrania / wykonania", "cc.state.IN_PRODUCTION": "W produkcji", "cc.state.MEDIA_RECEIVED": "Media otrzymane", "cc.state.EDITING": "W montażu", "cc.state.READY_FOR_REVIEW": "Gotowe do kontroli", "cc.state.QA_PENDING": "Czeka na QA", "cc.state.BLOCKED": "Zablokowane", "cc.state.PENDING": "W kolejce", "cc.state.WAITING_EXTERNAL": "Czeka na wynik zewnętrzny", "cc.state.FAILED": "Błąd", "cc.state.REJECTED": "Odrzucone", "cc.state.SCHEDULED": "Zaplanowane", "cc.state.ok": "Bez ostrzeżeń", "cc.state.warning": "Wymaga uwagi", "cc.state.error": "Błąd", "cc.state.degraded": "Ograniczone działanie", "cc.state.connected": "Połączono", "cc.state.reauth_required": "Połącz ponownie", "cc.state.expired": "Połączenie wygasło", "cc.state.disconnected": "Niepołączone", "cc.state.unknown": "Niezweryfikowane"});
+  i18n.register('en',{"cc.state.MEDIA_GAP": "Suitable media missing", "cc.state.QUALITY_GAP": "No media passed QA", "cc.state.COPY_GAP": "Copy missing", "cc.state.NEW": "New", "cc.state.QUEUED": "Queued", "cc.state.RUNNING": "Running", "cc.state.PAUSED": "Paused", "cc.state.CANCELLED": "Cancelled", "cc.state.ERROR": "Blocked", "cc.state.DONE": "Done", "cc.state.WAITING_FOR_HUMAN": "Waiting for decision", "cc.state.STRATEGY_READY": "Strategy ready", "cc.state.PLANNED": "Planned", "cc.state.STRATEGY": "Strategy", "cc.state.SESSION_PLAN": "Planning", "cc.state.CREATIVE_PLAN": "Creative plan", "cc.state.MEDIA_INDEX": "Media indexing", "cc.state.MEDIA": "Media selection", "cc.state.MEDIA_SELECT_OR_GENERATE": "Media acquisition", "cc.state.QUALITY": "Quality checks", "cc.state.COPY": "Copy", "cc.state.REVIEW": "Review", "cc.state.ARTIFACT_PLAN": "Preparing artifacts", "cc.state.HUMAN_PRODUCTION": "Human production", "cc.state.DRAFT": "Draft", "cc.state.IDEA": "Idea", "cc.state.READY_FOR_APPROVAL": "Production approval", "cc.state.APPROVED": "Approved", "cc.state.TO_PRODUCE": "Record / produce", "cc.state.IN_PRODUCTION": "In production", "cc.state.MEDIA_RECEIVED": "Media received", "cc.state.EDITING": "Editing", "cc.state.READY_FOR_REVIEW": "Ready for quality checks", "cc.state.QA_PENDING": "Waiting for QA", "cc.state.BLOCKED": "Blocked", "cc.state.PENDING": "Queued", "cc.state.WAITING_EXTERNAL": "Waiting for external result", "cc.state.FAILED": "Failed", "cc.state.REJECTED": "Rejected", "cc.state.SCHEDULED": "Scheduled", "cc.state.ok": "No warnings", "cc.state.warning": "Needs attention", "cc.state.error": "Error", "cc.state.degraded": "Degraded", "cc.state.connected": "Connected", "cc.state.reauth_required": "Reconnect", "cc.state.expired": "Connection expired", "cc.state.disconnected": "Disconnected", "cc.state.unknown": "Unverified"});
+  const $=id=>document.getElementById(id), t=(k,v)=>i18n.t('cc.'+k,v), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const sections=['Attention','Runs','Review','Production','Calendar','Autonomy','System','Research','Learnings'];
+  const outputs=['SOCIAL_POST_CANDIDATE','SCRIPT','STORYBOARD','SHOT_LIST','PHOTO_BRIEF','VIDEO_BRIEF','VOICEOVER','PRODUCTION_NOTES'];
+  let timer=null, busy=false, submitting=false, workspace='', data=null, draft=null, failed=false;
+  const c=()=>window.contentOS, active=()=>$('commandView')?.classList.contains('active')&&document.visibilityState!=='hidden';
+  const storageKey=()=>`contentos:command:${workspace}`;
+  const label=value=>{const key='state.'+value;const text=t(key);return text==='cc.'+key?String(value||''):text;};
+  const date=value=>value?new Intl.DateTimeFormat(i18n.getLocale(),{dateStyle:'short',timeStyle:'short'}).format(new Date(/[zZ]$|[+-]\d\d:\d\d$/.test(value)?value:value+'Z')):'';
+  const row=html=>`<div class="cc-row">${html}</div>`, empty=k=>`<p class="cc-muted">${esc(t(k))}</p>`;
+  const link=(view,profile,run)=>`<button class="button secondary" type="button" data-cc-view="${esc(view)}" ${profile?`data-cc-profile="${esc(profile)}"`:''} ${run?`data-cc-run-target="${run}"`:''}>${esc(t('open'))}</button>`;
+  function translate(){
+    document.querySelectorAll('[data-cc-text]').forEach(el=>el.textContent=t(el.dataset.ccText));
+    const selected=$('ccOutput').value;
+    $('ccOutput').innerHTML=outputs.map(o=>`<option value="${o}">${esc(t(o))}</option>`).join('');
+    if(selected)$('ccOutput').value=selected;
+  }
+  function targets(){
+    const selected=new Set(draft?.payload?.target_profile_ids||[c().state.profileId]);
+    const profiles=data.workspace.profiles.filter(p=>p.active);
+    $('ccProfiles').innerHTML=profiles.length?profiles.map(p=>`<label><input type="checkbox" value="${esc(p.id)}" ${selected.has(p.id)?'checked':''}>${esc(p.name)}</label>`).join(''):empty('noProfiles');
+  }
+  function restore(){
+    draft=null;try{draft=JSON.parse(localStorage.getItem(storageKey())||'null');}catch(_){}
+    if(draft?.payload){const p=draft.payload;$('ccBrief').value=p.brief;$('ccCount').value=p.target_count;$('ccHorizon').value=p.horizon_days;$('ccOutput').value=p.output_type;$('ccStart').value=p.start_date||'';}
+    else {$('ccBrief').value='';$('ccStart').value='';}
+    $('ccReceipt').textContent='';targets();
+  }
+  function render(){
+    const name=id=>data.workspace.profiles.find(p=>p.id===id)?.name||id;
+    const expanded=new Set([...$('ccRuns').querySelectorAll('details[open]')].map(el=>el.dataset.run));
+    $('ccAttention').innerHTML=data.blockers.items.map(b=>row(`<div class="cc-warning"><strong>${esc(t(b.code))}</strong><p>${esc(b.title||'')} ${b.run_id?'#'+b.run_id:''} ${esc(b.profile_id?name(b.profile_id):(b.profile_ids||[]).map(name).join(', '))}</p><p>${esc(b.reason||label(b.state)||(b.reasons||[]).map(r=>t(r)).join(' · ')||(b.states||[]).map(label).join(' · '))} ${b.count!=null?esc(t('gaps',{count:b.count})):''}</p>${link(b.action,b.profile_id,b.run_id)}</div>`)).join('')||empty('noAttention');
+    $('ccRuns').innerHTML=data.content_runs.items.map(r=>`<section class="cc-run" data-run-id="${r.id}"><header><strong>#${r.id} · ${esc(r.brief)}</strong><span>${esc(label(r.status))} · ${esc(label(r.current_stage))}</span></header><p>${esc(t(r.target_profile_ids.length>1?'multi':'single'))} · ${esc(r.target_profile_ids.map(name).join(', '))} · ${esc(t(r.output_type))}</p><p>${esc(t('progress',{produced:r.produced,ready:r.review_ready,total:r.requested_count}))} · ${esc(t('gaps',{count:r.gap_count}))}</p>${r.calendar_warnings?.length?`<p class="cc-warning">${esc(r.calendar_warnings.map(w=>t(w.code)+(w.profile_id?' · '+name(w.profile_id):'')).join(' · '))}</p>`:''}<p class="cc-muted">${esc(t('reuse',r.reuse))}</p>${r.per_profile.map(p=>row(esc(t('allocation',{profile:name(p.profile_id),allocated:p.allocated,produced:p.produced,gaps:p.gap_count})))).join('')}<p class="cc-muted">${esc(date(r.created_at))} → ${esc(date(r.updated_at))}</p><div class="cc-actions">${r.controls.map(a=>`<button type="button" class="button secondary" data-cc-control="${a}" data-run="${r.id}" ${data.can_mutate?'':'disabled'}>${esc(t(a))}</button>`).join('')}</div>${r.controls_blocked?empty('running'):''}<details data-run="${r.id}" ${expanded.has(String(r.id))?'open':''}><summary>${esc(t('diagnostics'))}</summary><p>${esc(t('reuse',r.reuse))}</p><pre>${esc(JSON.stringify({calendar_warnings:r.calendar_warnings,workload:r.workload,per_profile:r.per_profile,errors:r.errors,gaps:r.gaps,jobs:r.diagnostics},null,2))}</pre></details></section>`).join('')||empty('emptyRuns');
+    $('ccReview').innerHTML=`<p>${esc(t('waiting',{count:data.review.waiting}))}</p>`+data.review.profiles.filter(p=>p.waiting).map(p=>row(`${esc(name(p.profile_id))}: ${p.waiting} ${link('dashboard',p.profile_id)}`)).join('')+link('dashboard');
+    $('ccProduction').innerHTML=(data.production.total?`<p>${esc(t('productionTotal',{count:data.production.total}))}</p>`+Object.entries(data.production.by_status).map(([s,n])=>`<span>${esc(label(s))}: ${n} · </span>`).join('')+data.production.items.map(a=>row(`<strong>${esc(a.title)}</strong><p>${esc(name(a.profile_id))} · ${esc(t(a.artifact_type))} · ${esc(label(a.status))}</p><p>${esc(a.blocker||a.generation?.error||'')}</p>${a.generation?`<small>${esc(label(a.generation.status))} · ${esc(a.generation.phase)}</small>`:''}${link('content',a.profile_id)}`)).join(''):empty('noProduction'))+link('content');
+    $('ccCalendar').innerHTML=data.calendar.profiles.map(p=>row(esc(t('coverage',{profile:name(p.profile_id),...p}))+(p.total?'':empty('noCoverage'))+link('calendar',p.profile_id))).join('')||empty('noProfiles');
+    $('ccAutonomy').innerHTML=`<p>${esc(t(data.autonomy.global_enabled?'on':'off'))}</p>`+data.autonomy.profiles.map(p=>row(`<strong>${esc(name(p.profile_id))}</strong><p>${esc(t('autonomy'))}: ${esc(t(p.autonomy_enabled?'on':'off'))} · ${esc(t('publishing'))}: ${esc(t(p.publishing_enabled?'on':'off'))}</p><p>${esc(p.reasons.map(r=>t(r)).join(' · ')||t('replenish'))}</p>${link('settings',p.profile_id)}`)).join('');
+    $('ccSystem').innerHTML=`<p>${esc(label(data.system.state))}</p>`+empty('configOnly')+Object.entries(data.system.configuration).map(([k,v])=>row(`${esc(t(k))}: ${esc(t(k==='scheduler_enabled'?(v?'on':'off'):(v?'configured':'missing')))}`)).join('')+(data.provider_connections.length?data.provider_connections.map(p=>row(`${esc(p.provider)} · ${esc(name(p.profile_id))} · ${esc(label(p.status))}<p>${esc(p.last_error)}</p>${link('settings',p.profile_id)}`)).join(''):empty('noProviders'))+(data.system.publication_unknown?`<p class="cc-error">${esc(t('unknownPublication',{count:data.system.publication_unknown}))}</p>`:'')+link('settings');
+    $('ccResearch').innerHTML=data.research.items.map(s=>row(`<strong>${esc(s.topic)}</strong><p>${esc(name(s.profile_id))} · ${esc(s.source)} · ${esc(date(s.observed_at))}</p><small>${s.confidence!=null?esc(t('confidence'))+': '+esc(s.confidence):''} ${s.score!=null?esc(t('score'))+': '+esc(s.score):''}</small>`)).join('')||empty('noResearch');
+    $('ccLearnings').innerHTML=empty('noLearnings');
+    $('ccStatus').textContent=t('updated',{date:date(data.refreshed_at)})+' · '+t('limited');$('ccStatus').classList.remove('cc-error');
+    $('ccSubmit').disabled=!data.can_mutate||submitting||!data.workspace.profiles.some(p=>p.active);
+    if(!data.can_mutate)$('ccReceipt').textContent=t('viewOnly');
+  }
+  async function refresh(manual=false){
+    clearTimeout(timer);if(!active()||busy||!c()?.state.workspaceId)return;
+    busy=true;const requestedWorkspace=c().state.workspaceId;
+    if(requestedWorkspace!==workspace){$('ccProfiles').innerHTML=empty('loading');$('ccSubmit').disabled=true;}
+    if(!data)sections.forEach(s=>$('cc'+s).innerHTML=empty('loading'));
+    $('commandView').setAttribute('aria-busy','true');
+    try{
+      const next=await c().api(`/api/workspaces/${encodeURIComponent(requestedWorkspace)}/command-center`);
+      if(c().state.workspaceId!==requestedWorkspace)return;
+      const changed=workspace!==requestedWorkspace;workspace=requestedWorkspace;data=next;
+      if(changed)restore();render();failed=false;
+    }catch(error){
+      $('ccStatus').textContent=t('error');$('ccStatus').classList.add('cc-error');
+      if(!data)sections.forEach(s=>$('cc'+s).innerHTML=`<p class="cc-error">${esc(t('error'))}</p>`);
+      if(!failed||manual)window.showError(error,{title:t('error'),context:'Command Center'});failed=true;
+    }finally{busy=false;$('commandView').setAttribute('aria-busy','false');if(active())timer=setTimeout(refresh,8000);}
+  }
+  $('ccForm').addEventListener('submit',async event=>{
+    event.preventDefault();if(submitting||!data?.can_mutate)return;
+    submitting=true;$('ccSubmit').disabled=true;
+    try{
+      const ids=[...$('ccProfiles').querySelectorAll('input:checked')].map(el=>el.value).sort();
+      if(ids.length<1||ids.length>10)throw new Error(t('profileError'));
+      const payload={target_profile_ids:ids,brief:$('ccBrief').value.trim(),target_count:Number($('ccCount').value),horizon_days:Number($('ccHorizon').value),output_type:$('ccOutput').value};
+      if($('ccStart').value)payload.start_date=$('ccStart').value;
+      const signature=JSON.stringify(payload);
+      if(draft?.signature!==signature)draft={signature,key:'command-'+crypto.randomUUID(),payload};
+      try{localStorage.setItem(storageKey(),JSON.stringify(draft));}catch(_){throw new Error(t('storageError'));}
+      $('ccReceipt').textContent=t('pending');
+      const result=await c().api('/api/content-runs',{method:'POST',body:JSON.stringify({...payload,request_key:draft.key})});
+      $('ccReceipt').textContent=t('created',{id:result.id});await refresh();
+    }catch(error){$('ccReceipt').textContent=t('requestError');window.showError(error,{title:t('requestError'),context:'Command Center'});}
+    finally{submitting=false;$('ccSubmit').disabled=!data?.can_mutate;}
+  });
+  $('ccNew').addEventListener('click',()=>{if(submitting)return;draft=null;try{localStorage.removeItem(storageKey());}catch(_){}$('ccReceipt').textContent='';});
+  $('ccRefresh').addEventListener('click',()=>refresh(true));
+  $('commandView').addEventListener('click',async event=>{
+    const button=event.target.closest('button');if(!button)return;
+    if(button.dataset.ccView){
+      if(button.dataset.ccProfile&&button.dataset.ccProfile!==c().state.profileId){$('profileSelect').value=button.dataset.ccProfile;$('profileSelect').dispatchEvent(new Event('change'));}
+      c().switchView(button.dataset.ccView);
+      if(button.dataset.ccRunTarget){
+        const card=$('ccRuns').querySelector(`[data-run-id="${button.dataset.ccRunTarget}"]`);
+        if(card){card.querySelector('details').open=true;card.scrollIntoView({block:'start',behavior:'smooth'});}
+      }
+    }
+    if(button.dataset.ccControl){
+      button.disabled=true;
+      try{await c().api(`/api/content-runs/${button.dataset.run}/${button.dataset.ccControl}`,{method:'POST'});await refresh();}
+      catch(error){window.showError(error,{title:t('controlError'),context:'Command Center'});button.disabled=false;}
+    }
+  });
+  const activate=()=>{clearTimeout(timer);if(active())refresh();};
+  window.addEventListener('contentos:viewchange',activate);
+  window.addEventListener('contentos:workspacechange',()=>{if(c().state.workspaceId!==workspace){data=null;}activate();});
+  document.addEventListener('visibilitychange',activate);
+  window.addEventListener('contentos:localechange',()=>{translate();if(data)render();});
+  translate();activate();
+})();
