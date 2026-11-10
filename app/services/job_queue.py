@@ -33,7 +33,17 @@ def claim_next(db:Session,workspace_id:str|None=None,operator_only:bool=False)->
         PipelineJob.status=="PENDING",
         (PipelineJob.not_before.is_(None)) | (PipelineJob.not_before<=now)
     ).order_by(PipelineJob.priority.asc(),PipelineJob.created_at.asc()).limit(100)).all()
+    waiting=db.scalars(select(PipelineJob).where(PipelineJob.status=='WAITING_EXTERNAL',PipelineJob.job_type=='MEDIA_SELECT_OR_GENERATE')).all()
+    def mode_of(job):
+        try:value=json.loads(job.payload_json or '{}')
+        except (ValueError,TypeError):return None
+        return value.get('mode') if isinstance(value,dict) else None
+    waiting_modes=[mode_of(j) for j in waiting]
     for job in candidates:
+        candidate_mode=mode_of(job) if job.job_type=='MEDIA_SELECT_OR_GENERATE' else None
+        # E3 shares the existing single local GPU, including across production sessions.
+        if 'identity_still' in waiting_modes or (candidate_mode=='identity_still' and any(m in {'fixed_comfy_session','fixed_comfy_workflow'} for m in waiting_modes)):
+            continue
         session=db.get(ContentSession,job.session_id)
         if session.status in {"PAUSED", "CANCELLED"}:
             continue
@@ -86,7 +96,13 @@ def fail(db:Session,job:PipelineJob,error:str,retry_delay_seconds:int=60,termina
     except (ValueError,TypeError):
         payload={};terminal=True
     if not isinstance(payload,dict):payload={};terminal=True
-    ambiguous_generation=session.kind=="content_run" and payload.get("mode") in {"fixed_comfy_session","fixed_comfy_workflow"}
+    progress={}
+    if payload.get('mode')=='identity_still':
+        try:progress=json.loads(job.result_json or '{}')
+        except (ValueError,TypeError):terminal=True
+        if not isinstance(progress,dict):progress={};terminal=True
+    identity_ambiguous=payload.get('mode')=='identity_still' and progress.get('phase') in {'SUBMITTING','UNKNOWN','SUBMITTED','ASSET_COMMITTED'}
+    ambiguous_generation=session.kind=="content_run" and (payload.get("mode") in {"fixed_comfy_session","fixed_comfy_workflow"} or identity_ambiguous)
     if job.attempts<job.max_attempts and not ambiguous_generation and not terminal:
         job.status="PENDING";job.not_before=datetime.utcnow()+timedelta(seconds=min(3600,retry_delay_seconds*2**max(0,job.attempts-1)))
     else:

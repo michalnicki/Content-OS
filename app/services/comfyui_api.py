@@ -102,3 +102,17 @@ def fetch_output(info: dict[str, Any]) -> bytes:
     r = httpx.get(f"{base_url()}/view", params=params, timeout=60)
     r.raise_for_status()
     return r.content
+
+
+def upload_identity_reference(content: bytes, workspace_id: str, digest: str) -> str:
+    """Idempotent content-addressed input upload; never a browser-supplied file path."""
+    import hashlib
+    name=f'identity-{digest}.png'
+    subfolder='content_os_identity/'+hashlib.sha256(workspace_id.encode()).hexdigest()[:20]
+    response=httpx.post(base_url()+'/upload/image',files={'image':(name,content,'image/png')},
+                        data={'type':'input','subfolder':subfolder,'overwrite':'true'},timeout=60)
+    response.raise_for_status()
+    receipt=response.json()
+    if receipt.get('name')!=name or receipt.get('subfolder')!=subfolder:
+        raise ValueError('Comfy reference upload receipt does not match its content-addressed key')
+    return subfolder+'/'+name

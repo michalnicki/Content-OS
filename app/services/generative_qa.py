@@ -55,8 +55,13 @@ def assess_generated(asset,profile_description:str="")->dict[str,Any]:
         },
         {"type":"image_url","image_url":{"url":_data_url(candidate)}},
     ]
+    try:tags=json.loads(asset.tags or '{}')
+    except (ValueError,TypeError):tags={}
+    canonical=tags.get('generation',{}).get('identity') if isinstance(tags,dict) and isinstance(tags.get('generation',{}),dict) else None
     reference_path=None
-    if cfg["identity_reference"]:
+    if canonical:
+        content[0]['text']+=' This Asset has canonical identity provenance, not verified similarity. Set identity_score to null; this call verifies visual quality only.'
+    if cfg["identity_reference"] and not canonical:
         ref=Path(cfg["identity_reference"])
         if ref.is_file():
             reference_path=ref
@@ -96,7 +101,7 @@ def assess_generated(asset,profile_description:str="")->dict[str,Any]:
     anatomy=float(data["anatomy_score"])
     clean=float(data["artifact_cleanliness_score"])
     realism=float(data["realism_score"])
-    identity_value=float(identity) if identity is not None else None
+    identity_value=float(identity) if identity is not None and not canonical else None
     weights=[(anatomy,0.32),(clean,0.28),(realism,0.24)]
     if identity_value is not None:
         weights.append((identity_value,0.16))
@@ -119,6 +124,7 @@ def assess_generated(asset,profile_description:str="")->dict[str,Any]:
         "realism_score":round(realism,1),
         "identity_score":round(identity_value,1) if identity_value is not None else None,
         "identity_reference_used":bool(reference_path),
+        "identity_validation":"NOT_VALIDATED" if canonical else "LEGACY_VISUAL_EVIDENCE_ONLY",
         "reject_reasons":[str(x)[:300] for x in reasons[:12]],
         "notes":str(data.get("notes") or "")[:1200],
     }

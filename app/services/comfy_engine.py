@@ -171,9 +171,9 @@ def render_template(
     width: int | None = None,
     height: int | None = None,
     inputs: dict[str, str | int | float | bool] | None = None,
+    _frozen_template: dict | None = None,
 ) -> dict[str, Any]:
-    path = _template_path(template_id)
-    base = copy.deepcopy(_load(path))
+    base = copy.deepcopy(_frozen_template if _frozen_template is not None else _load(_template_path(template_id)))
     # A manual generation must consume the current request, never a hard-coded
     # prompt left in a locally edited workflow export.
     if "POSITIVE_PROMPT" not in _tokens(base):
@@ -218,6 +218,7 @@ def submit(
     inputs: dict[str, str | int | float | bool] | None = None,
     client_id: str | None = None,
     manual_limits: bool = False,
+    _frozen_template: dict | None = None,
 ) -> dict[str, Any]:
     workflow = render_template(
         template_id,
@@ -228,6 +229,7 @@ def submit(
         width=width,
         height=height,
         inputs=inputs,
+        _frozen_template=_frozen_template,
     )
     if manual_limits:
         # Local GPU guardrails are enforced on the actual rendered graph.
@@ -246,7 +248,7 @@ def submit(
                 raise ValueError("Limit ręcznej generacji: maksymalnie 2 obrazy na zadanie.")
     # Keep a local snapshot of exactly what was submitted, rather than assuming
     # the requested text was rendered unchanged by the workflow.
-    template = _load(_template_path(template_id))
+    template = _frozen_template if _frozen_template is not None else _load(_template_path(template_id))
     def rendered_prompt(slot: str) -> str:
         texts = []
         for node_id, node in template.items():
@@ -340,12 +342,16 @@ def collect_to_library(
     profile_id: str,
     prompt_id: str,
     template_id: str = "",
+    generation_metadata: dict | None = None,
+    single_image: bool = False,
 ) -> dict[str, Any]:
     state = inspect(prompt_id)
     outputs = state["outputs"]
     if not outputs:
         return {**state, "registered_assets": []}
 
+    if single_image and (len(outputs)!=1 or outputs[0].get('kind')!='images' or Path(outputs[0]['filename']).suffix.lower() not in IMAGE_EXTS):
+        raise ValueError('Identity still workflow must return exactly one image')
     target = (generated_dir() / profile_id / prompt_id).resolve()
     target.mkdir(parents=True, exist_ok=True)
     root = generated_dir().resolve()
@@ -357,6 +363,10 @@ def collect_to_library(
         dest = (target / filename).resolve()
         dest.relative_to(root)
         payload = comfyui_api.fetch_output(info)
+        if generation_metadata and dest.exists():
+            import hashlib
+            if sha256_file(dest)!=hashlib.sha256(payload).hexdigest():
+                raise ValueError('Committed Comfy output bytes changed; preserve the existing Asset and reconcile')
         part = dest.with_suffix(dest.suffix + ".part")
         part.write_bytes(payload)
         part.replace(dest)
@@ -384,6 +394,15 @@ def collect_to_library(
             },
         }
 
+        if generation_metadata:
+            metadata['generation'].update(generation_metadata)
+            if asset:
+                previous=json.loads(asset.tags or '{}')
+                previous=previous.get('generation',{}) if isinstance(previous,dict) else {}
+                if previous.get('fingerprint')!=generation_metadata.get('fingerprint'):
+                    raise ValueError('Output collides with another Asset generation; reconcile rather than overwrite provenance')
+                registered.append({'id':asset.id,'filename':asset.filename,'media_type':asset.media_type,'source':asset.source,'path':asset.path})
+                continue
         if not asset:
             suffix = dest.suffix.lower()
             media_type = "video" if suffix in VIDEO_EXTS else "image"

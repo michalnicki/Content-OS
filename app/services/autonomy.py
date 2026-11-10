@@ -101,7 +101,11 @@ def collect_external(db:Session,limit:int=4,workspace_id:str|None=None,operator_
             old={}
             try:old=json.loads(job.result_json or "{}")
             except Exception:pass
-            result=comfy_collector.collect_generated_assets(db,job)
+            from . import identity_stills
+            if json.loads(job.payload_json or '{}').get('mode')=='identity_still':
+                result=identity_stills.collect(db,job)
+                old=json.loads(job.result_json)
+            else:result=comfy_collector.collect_generated_assets(db,job)
             if result.get("ready_for_quality"):
                 other_media=db.scalar(select(PipelineJob.id).where(
                     PipelineJob.session_id==job.session_id,

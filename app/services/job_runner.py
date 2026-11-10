@@ -254,7 +254,7 @@ def run_job(db:Session,job:PipelineJob)->dict:
         elif job.job_type=="MEDIA":result=_run_media_stage(db,job)
         elif job.job_type=="MEDIA_SELECT_OR_GENERATE":
             result=media_worker.execute_media_job(db,job)
-            if result.get("mode") in {"fixed_comfy_workflow","fixed_comfy_session"}:
+            if result.get("mode") in {"fixed_comfy_workflow","fixed_comfy_session","identity_still"}:
                 job.status="WAITING_EXTERNAL"
                 if result.get("mode")=="fixed_comfy_workflow":
                     job.result_json=json.dumps(result,ensure_ascii=False)

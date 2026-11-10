@@ -124,7 +124,8 @@ def serialize(db,row):
     assets=[db.get(Asset,link.asset_id) for link in links]
     slot=db.get(EditorialSlot,row.slot_id) if row.slot_id else None
     profile=db.get(Profile,row.profile_id)
-    return dict(id=row.id,workspace_id=row.workspace_id,profile_id=row.profile_id,profile_name=profile.name,
+    from . import identity_stills
+    return dict(**identity_stills.describe(db,row),id=row.id,workspace_id=row.workspace_id,profile_id=row.profile_id,profile_name=profile.name,
         content_item_id=row.content_item_id,campaign_id=item.campaign_id,session_id=item.session_id,
         parent_id=row.parent_id,slot_id=row.slot_id,artifact_key=row.artifact_key,artifact_type=row.artifact_type,
         title=row.title,payload=json.loads(row.payload_json),production_spec=json.loads(row.production_spec_json),
@@ -298,7 +299,7 @@ def handoff(db,context,row,request:ReviewHandoff):
 
 def sync_review(db,session_id):
     rows=db.scalars(select(ProductionArtifact).join(EditorialSlot,EditorialSlot.id==ProductionArtifact.slot_id)
-        .where(EditorialSlot.session_id==session_id,ProductionArtifact.status=='QA_PENDING')).all()
+        .where(EditorialSlot.session_id==session_id,ProductionArtifact.status.in_(['QA_PENDING','IN_PRODUCTION']))).all()
     for row in rows:
         slot=db.get(EditorialSlot,row.slot_id)
         if slot.status=='WAITING_FOR_HUMAN':
@@ -306,9 +307,10 @@ def sync_review(db,session_id):
             _event(db,row,None,'QA_REVIEW_READY',{'slot_id':slot.id})
         elif slot.status.endswith('_GAP'):
             failures=db.scalars(select(PipelineJob).where(PipelineJob.session_id==session_id,PipelineJob.status=='FAILED')).all()
-            if failures:
+            jobs=db.scalars(select(PipelineJob).where(PipelineJob.session_id==session_id)).all()
+            if failures or all(j.status in {'DONE','FAILED','CANCELLED'} for j in jobs):
                 row.status='BLOCKED';row.revision+=1
-                row.blocker='; '.join(j.error for j in failures)[:2000]
+                row.blocker='; '.join(j.error for j in failures)[:2000] or 'QA rejected final media; inspect quality receipts before a new production attempt'
                 _event(db,row,None,'QA_BLOCKED',{'slot_id':slot.id,'error':row.blocker})
     db.commit()
 

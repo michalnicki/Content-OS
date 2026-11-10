@@ -8,6 +8,9 @@ from . import media_intelligence, prompt_agent, comfy_workflow, lmstudio_manager
 
 def execute_media_job(db: Session, job: PipelineJob) -> dict:
     payload = json.loads(job.payload_json or "{}")
+    if payload.get("mode")=="identity_still":
+        from . import identity_stills
+        return identity_stills.execute(db,job)
     profile = db.get(Profile, job.profile_id)
     if not profile:
         raise RuntimeError(f"Brak profilu {job.profile_id}")
