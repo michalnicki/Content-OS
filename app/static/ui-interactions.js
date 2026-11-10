@@ -173,17 +173,14 @@
     const app=window.contentOS;if(!app?.state?.profileId)return;
     editingProfileId=app.state.profileId;
     const profile=app.state.profiles.find(p=>p.id===editingProfileId);
-    const modal=editorEl('profileEditorModal');if(!modal)return;
+    window.switchView?.('brand');
     editorEl('profileEditorProfileName').textContent=profile?.name||editingProfileId;
     editorEl('profileEditorProfileType').textContent=profile?.profile_type||'brand';
     editorEl('profileEditorProfileDescription').textContent=profile?.description||'Brak opisu profilu';
     editorEl('profileEditorStatus').textContent='Ładuję Brand Kit…';
-    modal.classList.add('open');
-    modal.setAttribute('aria-hidden','false');
-    document.body.style.overflow='hidden';
     let kit=brandDefaults();
-    try{kit={...kit,...await app.api('/api/profiles/'+encodeURIComponent(editingProfileId)+'/brand-kit')};}
-    catch(error){window.showError?.(error,{title:'Nie udało się wczytać Brand Kit',context:'Edycja profilu'});}
+    try{kit={...kit,...await app.api('/api/profiles/'+encodeURIComponent(editingProfileId)+'/brand-kit');}
+    catch(error){window.showError?.(error,{title:'Nie udało się wczytać Brand Kit',context:'Brand'});}
     if(app.state.profileId!==editingProfileId)return;
     const map={
       profileEditorCategory:'category',profileEditorWebsite:'website_url',profileEditorTagline:'tagline',
@@ -192,16 +189,13 @@
       profileEditorVoice:'brand_voice',profileEditorLogo:'logo_path'
     };
     for(const [id,key] of Object.entries(map)){const el=editorEl(id);if(el)el.value=kit[key]??'';}
-    editorEl('profileEditorStatus').textContent='Zmiany dotyczą Brand Kit tego profilu.';
+    editorEl('profileEditorStatus').textContent='Brand Kit aktywnego profilu.';
     syncBrandPreview();
   }
 
   function closeProfileEditor(){
-    const modal=editorEl('profileEditorModal');
-    modal?.classList.remove('open');
-    modal?.setAttribute('aria-hidden','true');
-    document.body.style.overflow='';
     editingProfileId='';
+    window.switchView?.(localStorage.getItem('contentos.ui.previousNonBrand')||'dashboard');
   }
 
   async function saveProfileEditor(){
@@ -228,10 +222,9 @@
       editorEl('profileEditorStatus').textContent='Brand Kit zapisany.';
       window.ContentOSShell?.sync?.(true);
       app.toast?.('Brand Kit zapisany');
-      setTimeout(closeProfileEditor,450);
     }catch(error){
       editorEl('profileEditorStatus').textContent='Nie udało się zapisać.';
-      window.showError?.(error,{title:'Nie udało się zapisać Brand Kit',context:'Edycja profilu'});
+      window.showError?.(error,{title:'Nie udało się zapisać Brand Kit',context:'Brand'});
     }finally{button.disabled=false;}
   }
 
@@ -239,12 +232,11 @@
     $('#editProfileBtn')?.addEventListener('click',openProfileEditor);
     $('#profileEditorClose')?.addEventListener('click',closeProfileEditor);
     $('#profileEditorCancel')?.addEventListener('click',closeProfileEditor);
-    $('#profileEditorBackdrop')?.addEventListener('click',closeProfileEditor);
     $('#profileEditorSave')?.addEventListener('click',saveProfileEditor);
-    $$('#profileEditorModal input,#profileEditorModal textarea').forEach(el=>el.addEventListener('input',syncBrandPreview));
+    $('#brandView input,#brandView textarea').forEach(el=>el.addEventListener('input',syncBrandPreview));
     window.addEventListener('keydown',event=>{
       if(event.key!=='Escape')return;
-      if($('#profileEditorModal')?.classList.contains('open'))closeProfileEditor();
+      if($('#brandView')?.classList.contains('active'))closeProfileEditor();
       else if($('#libraryDetailPane')?.classList.contains('library-focus-mode'))closeLibraryFocus();
     });
   }
