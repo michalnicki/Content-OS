@@ -224,6 +224,8 @@ AI and human operations should call the same editing primitives where possible:
 
 "AI Edit" should create a proposed editable timeline, not a flattened render.
 
+Future reusable performance/video templates, Descript-like editable caption templates, timing invariants and Font Registry requirements are recorded in `docs/FUTURE_MEDIA_PRODUCTION_TEMPLATES.md`. They remain outside the current Rolling Autonomy milestone and should be implemented only after the structured VideoProject/timeline foundation exists.
+
 Possible AI Edit profiles:
 
 - Dynamic Reel;
