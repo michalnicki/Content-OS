@@ -89,7 +89,7 @@ function renderCurrentReview(){
                 '<span>'+esc(group.platform||"instagram")+' · '+esc(group.format||"photo")+' · '+esc(group.content_tier||"STANDARD")+' · '+esc(when)+'</span>'+
               '</div><span class="pill">'+(option.score==null?'Ocena ręczna':'QA '+Math.round(option.score*100)+'/100')+'</span></div>'+
               (group.options.length>1?'<div class="review-variants"><div class="review-subhead"><span>Warianty</span><small>'+group.options.length+' propozycje</small></div>'+variants+'</div>':'')+
-              '<div class="review-subhead"><span>Copy</span><small>możesz edytować przed akceptacją</small></div>'+
+              '<div class="review-subhead"><span>Copy</span><button type="button" class="review-copy-assist" onclick="openCopyChat()">Warianty AI</button></div>'+
               '<div class="review-copy">'+esc(option.caption||"Brak copy")+'</div>'+
               '<textarea id="reviewCopyEditor" class="review-copy-editor" maxlength="20000">'+esc(option.caption||"")+'</textarea>'+
               optionRationale+

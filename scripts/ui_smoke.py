@@ -198,6 +198,7 @@ try:
             operator.evaluate("refresh()")
             operator.evaluate("id => { reviewPosition=reviewItems.findIndex(g => g.manual_post_id===id);renderCurrentReview(); }",review_post_id)
             expect(operator.locator('#activeReviewCard')).to_have_count(1)
+            expect(operator.locator('#activeReviewCard .review-copy-assist')).to_be_visible()
             expect(operator.locator('#activeReviewCard')).to_contain_text('Utworzono ręcznie')
             operator.locator('#activeReviewCard .review-media-nav.next').click()
             expect(operator.locator('#activeReviewCard .review-counter')).to_have_text('2 / 2')

@@ -228,3 +228,5 @@ body.copy-chat-open{overflow:hidden}
 @media(max-width:900px){
   #dashboardView .review-card-layout{grid-template-columns:minmax(0,1fr)}
 }
+
+#dashboardView .review-copy-assist{padding:4px 8px;border:1px solid #303844;border-radius:7px;background:transparent;color:var(--muted,#9aa6b5);font-size:11px;cursor:pointer}
