@@ -4,6 +4,10 @@
  const c=()=>window.contentOS;
  let busy=false;
  const cursorKey=profileId=>'contentOsFacebookHistoryCursor:'+profileId;
+ async function analyticsReady(profileId){
+   try{return await c().api('/api/facebook/'+encodeURIComponent(profileId)+'/history/status');}
+   catch(_){return {ready:false,reason:'Nie udało się sprawdzić gotowości połączenia Meta.'};}
+ }
  async function sync({quiet=false}={}){
    if(busy||!c()?.state.profileId)return;
    const button=$('facebookHistorySync'),status=$('facebookHistoryStatus');
@@ -62,7 +66,16 @@
    if(event.detail?.view!=='analytics'||!c()?.state.profileId)return;
    const profileId=c().state.profileId;
    let last=0;try{last=Number(localStorage.getItem('contentOsFacebookHistoryLastSync:'+profileId)||0);}catch(_){}
-   if(Date.now()-last>6*60*60*1000)setTimeout(()=>sync({quiet:true}),120);
-   else setTimeout(selectRange,60);
+   if(Date.now()-last>6*60*60*1000){
+     setTimeout(async()=>{
+       const readiness=await analyticsReady(profileId);
+       if(readiness.ready)sync({quiet:true});
+       else{
+         const status=$('facebookHistoryStatus');
+         if(status)status.textContent='Automatyczna synchronizacja: '+(readiness.reason||'brak gotowego połączenia Meta Analytics');
+         selectRange();
+       }
+     },120);
+   }else setTimeout(selectRange,60);
  });
 })();
