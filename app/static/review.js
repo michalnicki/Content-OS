@@ -4,6 +4,9 @@ let optionPosition = 0;
 let mediaPosition = 0;
 let reviewEditing = false;
 let copyChatState = null;
+let reviewBusy = false;
+let reviewRemaining = 0;
+let reviewPublishing = false;
 
 function activeGroup(){ return reviewItems[reviewPosition] || null; }
 function activeOption(){
@@ -27,31 +30,28 @@ function reviewMedia(option){
     : '';
   return '<div class="review-card-media">'+media+counter+carousel+'</div>';
 }
-function manualReviewGroups(){
-  return (state.posts||[])
-    .filter(p=>(p.platforms||[]).includes('facebook')&&p.status==='WAITING_FOR_HUMAN')
-    .map(p=>({
-      manual_post_id:p.id,
-      theme:p.title||'Post do Review',
-      platform:'facebook',
-      format:p.format||'post',
-      content_tier:p.content_tier||'STANDARD',
-      scheduled_for:p.publish_at,
-      objective:p.category||'',
-      rationale:'Post utworzony ręcznie.',
-      options:[{
-        id:'manual-'+p.id,
-        manual_post_id:p.id,
-        caption:p.caption||'',
-        score:1,
-        rationale:'',
-        assets:(p.assets||[]).map(a=>({...a,preview_url:'/api/assets/'+a.id+'/preview'}))
-      }]
-    }));
+function decisionNotice(result){
+  const notice=document.querySelector('#reviewDecisionNotice');if(!notice||!result)return;
+  notice.textContent=result.scheduling_error
+    ? 'Zaakceptowano. Planowanie wymaga uwagi: '+result.scheduling_error
+    : 'Zaakceptowano. '+(result.publish_at?'Termin: '+fmtDate(result.publish_at)+'. ':'')+(reviewPublishing?'Publikacja podlega ustawieniom profilu.':'Publikacja zewnętrzna jest wyłączona w profilu.');
+  notice.dataset.profile=state.profileId;
+  notice.hidden=false;
 }
-function renderReviewDeck(groups){
-  reviewItems=[...(groups||[]).filter(g=>g.options?.length),...manualReviewGroups()];
-  reviewPosition=0;optionPosition=0;mediaPosition=0;renderCurrentReview();
+function renderReviewDeck(feed){
+  const notice=document.querySelector('#reviewDecisionNotice');
+  if(notice&&notice.dataset.profile!==state.profileId){notice.hidden=true;notice.textContent='';}
+  reviewPublishing=!!feed.publishing_enabled;
+  const groups=Array.isArray(feed)?feed:feed.items||[];
+  reviewItems=groups.filter(g=>g.options?.length);
+  reviewRemaining=Array.isArray(feed)?groups.length:feed.remaining;
+  if(feed.last_decision)decisionNotice(feed.last_decision);
+  reviewPosition=0;optionPosition=0;mediaPosition=0;reviewEditing=false;renderCurrentReview();
+}
+function setReviewBusy(value){
+  reviewBusy=value;
+  document.querySelectorAll('#queue .review-actions-bar button').forEach(button=>button.disabled=value);
+  document.querySelector('#activeReviewCard')?.setAttribute('aria-busy',String(value));
 }
 function renderCurrentReview(){
   const root=document.querySelector("#queue");if(!root)return;
@@ -83,12 +83,13 @@ function renderCurrentReview(){
           '<div class="review-info-column">'+
             '<div class="review-card-body">'+
               '<div class="review-card-head"><div class="review-card-title">'+
-                '<span class="eyebrow">PROPOZYCJA '+(reviewPosition+1)+' / '+reviewItems.length+'</span>'+
+                '<span class="eyebrow">PROPOZYCJA '+(reviewPosition+1)+' / '+reviewRemaining+'</span>'+
+                '<p class="review-provenance">'+esc(group.profile_name||group.profile_id||state.profileId)+' · '+esc(group.origin==='content_run'?'Content Run #'+group.session_id:group.origin==='manual'?'Utworzono ręcznie':'Sesja #'+group.session_id)+'</p>'+
                 '<h3>'+esc(group.theme||"Bez tematu")+'</h3>'+
                 '<span>'+esc(group.platform||"instagram")+' · '+esc(group.format||"photo")+' · '+esc(group.content_tier||"STANDARD")+' · '+esc(when)+'</span>'+
-              '</div><span class="pill">QA '+Math.round((option.score||0)*100)+'/100</span></div>'+
+              '</div><span class="pill">'+(option.score==null?'Ocena ręczna':'QA '+Math.round(option.score*100)+'/100')+'</span></div>'+
               (group.options.length>1?'<div class="review-variants"><div class="review-subhead"><span>Warianty</span><small>'+group.options.length+' propozycje</small></div>'+variants+'</div>':'')+
-              '<div class="review-subhead"><span>Copy</span><small>możesz edytować przed akceptacją</small></div>'+
+              '<div class="review-subhead"><span>Copy</span><button type="button" class="review-copy-assist" onclick="openCopyChat()">Warianty AI</button></div>'+
               '<div class="review-copy">'+esc(option.caption||"Brak copy")+'</div>'+
               '<textarea id="reviewCopyEditor" class="review-copy-editor" maxlength="20000">'+esc(option.caption||"")+'</textarea>'+
               optionRationale+
@@ -98,12 +99,13 @@ function renderCurrentReview(){
         '</div>'+
         '<div class="review-actions-bar">'+
           '<button class="review-action decline" onclick="declineCurrent()">✕ Odrzuć</button>'+
-          '<button class="review-action edit" onclick="openCopyChat()">✎ Edytuj copy</button>'+
+          '<button class="review-action edit" onclick="editCurrentCopy()">✎ Edytuj copy</button>'+
           '<button class="review-action cancel" onclick="cancelCurrentEdit()">Anuluj</button>'+
           '<button class="review-action save" onclick="saveCurrentCopy()">Zapisz copy</button>'+
           '<button class="review-action approve" onclick="approveCurrent()">✓ Akceptuj</button>'+
         '</div>'+
       '</article>'+
+      '<p class="review-shortcuts">Akceptacja zapisuje post i termin. Publikacja zależy od uprawnień profilu.</p>'+
       '<div class="review-shortcuts">← odrzuć · E edytuj · → akceptuj · przesuń materiał strzałkami na karuzeli</div>'+
     '</div>';
   if(reviewEditing){
@@ -151,24 +153,29 @@ function stepReviewMedia(delta){
 }
 async function approveCurrent(){
   clearCopyChat();
-  const group=activeGroup(),option=activeOption();if(!group||!option)return;
+  const group=activeGroup(),option=activeOption();if(!group||!option||reviewBusy)return;
+  setReviewBusy(true);
   try{
     if(group.manual_post_id){
-      await api('/api/posts/'+group.manual_post_id+'/status',{method:'PATCH',body:JSON.stringify({status:'APPROVED'})});
+      const result=await api('/api/review/posts/'+group.manual_post_id+'/approve',{method:'POST'});
+      decisionNotice(result);
       toast('Post zaakceptowany');
     }else{
-      await api('/api/review/options/'+option.id+'/approve',{method:'POST'});
-      toast('Zaakceptowane i zaplanowane');
+      const result=await api('/api/review/options/'+option.id+'/approve',{method:'POST'});
+      decisionNotice(result);
+      toast(result.scheduling_error?'Zaakceptowano; sprawdź termin':'Zaakceptowano');
     }
     reviewItems.splice(reviewPosition,1);
     if(reviewPosition>=reviewItems.length)reviewPosition=Math.max(0,reviewItems.length-1);
     optionPosition=0;mediaPosition=0;
     await refresh();
   }catch(e){window.showError?.(e,{title:'Nie udało się zaakceptować propozycji',context:'Review'});}
+  finally{setReviewBusy(false);}
 }
 async function declineCurrent(){
   clearCopyChat();
-  const group=activeGroup(),option=activeOption();if(!group||!option)return;
+  const group=activeGroup(),option=activeOption();if(!group||!option||reviewBusy)return;
+  setReviewBusy(true);
   try{
     if(group.manual_post_id){
       await api('/api/posts/'+group.manual_post_id+'/status',{method:'PATCH',body:JSON.stringify({status:'REJECTED'})});
@@ -189,8 +196,9 @@ async function declineCurrent(){
       optionPosition=group.options.length-1;
     }
     toast('Wariant odrzucony');
-    renderCurrentReview();
+    await refresh();
   }catch(e){window.showError?.(e,{title:'Nie udało się odrzucić propozycji',context:'Review'});}
+  finally{setReviewBusy(false);}
 }
 function copyChatAssetId(option){
   const asset=(option?.assets||[]).find(a=>a.media_type==='image');
@@ -394,7 +402,7 @@ document.addEventListener('keydown',e=>{
   }
   if(e.key==='ArrowLeft'){e.preventDefault();declineCurrent();}
   if(e.key==='ArrowRight'){e.preventDefault();approveCurrent();}
-  if(e.key.toLowerCase()==='e'){e.preventDefault();openCopyChat();}
+  if(e.key.toLowerCase()==='e'){e.preventDefault();editCurrentCopy();}
   if(['1','2','3'].includes(e.key)){
     const i=Number(e.key)-1;
     if(activeGroup()?.options?.[i])selectReviewOption(i);

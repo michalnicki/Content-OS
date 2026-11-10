@@ -214,6 +214,23 @@ def test_operator_api_to_review_and_workspace_isolation(setup,monkeypatch):
             assert len(replay["jobs"])==68
             assert db.scalar(select(Post.id).where(Post.profile_id=="p")) is None
             assert len(client.get("/api/content-runs").json())==1
+            feed=client.get("/api/review/p/feed").json()
+            assert feed["remaining"]==20 and feed["items"][0]["origin"]=="content_run"
+            assert client.get("/api/review/other/feed").status_code==404
+            first,second=before[:2]
+            assert client.patch(f"/api/review/options/{first}",json={"caption":"Latest accepted copy"}).status_code==200
+            decision=client.post(f"/api/review/options/{first}/approve")
+            assert decision.status_code==200,decision.text
+            pid=decision.json()["post_id"]
+            assert client.post(f"/api/review/options/{first}/approve").json()["post_id"]==pid
+            assert client.post(f"/api/review/options/{second}/reject").status_code==200
+            assert client.post(f"/api/review/options/{second}/reject").status_code==200
+            content_runs.recover(db)
+            assert client.get("/api/review/p/feed").json()["remaining"]==18
+            approved=db.get(Post,pid)
+            assert approved.caption=="Latest accepted copy" and approved.review_state=="APPROVED"
+            assert approved.publish_at is not None
+            assert len(db.scalars(select(Post).where(Post.profile_id=="p")).all())==1
             assert client.post(f"/api/content-runs/{rid}/cancel").json()["status"]=="CANCELLED"
     finally:
         main.app.dependency_overrides.clear()

@@ -441,3 +441,13 @@ recorded in `RELIABLE_BATCH_ORCHESTRATION_V1.md`.
 
 **Slice C backend/CI acceptance complete; real workstation LM Studio/Comfy/GPU acceptance remains pending.**
 Rolling Autonomy as a whole remains active and incomplete.
+
+## Slice D implementation: Review Feed + Post-Approval Scheduling
+
+`docs/REVIEW_FEED_SCHEDULING_V1.md` records the single-card decision feed, deterministic
+queue/provenance, atomic approval-to-Post link, internal timing/conflict handling and
+policy-controlled reuse of the existing distribution lifecycle. Slice E/F/G and the
+rest of Rolling Autonomy remain outside this implementation.
+
+**Slice D automated acceptance complete; real provider scheduling/publishing acceptance remains governed by existing downstream provider acceptance.**
+This does not close Rolling Autonomy as a whole.

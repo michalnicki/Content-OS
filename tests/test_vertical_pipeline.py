@@ -122,6 +122,9 @@ def test_media_to_review_to_schedule_and_permissioned_publish():
         remote.assert_not_called()
         assert result["published"]==[]
 
+    assert post.publish_at>local_now("Europe/Warsaw")  # Slice D replaces expired proposal timing.
+    # Make the internally scheduled post due to test the downstream publisher separately.
+    post.publish_at=local_now("Europe/Warsaw")-timedelta(minutes=1)
     policy.publishing_enabled=True
     db.commit()
     with patch("app.services.publication_service.publisher.prepare_media_urls",return_value=["https://cdn.test/1.jpg"]) as stage, \

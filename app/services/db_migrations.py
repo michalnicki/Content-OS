@@ -298,6 +298,11 @@ def _asset_intelligence_queue(conn):
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_assets_index_not_before ON assets(index_not_before)"))
 
 
+def _review_internal_schedule(conn):
+    if "scheduling_error" not in _column_names(conn,"editorial_slots"):
+        conn.execute(text("ALTER TABLE editorial_slots ADD COLUMN scheduling_error TEXT NOT NULL DEFAULT ''"))
+
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
@@ -308,6 +313,7 @@ MIGRATIONS: list[Migration] = [
     (7, "daily_distribution", _daily_distribution),
     (8, "content_run_request", _content_run_request),
     (9, "asset_intelligence_queue", _asset_intelligence_queue),
+    (10, "review_internal_schedule", _review_internal_schedule),
 ]
 
 def apply(engine:Engine)->dict:

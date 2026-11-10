@@ -2095,6 +2095,28 @@ def prepare_slot_review(slot_id:int, db:Session=Depends(get_db)):
         db.rollback()
         raise HTTPException(422,str(exc))
 
+def require_review_role(context:TenantContext):
+    try:
+        workspace_scope.require_role(context,workspace_scope.MUTATING_ROLES | {"reviewer"})
+    except TenantAccessDenied as exc:
+        raise HTTPException(403,str(exc)) from exc
+
+
+@app.get("/api/review/{profile_id}/feed")
+def review_feed(profile_id:str, limit:int=Query(50,ge=1,le=200), db:Session=Depends(get_db)):
+    return review_service.feed(db,profile_id,limit)
+
+
+@app.post("/api/review/posts/{post_id}/approve")
+def approve_manual_review(post_id:int,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    require_review_role(context)
+    post=workspace_scope.require_post(db,context,post_id)
+    try:
+        return review_service.approve_manual_post(db,post)
+    except ValueError as exc:
+        db.rollback();raise HTTPException(409,str(exc)) from exc
+
+
 @app.get("/api/review/{profile_id}")
 def review_queue(profile_id:str, limit:int=Query(50,ge=1,le=200), db:Session=Depends(get_db)):
     if not db.get(Profile,profile_id): raise HTTPException(404,"Profile not found")
@@ -2112,7 +2134,8 @@ def regenerate_review_copy(option_id:int, db:Session=Depends(get_db)):
 
 
 @app.post("/api/review/options/{option_id}/approve")
-def approve_review_option(option_id:int, db:Session=Depends(get_db)):
+def approve_review_option(option_id:int, db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
+    require_review_role(context)
     try:
         return review_service.approve_option(db,option_id)
     except Exception as exc:
@@ -2120,7 +2143,8 @@ def approve_review_option(option_id:int, db:Session=Depends(get_db)):
         raise HTTPException(422,str(exc))
 
 @app.post("/api/review/options/{option_id}/reject")
-def reject_review_option(option_id:int, note:str="", db:Session=Depends(get_db)):
+def reject_review_option(option_id:int, note:str="", db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
+    require_review_role(context)
     try:
         return review_service.reject_option(db,option_id,note)
     except Exception as exc:
@@ -2128,7 +2152,8 @@ def reject_review_option(option_id:int, note:str="", db:Session=Depends(get_db))
         raise HTTPException(422,str(exc))
 
 @app.patch("/api/review/options/{option_id}")
-def edit_review_option(option_id:int, payload:ReviewOptionEdit, db:Session=Depends(get_db)):
+def edit_review_option(option_id:int, payload:ReviewOptionEdit, db:Session=Depends(get_db), context:TenantContext=Depends(current_tenant)):
+    require_review_role(context)
     try:
         return review_service.modify_option(db,option_id,payload.caption,payload.note)
     except ValueError as exc:

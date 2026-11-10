@@ -410,7 +410,7 @@ async function refresh(){
     api(`/api/overview/${state.profileId}`),
     api(`/api/posts?profile_id=${state.profileId}&limit=500`),
     api(`/api/assets?profile_id=${state.profileId}`),
-    api(`/api/review/${state.profileId}`),
+    api(`/api/review/${state.profileId}/feed`),
     api(`/api/calendar/${state.profileId}?month=${encodeURIComponent(month)}`),
     $('#analyticsView')?.classList.contains('active')?api(`/api/analytics/${state.profileId}?days=90`):Promise.resolve(null),
     $('#analyticsView')?.classList.contains('active')?api(`/api/research/${state.profileId}/trends?window_days=30&limit=12`).catch(()=>({items:[]})):Promise.resolve({items:[]}),
@@ -419,9 +419,8 @@ async function refresh(){
     $('#adsView')?.classList.contains('active')?api(`/api/ads/${state.profileId}/recommendations?status=PENDING&limit=50`):Promise.resolve([]),
     api(`/api/library/${state.profileId}/intelligence`).catch(()=>null)
   ]);
-  state.posts=posts; state.assets=assets; state.review=review; state.calendar=calendar; state.analytics=analytics; state.trends=trends; state.sessions=sessions; state.ads=ads; state.adsRecommendations=adsRecommendations; state.libraryIntelligence=libraryIntelligence;
-  const manualReviewCount=posts.filter(p=>(p.platforms||[]).includes('facebook')&&p.status==='WAITING_FOR_HUMAN').length;
-  if($('#waitingCount'))$('#waitingCount').textContent=review.length+manualReviewCount;
+  state.posts=posts; state.assets=assets; state.review=review.items; state.reviewRemaining=review.remaining; state.calendar=calendar; state.analytics=analytics; state.trends=trends; state.sessions=sessions; state.ads=ads; state.adsRecommendations=adsRecommendations; state.libraryIntelligence=libraryIntelligence;
+  if($('#waitingCount'))$('#waitingCount').textContent=review.remaining;
   if($('#assetCount'))$('#assetCount').textContent=overview.total_assets;
   renderQueue(review);
   renderContent();
@@ -1066,8 +1065,7 @@ function renderShellStatus(){
   const label=$('#sidebarSystemLabel'),detail=$('#sidebarSystemDetail'); if(!label||!detail)return;
   const active=(state.sessions||[]).find(s=>['NEW','QUEUED','RUNNING','STRATEGY_READY','PLANNED'].includes(String(s.status||'')));
   if(active){label.textContent='System pracuje';detail.textContent='Produkcja treści w toku';return;}
-  const manualReview=(state.posts||[]).filter(p=>(p.platforms||[]).includes('facebook')&&p.status==='WAITING_FOR_HUMAN').length;
-  const pendingDecisions=(state.review?.length||0)+manualReview;
+  const pendingDecisions=state.reviewRemaining||0;
   if(pendingDecisions){label.textContent='Czeka na Ciebie';detail.textContent=pendingDecisions+' propozycji do decyzji';return;}
   label.textContent='System online';detail.textContent=state.assets.length?state.assets.length+' materiałów w bibliotece':'Brak podpiętych mediów';
 }
