@@ -4,7 +4,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..models import (
-    Asset, EditorialSlot, Post, PostAsset, ProfilePolicy, ReviewFeedback, ReviewOption
+    Asset, ContentSession, EditorialSlot, Post, PostAsset, Profile, ProfilePolicy, ReviewFeedback, ReviewOption
 )
 from . import copy_agent, job_queue
 
@@ -12,7 +12,7 @@ def list_review_groups(db:Session,profile_id:str,limit:int=50)->list[dict]:
     slots=db.scalars(select(EditorialSlot).where(
         EditorialSlot.profile_id==profile_id,
         EditorialSlot.status=="WAITING_FOR_HUMAN"
-    ).order_by(EditorialSlot.scheduled_for).limit(limit)).all()
+    ).order_by(EditorialSlot.created_at,EditorialSlot.id).limit(limit)).all()
     groups=[]
     for slot in slots:
         options=db.scalars(select(ReviewOption).where(
@@ -22,12 +22,14 @@ def list_review_groups(db:Session,profile_id:str,limit:int=50)->list[dict]:
         if not options:
             continue
         out=[]
+        session=db.get(ContentSession,slot.session_id)
+        profile=db.get(Profile,profile_id)
         for option in options:
             ids=json.loads(option.asset_ids_json or "[]")
             assets=[]
             for aid in ids:
                 asset=db.get(Asset,aid)
-                if asset:
+                if asset and asset.profile_id==profile_id:
                     assets.append({
                         "id":asset.id,"filename":asset.filename,"media_type":asset.media_type,
                         "preview_url":f"/api/assets/{asset.id}/preview","quality_score":asset.ai_score
@@ -37,6 +39,9 @@ def list_review_groups(db:Session,profile_id:str,limit:int=50)->list[dict]:
                 "rationale":option.rationale,"score":option.score,"assets":assets
             })
         groups.append({
+            "profile_id":profile_id,"profile_name":profile.name if profile else profile_id,
+            "session_id":slot.session_id,"origin":session.kind if session else "session",
+            "created_at":slot.created_at.isoformat(),"scheduling_error":slot.scheduling_error,
             "slot_id":slot.id,"scheduled_for":slot.scheduled_for,"theme":slot.theme,
             "format":slot.format,"content_tier":slot.content_tier,"platform":slot.platform,"objective":slot.objective,
             "rationale":slot.rationale,"options":out
@@ -104,7 +109,9 @@ def approve_option(db:Session,option_id:int)->dict:
     if not slot:
         raise RuntimeError("Editorial slot not found")
     if slot.post_id:
-        return {"slot_id": slot.id, "option_id": option.id, "post_id": slot.post_id, "status": slot.status}
+        if option.status!="APPROVED":
+            raise ValueError("Another option was approved for this slot")
+        return approval_result(db,slot,option)
     if option.status != "READY":
         raise ValueError("Only READY options can be approved")
     claim = db.execute(update(EditorialSlot).where(
@@ -112,9 +119,18 @@ def approve_option(db:Session,option_id:int)->dict:
         EditorialSlot.status == "WAITING_FOR_HUMAN",
     ).values(status="APPROVING"), execution_options={"synchronize_session": False})
     if claim.rowcount != 1:
-        db.rollback()
+        db.rollback();db.refresh(slot);db.refresh(option)
+        if slot.post_id and option.status=="APPROVED":return approval_result(db,slot,option)
         raise ValueError("Review changed in another request; refresh before approving")
+    db.refresh(option)
+    if option.status!="READY":
+        db.rollback();raise ValueError("Review decision changed")
+    from . import scheduler
+    when,error=scheduler.choose_review_time(db,slot.profile_id,slot.scheduled_for)
+    slot.scheduling_error=error
     ids=json.loads(option.asset_ids_json or "[]")
+    if any(not db.get(Asset,aid) or db.get(Asset,aid).profile_id!=slot.profile_id for aid in ids):
+        db.rollback();raise ValueError("Review media outside profile")
     post=Post(
         profile_id=slot.profile_id,
         campaign_id=slot.campaign_id,
@@ -124,8 +140,8 @@ def approve_option(db:Session,option_id:int)->dict:
         content_tier=slot.content_tier,
         caption=option.caption,
         platforms=json.dumps([slot.platform],ensure_ascii=False),
-        status="APPROVED", review_state="APPROVED",
-        publish_at=slot.scheduled_for,
+        status="SCHEDULED" if when and slot.platform!="facebook" else "APPROVED", review_state="APPROVED",
+        publish_at=when,
     )
     db.add(post);db.flush()
     for pos,aid in enumerate(ids):
@@ -136,18 +152,74 @@ def approve_option(db:Session,option_id:int)->dict:
     for sibling in siblings:
         sibling.status="APPROVED" if sibling.id==option.id else "REJECTED"
         db.add(sibling)
-    slot.status="APPROVED"
+    slot.status=post.status
+    if when:slot.scheduled_for=when
     slot.post_id=post.id
     db.add(slot)
+    from . import distribution_service
+    if distribution_service.facebook(post):distribution_service.ensure(db,post)
     db.add(ReviewFeedback(profile_id=slot.profile_id,slot_id=slot.id,option_id=option.id,action="APPROVE"))
     db.commit()
+    # Internal approval/materialization is already committed. Replays never repeat handoff.
+    handoff_approved(db,post,slot)
+    return approval_result(db,slot,option)
+
+
+def handoff_approved(db:Session,post:Post,slot:EditorialSlot|None=None):
     from . import distribution_service
+    policy=db.get(ProfilePolicy,post.profile_id)
     if distribution_service.facebook(post):
-        distribution_service.schedule(db, post)
-    else:
-        post.status = slot.status = "SCHEDULED"
+        row=distribution_service.ensure(db,post)
         db.commit()
-    return {"slot_id":slot.id,"option_id":option.id,"post_id":post.id,"status":post.status}
+        if post.publish_at and policy and policy.publishing_enabled:
+            try:
+                distribution_service.schedule(db,post)
+            except Exception as exc:
+                db.rollback()
+                row=distribution_service.get(db,post)
+                if row:row.error=str(exc)[:2000]
+                if slot:slot.scheduling_error=str(exc)[:2000]
+                db.commit()
+                return str(exc)[:2000]
+    elif post.publish_at:
+        post.status="SCHEDULED"
+        if slot:slot.status="SCHEDULED"
+        db.commit()
+    return ""
+
+
+def approval_result(db:Session,slot:EditorialSlot,option:ReviewOption)->dict:
+    post=db.get(Post,slot.post_id)
+    policy=db.get(ProfilePolicy,slot.profile_id)
+    return {"slot_id":slot.id,"option_id":option.id,"post_id":slot.post_id,"status":post.status,
+            "publish_at":post.publish_at,"scheduling_status":"BLOCKED" if slot.scheduling_error else "INTERNAL_SCHEDULED" if post.publish_at else "APPROVED",
+            "scheduling_error":slot.scheduling_error,"publishing_enabled":bool(policy and policy.publishing_enabled)}
+
+
+def approve_manual_post(db:Session,post:Post)->dict:
+    if post.review_state=="APPROVED":
+        from . import distribution_service
+        row=distribution_service.get(db,post)
+        error=row.error if row else ""
+        return {"post_id":post.id,"status":post.status,"publish_at":post.publish_at,"scheduling_error":error,"scheduling_status":"BLOCKED" if error else "INTERNAL_SCHEDULED" if post.publish_at else "APPROVED"}
+    if post.status!="WAITING_FOR_HUMAN" or post.review_state!="IN_REVIEW":
+        raise ValueError("Only undecided posts can be approved")
+    from . import distribution_service
+    row=distribution_service.get(db,post)
+    if row and (row.remote_id or row.state in distribution_service.BLOCKED):
+        raise ValueError("Synchronize or cancel the existing provider object before Review")
+    claim=db.execute(update(Post).where(Post.id==post.id,Post.status=="WAITING_FOR_HUMAN",Post.review_state=="IN_REVIEW").values(status="APPROVED",review_state="APPROVED"))
+    if claim.rowcount!=1:db.rollback();raise ValueError("Review changed; refresh")
+    from . import scheduler
+    post.publish_at,error=scheduler.choose_review_time(db,post.profile_id,post.publish_at,post.id)
+    if error:
+        db.rollback();raise ValueError(error)
+    if distribution_service.facebook(post):distribution_service.ensure(db,post)
+    else:post.status="SCHEDULED"
+    db.commit()
+    error=handoff_approved(db,post)
+    return {"post_id":post.id,"status":post.status,"publish_at":post.publish_at,"scheduling_error":error,"scheduling_status":"BLOCKED" if error else "INTERNAL_SCHEDULED"}
+
 
 def reject_option(db:Session,option_id:int,note:str="")->dict:
     option=db.get(ReviewOption,option_id)
@@ -156,6 +228,11 @@ def reject_option(db:Session,option_id:int,note:str="")->dict:
     slot=db.get(EditorialSlot,option.slot_id)
     if not slot:
         raise RuntimeError("Editorial slot not found")
+    if option.status=="REJECTED":
+        return {"slot_id":slot.id,"option_id":option.id,"status":option.status}
+    claim=db.execute(update(EditorialSlot).where(EditorialSlot.id==slot.id,EditorialSlot.post_id.is_(None),EditorialSlot.status=="WAITING_FOR_HUMAN").values(status="WAITING_FOR_HUMAN"))
+    if claim.rowcount!=1 or option.status!="READY":
+        db.rollback();raise ValueError("Only undecided options can be rejected")
     option.status="REJECTED"
     db.add(option)
     db.add(ReviewFeedback(profile_id=slot.profile_id,slot_id=slot.id,option_id=option.id,action="REJECT",note=note[:2000]))
@@ -272,6 +349,11 @@ def modify_option(db:Session,option_id:int,caption:str,note:str="")->dict:
     new_caption=str(caption or "").strip()
     if not new_caption:
         raise ValueError("Caption cannot be empty")
+    claim=db.execute(update(EditorialSlot).where(EditorialSlot.id==slot.id,EditorialSlot.post_id.is_(None),EditorialSlot.status=="WAITING_FOR_HUMAN").values(status="WAITING_FOR_HUMAN"))
+    if claim.rowcount!=1:
+        db.rollback();raise ValueError("Only undecided options can be edited")
+    if option.caption==new_caption:
+        return {"slot_id":slot.id,"option_id":option.id,"status":option.status,"caption":option.caption}
     option.caption=new_caption
     db.add(option)
     db.add(ReviewFeedback(
@@ -285,3 +367,43 @@ def modify_option(db:Session,option_id:int,caption:str,note:str="")->dict:
         "status":option.status,
         "caption":option.caption,
     }
+
+
+def feed(db:Session,profile_id:str,limit:int=50)->dict:
+    """One deterministic queue, derived from existing slots/options and manual Posts."""
+    from sqlalchemy import exists
+    groups=list_review_groups(db,profile_id,limit)
+    manual=select(Post).where(Post.profile_id==profile_id,Post.status=="WAITING_FOR_HUMAN",Post.review_state=="IN_REVIEW",
+        ~exists().where(EditorialSlot.post_id==Post.id))
+    posts=db.scalars(manual.order_by(Post.created_at,Post.id).limit(limit)).all()
+    profile=db.get(Profile,profile_id)
+    for post in posts:
+        assets=[]
+        for link in db.scalars(select(PostAsset).where(PostAsset.post_id==post.id).order_by(PostAsset.position)).all():
+            asset=db.get(Asset,link.asset_id)
+            if asset and asset.profile_id==profile_id:
+                assets.append(dict(id=asset.id,filename=asset.filename,media_type=asset.media_type,preview_url=f"/api/assets/{asset.id}/preview"))
+        groups.append(dict(manual_post_id=post.id,profile_id=profile_id,profile_name=profile.name if profile else profile_id,
+            origin="manual",created_at=post.created_at.isoformat(),theme=post.title,format=post.format,
+            platform=", ".join(json.loads(post.platforms or "[]")),scheduled_for=post.publish_at,
+            rationale="Post utworzony ręcznie.",options=[dict(id=f"manual-{post.id}",caption=post.caption,assets=assets,score=None)]))
+    groups.sort(key=lambda g:(g["created_at"],f"post-{g['manual_post_id']}" if g.get("manual_post_id") else f"slot-{g['slot_id']}"))
+    slot_count=db.scalar(select(func.count(EditorialSlot.id)).where(EditorialSlot.profile_id==profile_id,EditorialSlot.status=="WAITING_FOR_HUMAN",
+        exists().where(ReviewOption.slot_id==EditorialSlot.id,ReviewOption.status=="READY"))) or 0
+    manual_count=db.scalar(select(func.count()).select_from(manual.subquery())) or 0
+    feedback=db.scalar(select(ReviewFeedback).where(ReviewFeedback.profile_id==profile_id,ReviewFeedback.action=="APPROVE").order_by(ReviewFeedback.id.desc()).limit(1))
+    last=None
+    if feedback:
+        slot=db.get(EditorialSlot,feedback.slot_id)
+        option=db.get(ReviewOption,feedback.option_id) if feedback.option_id else None
+        if slot and slot.post_id and option:last=approval_result(db,slot,option)
+    latest_manual=db.scalar(select(Post).where(Post.profile_id==profile_id,Post.review_state=="APPROVED",
+        ~exists().where(EditorialSlot.post_id==Post.id)).order_by(Post.updated_at.desc(),Post.id.desc()).limit(1))
+    if latest_manual and (not feedback or latest_manual.updated_at>feedback.created_at):
+        from . import distribution_service
+        row=distribution_service.get(db,latest_manual)
+        error=row.error if row else ""
+        last={"post_id":latest_manual.id,"status":latest_manual.status,"publish_at":latest_manual.publish_at,
+              "scheduling_error":error,"scheduling_status":"BLOCKED" if error else "INTERNAL_SCHEDULED" if latest_manual.publish_at else "APPROVED"}
+    return {"items":groups[:limit],"remaining":slot_count+manual_count,"last_decision":last,
+            "publishing_enabled":bool(db.get(ProfilePolicy,profile_id) and db.get(ProfilePolicy,profile_id).publishing_enabled)}

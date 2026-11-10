@@ -354,6 +354,7 @@ class PerformanceSnapshot(Base):
 
 class EditorialSlot(Base):
     __tablename__ = "editorial_slots"
+    scheduling_error: Mapped[str] = mapped_column(Text, default="", server_default="")
     __table_args__ = (UniqueConstraint("session_id", "slot_key", name="uq_session_slot_key"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     session_id: Mapped[int] = mapped_column(ForeignKey("content_sessions.id", ondelete="CASCADE"), index=True)
