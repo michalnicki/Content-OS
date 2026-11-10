@@ -167,6 +167,12 @@ or:
 
 The implemented Production Board and E2 identity selection provide durable foundations; generation of these avatar/video artifacts remains future work.
 
+## Future reusable performance/video templates
+
+Reusable driving/performance templates, Identity-slot swapping, editable caption templates and Font Registry requirements are recorded in `docs/FUTURE_MEDIA_PRODUCTION_TEMPLATES.md`.
+
+These remain **FUTURE / OUTSIDE CURRENT MILESTONE**. The product-level template references an Identity Profile and renderer capability; it must not hard-code a raw LoRA filename or assume LoRA alone is sufficient for every character-replacement case.
+
 ## 5. Relationship to Video Studio
 
 Avatar generation/replacement is an input-production capability, not the Video Studio source of truth.
