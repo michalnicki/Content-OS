@@ -78,6 +78,10 @@ def test_internal_conflict_is_durable_and_never_overwrites(data):
     assert db.get(Post,result['post_id']).publish_at is None
     assert occupied.caption=='Existing' and occupied.publish_at==slots[0].scheduled_for
     assert review.feed(db,'food')['last_decision']['scheduling_error']
+    # Existing date controls can resolve the internal blocker; old receipt text must not hide success.
+    post=db.get(Post,result['post_id']);post.publish_at=slots[0].scheduled_for+timedelta(days=1);db.commit()
+    current=review.feed(db,'food')['last_decision']
+    assert current['scheduling_status']=='INTERNAL_SCHEDULED' and not current['scheduling_error']
     transport.assert_not_called()
 
 

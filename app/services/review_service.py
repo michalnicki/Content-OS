@@ -191,9 +191,12 @@ def handoff_approved(db:Session,post:Post,slot:EditorialSlot|None=None):
 def approval_result(db:Session,slot:EditorialSlot,option:ReviewOption)->dict:
     post=db.get(Post,slot.post_id)
     policy=db.get(ProfilePolicy,slot.profile_id)
+    from . import distribution_service
+    distribution=distribution_service.get(db,post)
+    error=slot.scheduling_error if post.publish_at is None else (distribution.error if distribution else "")
     return {"slot_id":slot.id,"option_id":option.id,"post_id":slot.post_id,"status":post.status,
-            "publish_at":post.publish_at,"scheduling_status":"BLOCKED" if slot.scheduling_error else "INTERNAL_SCHEDULED" if post.publish_at else "APPROVED",
-            "scheduling_error":slot.scheduling_error,"publishing_enabled":bool(policy and policy.publishing_enabled)}
+            "publish_at":post.publish_at,"scheduling_status":"BLOCKED" if error else "INTERNAL_SCHEDULED" if post.publish_at else "APPROVED",
+            "scheduling_error":error,"publishing_enabled":bool(policy and policy.publishing_enabled)}
 
 
 def approve_manual_post(db:Session,post:Post)->dict:
