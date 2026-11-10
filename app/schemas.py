@@ -167,6 +167,7 @@ class AssetOut(BaseModel):
     media_type: str
     status: str
     ai_score: float | None = None
+    visual_rubric_id: str | None = None
     tags: str = "[]"
     index_status: str = "PENDING"
     index_attempts: int = 0
