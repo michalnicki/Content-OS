@@ -63,7 +63,7 @@ with SessionLocal() as db:
     assert len(roots)==1 and roots[0]['requested_count']==6 and sum(roots[0]['allocation'].values())==6
     group=roots[0]['id']
     assert sum(roots[0]['allocation'].values())==6
-    assert desktop.locator('#ccRuns [data-run-id]').count()==1
+    expect(desktop.locator('#ccRuns [data-run-id]')).to_have_count(1)
     # Same body/key after a page restart is the same durable request.
     desktop.reload(wait_until='networkidle');desktop.locator('.nav[data-view="command"]:visible').click()
     expect(desktop.locator('#ccBrief')).to_have_value('Przygotuj sześć skryptów o pracy w studiu na kolejne trzy tygodnie.')
