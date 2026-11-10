@@ -347,6 +347,123 @@ can be benchmarked across multiple character-replacement renderers.
 
 Promotion of a renderer must depend on measured quality, identity consistency, cost, latency and failure rate, not community hype alone.
 
+## 13. Agent-driven live timeline editing / MCP-style tool boundary
+
+A target interaction pattern is the demonstrated **agent + live editor** workflow: the AI is not merely asked to render a finished video. It receives deterministic editing tools and operates the same visible project/timeline that the human can edit.
+
+Target experience:
+
+`operator brief/chat -> agent plan -> explicit timeline/tool operations -> live preview -> human edits/feedback -> further agent edits -> export`
+
+The operator should be able to ask for changes such as:
+- remove pauses / bad takes;
+- tighten the hook;
+- move a scene earlier;
+- replace one shot;
+- add B-roll;
+- create or replace a generated shot;
+- add and restyle captions;
+- add music and duck it under speech;
+- add text/lower thirds;
+- change pacing;
+- crop/reframe for 9:16;
+- create alternate cut;
+- undo/revert a particular agent change.
+
+The VideoProject/timeline remains the source of truth throughout.
+
+### Same primitives for human and agent
+
+The editor should expose bounded deterministic operations such as:
+- inspect_project;
+- inspect_clip / inspect_transcript;
+- split_clip;
+- trim_clip;
+- move_clip;
+- reorder_clips;
+- ripple_delete;
+- add_media;
+- replace_media;
+- add_broll;
+- add_caption / edit_caption;
+- add_text;
+- add_transition;
+- set_volume;
+- duck_music;
+- change_speed;
+- crop / scale / position;
+- add_keyframe;
+- apply approved effect/preset;
+- generate_media_for_slot;
+- preview;
+- undo / redo;
+- checkpoint;
+- export.
+
+Human UI actions and AI operations should converge on the same underlying project mutation layer where practical.
+
+Do not maintain a hidden AI-only representation that later has to be translated back into the timeline.
+
+### Live visible changes
+
+Agent edits should appear in the timeline while work is happening or immediately after each bounded operation/batch.
+
+The operator must be able to:
+- scrub the result;
+- inspect what changed;
+- edit it manually;
+- reject/revert AI edits;
+- continue the conversation from the manually modified state.
+
+Prefer explicit checkpoints/diffs or equivalent auditable operation history so a bad AI instruction does not require rebuilding the project.
+
+### Tool protocol / MCP direction
+
+Content OS should design the Video Studio edit surface as a stable tool API.
+
+An MCP server or equivalent adapter may expose this API to external capable agents such as Codex/ChatGPT/Claude, but MCP itself is an integration boundary, not the VideoProject data model.
+
+The internal Content OS editing agent should use the same bounded tool contract rather than manipulating raw timeline JSON arbitrarily.
+
+Security and reliability requirements:
+- validate every tool mutation server-side;
+- reject invalid/out-of-range timeline operations;
+- do not let an agent access files outside authorized project/library scope;
+- expensive generation/render operations require bounded cost/resource controls;
+- external agent access must never grant publishing permission;
+- preserve undo/checkpoints and operation provenance.
+
+### Generation inside the editor
+
+Video generation should be available as one source operation inside the editable project.
+
+Example:
+
+`timeline has missing B-roll slot -> agent calls GenerativeMedia/Identity renderer -> generated clip -> QA -> insert into slot`
+
+This is preferable to generating a complete opaque video externally and replacing the VideoProject.
+
+The same applies to reusable performance templates:
+
+`Driving template + selected Identity -> renderer output -> QA -> timeline clip`
+
+The resulting clip remains replaceable/editable.
+
+### Local-first relevance
+
+For large source media and private creator footage, prefer local/project-near editing and proxy workflows where practical.
+
+The architecture should not require uploading all original footage to an AI model merely to let an agent reason about and edit a timeline.
+
+Use transcript, proxies, thumbnails, Visual Intelligence and bounded media inspection as agent context where possible.
+
+### Reference product behavior
+
+The desired interaction class is exemplified by current agent-driven editors where a capable model is connected to a real timeline over a tool protocol: the agent performs explicit edits, the timeline stays visible, and the human can continue editing the same project.
+
+Content OS should match this **interaction model**, not depend on one vendor, one model or one hosted editor.
+
+
 ## 13. Explicit non-goals now
 
 Do not implement this during Rolling Autonomy Slice F/G.
