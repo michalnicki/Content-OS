@@ -66,6 +66,8 @@ jobs:
           from app.main import app
           with TestClient(app) as client:
               assert client.get("/api/health").status_code == 200
+              assert client.get("/api/profile-relationships").status_code == 200
+              assert client.get("/api/content-runs").status_code == 200
               rubrics = client.get("/api/visual-intelligence/rubrics")
               assert rubrics.status_code == 200 and len(rubrics.json()) == 3
               assert {r["rubric_id"] for r in rubrics.json()} == {"GENERAL_PHOTO", "SOCIAL_COVER", "AD_CREATIVE"}

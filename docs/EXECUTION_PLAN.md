@@ -657,3 +657,11 @@ Required regression coverage:
 - workload summaries separate ContentItems/publications from production effort.
 
 The Metrohouse / Panorama Mickiewicza / Aurivon case remains a reference fixture for selective audience-aware reuse and operator capacity, not a hard-coded business rule.
+
+### Slice F implemented foundation (Rolling Autonomy)
+
+`MULTI_PROFILE_ORCHESTRATION_V1.md` records profile-owned execution grouped through existing
+ContentSessions, deterministic total-count allocation, explicit directional relationships,
+bounded calendar constraints and persisted reuse/workload evidence. It does not implement
+PublicationVariant/Destination expansion, production-reuse materialization, native provider
+collaboration or Slice G UI. Those remain future acceptance/dependencies, not implicit rights.

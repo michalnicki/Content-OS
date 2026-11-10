@@ -310,6 +310,8 @@ class ContentSession(Base):
     __tablename__ = "content_sessions"
     __table_args__ = (UniqueConstraint("profile_id", "request_key", name="uq_session_request"),)
     request_key: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    request_workspace_id: Mapped[str | None] = mapped_column(ForeignKey("workspaces.id"), nullable=True)
+    parent_session_id: Mapped[int | None] = mapped_column(ForeignKey("content_sessions.id"), nullable=True, index=True)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
     campaign_id: Mapped[int | None] = mapped_column(ForeignKey("campaigns.id", ondelete="SET NULL"), nullable=True, index=True)
@@ -322,6 +324,30 @@ class ContentSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ProfileRelationship(Base):
+    __tablename__ = 'profile_relationships'
+    __table_args__ = (UniqueConstraint('workspace_id','source_profile_id','target_profile_id',name='uq_profile_relationship'),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey('workspaces.id'), index=True)
+    source_profile_id: Mapped[str] = mapped_column(ForeignKey('profiles.id'))
+    target_profile_id: Mapped[str] = mapped_column(ForeignKey('profiles.id'))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    calendar_context_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    overlap: Mapped[str] = mapped_column(String(16), default='NONE')
+    reuse_modes_json: Mapped[str] = mapped_column(Text, default='[]')
+    allowed_topics_json: Mapped[str] = mapped_column(Text, default='[]')
+    blocked_topics_json: Mapped[str] = mapped_column(Text, default='[]')
+    native_collaboration: Mapped[bool] = mapped_column(Boolean, default=False)
+    notes: Mapped[str] = mapped_column(Text, default='')
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+Index('uq_session_workspace_request', ContentSession.request_workspace_id, ContentSession.request_key, unique=True)
+Index('uq_session_parent_profile', ContentSession.parent_session_id, ContentSession.profile_id, unique=True)
 
 
 class PipelineJob(Base):

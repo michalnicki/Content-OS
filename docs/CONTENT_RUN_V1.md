@@ -2,6 +2,11 @@
 
 Active Rolling Autonomy slices A/C. The larger milestone is **not complete**.
 
+Current Slice F extension: `MULTI_PROFILE_ORCHESTRATION_V1.md` extends this single-profile
+baseline to 1–10 permitted targets, retaining a 1–20 **total** count and existing profile-owned
+execution. The single-profile architecture below remains compatible; the v1 multi-target
+rejection described historically is superseded by Slice F.
+
 ## Contract and architecture
 
 Content Run is `ContentSession(kind="content_run")`, not another orchestrator or

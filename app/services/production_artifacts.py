@@ -337,6 +337,8 @@ def generate_run(db,session):
         strategy=json.loads(session.plan_json or '{}').get('strategy',{}),output_type=request['output_type'],
         horizon_days=request['horizon_days'],start_date=request.get('start_date'),indices=missing,
         schema={'items':[{'index':'requested integer index','title':'specific title','payload':{'text':'complete usable script/brief, not a placeholder','shots':[ShotSpec(shot_number=1,subject='visible subject').model_dump()]}}]})
+    from . import multi_profile
+    user['target_brand']=multi_profile.brand_context(db,profile.id)
     snapshot=binding.get('identity_snapshot') or {}
     user['identity']={key:snapshot.get(key) for key in ('id','revision','display_name','description','personality_guidance','appearance_guidance','default_language')} if snapshot else None
     response=httpx.post(cfg['base_url']+'/chat/completions',json=dict(model=cfg['model'],temperature=.5,max_tokens=8000,

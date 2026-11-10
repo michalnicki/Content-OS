@@ -1,7 +1,8 @@
 from __future__ import annotations
 import json
 from datetime import datetime, timedelta
-from sqlalchemy import select, update
+from sqlalchemy import select, update, or_
+from sqlalchemy.orm import aliased
 from sqlalchemy.orm import Session
 from ..models import ContentSession, EditorialSlot, PipelineJob, Profile
 
@@ -53,6 +54,9 @@ def claim_next(db:Session,workspace_id:str|None=None,operator_only:bool=False)->
         session=db.get(ContentSession,job.session_id)
         if session.status in {"PAUSED", "CANCELLED"}:
             continue
+        if session.parent_session_id:
+            parent=db.get(ContentSession,session.parent_session_id)
+            if not parent or parent.status in {'PAUSED','CANCELLED'}:continue
         try:
             payload=json.loads(job.payload_json or "{}")
         except (ValueError,TypeError):
@@ -80,8 +84,10 @@ def claim_next(db:Session,workspace_id:str|None=None,operator_only:bool=False)->
             PipelineJob.session_id==job.session_id, PipelineJob.priority<40, PipelineJob.status=="FAILED").limit(1))
         if blockers or critical_failure:
             continue
+        parent_alias=aliased(ContentSession)
         claimed=db.execute(update(PipelineJob).where(PipelineJob.id==job.id, PipelineJob.status=="PENDING",
-            PipelineJob.session_id.in_(select(ContentSession.id).where(ContentSession.status.notin_(["PAUSED","CANCELLED"])))).values(
+            PipelineJob.session_id.in_(select(ContentSession.id).where(ContentSession.status.notin_(["PAUSED","CANCELLED"]),
+                or_(ContentSession.parent_session_id.is_(None),ContentSession.parent_session_id.in_(select(parent_alias.id).where(parent_alias.status.notin_(['PAUSED','CANCELLED']))))))).values(
             status="RUNNING", started_at=now, attempts=PipelineJob.attempts+1)).rowcount
         if claimed and session.kind=="content_run":
             session.status="RUNNING"
@@ -138,6 +144,16 @@ def retryable(job:PipelineJob)->bool:
 
 
 def refresh_session_status(db:Session,session:ContentSession):
+    from . import multi_profile
+    if session.kind==multi_profile.GROUP:return multi_profile.refresh_group(db,session)
+    result=_refresh_session_status(db,session)
+    if session.parent_session_id:
+        parent=db.get(ContentSession,session.parent_session_id)
+        if parent:multi_profile.refresh_group(db,parent)
+    return result
+
+
+def _refresh_session_status(db:Session,session:ContentSession):
     if session.status in {"PAUSED", "CANCELLED"}:
         return session
     from . import production_artifacts
