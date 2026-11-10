@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app import main
 from app.models import Asset, Post, PostAsset
+from test_content_runs import setup
 
 
 def test_operator_ui_static_contract():
