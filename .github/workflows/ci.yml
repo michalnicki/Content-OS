@@ -93,5 +93,8 @@ jobs:
               selected = client.post("/api/production/artifacts", json=payload)
               assert selected.status_code == 200, selected.text
               assert selected.json()["identity_profile_id"] == identity_id
+              readiness = client.get(f"/api/identities/{identity_id}/image-readiness?profile_id={profile_id}")
+              assert readiness.status_code == 200 and readiness.json()["status"] == "BLOCKED"
+              assert readiness.json()["validation"] == "NOT_VALIDATED"
           print("Content OS smoke OK")
           PY

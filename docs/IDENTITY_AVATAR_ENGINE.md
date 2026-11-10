@@ -1,7 +1,7 @@
 # Identity & Avatar Engine — roadmap contract
 
 Updated: 2026-11-10  
-Status: **E2 DOMAIN / CHARACTER LIBRARY IMPLEMENTED; GENERATION / VOICE / AVATAR EXECUTION PLANNED**
+Status: **E2 DOMAIN AND E3 FIXED STILL EXECUTION IMPLEMENTED; WORKSTATION IDENTITY QUALITY / VOICE / VIDEO PENDING**
 
 ## Purpose
 
@@ -70,7 +70,7 @@ The production artifact should retain which renderer/model/version produced it.
 Production Artifacts v1 (Slice E) is implemented. The identity foundation previously called
 E1 in this document is now **E2 — Identity Foundation / Character Library**, following that
 production foundation. Its implemented contract is `IDENTITY_CHARACTER_LIBRARY_V1.md`.
-Identity-controlled still generation is future E3; remaining layers below are named future
+E3 fixed still execution is documented in `IDENTITY_STILL_GENERATION_V1.md`; remaining layers below are named future
 capabilities rather than competing historical E-numbers.
 
 ### E2 — Identity Foundation / Character Library (formerly E1)
@@ -84,9 +84,9 @@ capabilities rather than competing historical E-numbers.
 - allowed profile/campaign relationships;
 - provenance.
 
-### Future E3 — identity-controlled still images
+### E3 — identity-controlled still images (fixed-workflow automated contract)
 
-Use Identity Profile with the existing generation system to create consistent still media.
+E3 uses frozen Identity bindings with one trusted fixed Comfy workflow, explicit resource/parameter mapping, the existing queue and QA/Review. Actual consistency/identity similarity remains workstation acceptance, not an automated claim.
 
 Requirements:
 
@@ -254,7 +254,7 @@ Current implementation order remains:
 - Slice D — Review Feed + post-approval scheduling;
 - Slice E — Production Artifacts / Production Board;
 - E2 — Identity Foundation / Character Library after Production Artifacts v1;
-- future E3 — identity-controlled still generation;
+- E3 — fixed identity still execution; real GPU/identity quality acceptance remains open;
 - Slice F — multi-profile orchestration;
 - Slice G — Command Center.
 

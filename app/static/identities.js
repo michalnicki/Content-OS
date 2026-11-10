@@ -1,5 +1,6 @@
 /* Workspace Character Library. Declarative configuration; no generation controls. */
 let characterItems=[];
+const characterImageReadiness={};
 let charactersProfile=null;
 let characterDefault=null;
 let characterEditing=null;
@@ -53,12 +54,13 @@ async function loadCharacters(){
     }
   }
 }
+function characterExecution(c){const checked=characterImageReadiness[c.id];return checked?.profile_id===state.profileId&&checked?.revision===c.revision?checked:{};}
 function renderCharacters(){
   document.querySelector('#characterCards').innerHTML=characterItems.length?characterItems.map(c=>'<article class="character-card" data-character-id="'+c.id+'">'+
     (c.portrait_url?'<img src="'+esc(c.portrait_url)+'" alt="Referencja: '+esc(c.display_name)+'" loading="lazy">':'<div class="character-portrait-placeholder" aria-label="Brak portretu">'+esc(c.display_name.slice(0,2))+'</div>')+
     '<div><h3>'+esc(c.display_name)+'</h3><p>'+esc(c.identity_type)+' · '+esc(c.classification)+' · '+(c.active?'Włączona':'Wyłączona')+' · v'+c.revision+'</p><p>Zgoda wizualna: '+esc(c.visual_authorization)+' · Głos: '+esc(c.voice_authorization)+'</p><p>Użycie komercyjne: '+esc(c.commercial_use)+'</p><p>Obraz: '+esc(c.readiness.image)+' · Głos: '+esc(c.readiness.voice)+' · Wideo: '+esc(c.readiness.video)+'</p><p>Referencje: '+c.references.length+' · Weryfikacja wykonania: NOT VALIDATED</p><p>Profile: '+(c.allowed_profile_ids.map(characterProfileName).map(esc).join(', ')||'brak — niedostępna dla produkcji')+'</p>'+
     (c.selection_blockers.length?'<p class="character-blocker">'+esc(c.selection_blockers.join(', '))+'</p>':'')+
-    '<button type="button" data-character-action="edit" data-id="'+c.id+'">Otwórz / edytuj</button>'+(!c.selection_blockers.length&&c.allowed_profile_ids.includes(state.profileId)?'<button type="button" data-character-action="default" data-id="'+c.id+'">Ustaw domyślną dla profilu</button>':'')+'</div></article>').join(''):'<p>Brak postaci. Dodaj postać i jawnie udostępnij ją wybranemu profilowi. Konfiguracja nie uruchamia generowania.</p>';
+    '<p data-character-image-readiness>'+esc(characterExecution(c).status||'Wykonanie obrazu: niesprawdzone')+(characterExecution(c).blockers?.length?' · '+esc(characterExecution(c).blockers.join('; ')):'')+'</p><button type="button" data-character-action="imageReadiness" data-id="'+c.id+'">Sprawdź generowanie obrazu</button><button type="button" data-character-action="edit" data-id="'+c.id+'">Otwórz / edytuj</button>'+(!c.selection_blockers.length&&c.allowed_profile_ids.includes(state.profileId)?'<button type="button" data-character-action="default" data-id="'+c.id+'">Ustaw domyślną dla profilu</button>':'')+'</div></article>').join(''):'<p>Brak postaci. Dodaj postać i jawnie udostępnij ją wybranemu profilowi. Konfiguracja nie uruchamia generowania.</p>';
 }
 function characterField(name,label,value='',textarea=false){
   return '<label>'+label+(textarea?'<textarea name="'+name+'">'+esc(value)+'</textarea>':'<input name="'+name+'" value="'+esc(value)+'">')+'</label>';
@@ -123,6 +125,7 @@ async function characterAction(event){
   const profileId=state.profileId;
   try{
     let result;
+    if(action==='imageReadiness'){characterImageReadiness[button.dataset.id]={...await api('/api/identities/'+button.dataset.id+'/image-readiness?profile_id='+encodeURIComponent(profileId)),profile_id:profileId,revision:characterItems.find(c=>c.id===Number(button.dataset.id))?.revision};await loadCharacters();characterNotice('Możliwość wykonania sprawdzona. Jakość i zgodność tożsamości pozostają NOT VALIDATED.');return;}
     if(action==='default')await api('/api/profiles/'+encodeURIComponent(profileId)+'/default-identity',{method:'PUT',body:JSON.stringify({identity_profile_id:Number(button.dataset.id)})});
     else if(action==='clearDefault')await api('/api/profiles/'+encodeURIComponent(profileId)+'/default-identity',{method:'PUT',body:JSON.stringify({identity_profile_id:null})});
     else{

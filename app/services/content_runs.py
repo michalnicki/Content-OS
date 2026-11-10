@@ -223,7 +223,18 @@ def recover(db: Session):
         ContentSession.kind == KIND, PipelineJob.status == "RUNNING")).all()
     for job in jobs:
         mode = json.loads(job.payload_json or "{}").get("mode")
-        if mode in {"fixed_comfy_session", "fixed_comfy_workflow"}:
+        if mode=='identity_still':
+            from . import identity_stills
+            receipt=identity_stills.progress(job)
+            if receipt.get('prompt_id') or receipt.get('asset_id'):
+                job.status='WAITING_EXTERNAL'
+            elif receipt.get('phase') not in {'PREPARED','PROMPT_READY'}:
+                job.status='FAILED';job.error='Ambiguous identity still submission: reconcile Comfy before any generation'
+                slot=db.get(EditorialSlot,json.loads(job.payload_json)['slot_id'])
+                if slot:slot.status='MEDIA_GAP'
+            else:
+                job.status='PENDING';job.not_before=None
+        elif mode in {"fixed_comfy_session", "fixed_comfy_workflow"}:
             # A crash can fall between Comfy accepting a prompt and persisting its receipt.
             # Never re-submit that ambiguous generation automatically.
             progress=json.loads(job.result_json or "{}")

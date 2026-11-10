@@ -39,6 +39,8 @@ env.update({
     "CONTENT_OS_MASTER_ARCHIVE_ENABLED":"false",
     "CONTENT_OS_DEMO_FIXTURES_ENABLED":"true",
     "CONTENT_OS_FAKE_PROVIDER_ENABLED":"true",
+    "CONTENT_OS_IDENTITY_STILL_TEMPLATE_ID":"",
+    "CONTENT_OS_IDENTITY_IMAGE_ADAPTERS_FILE":"",
     "CONTENT_OS_FAKE_USER_ID":"preview_user",
     "CONTENT_OS_FAKE_WORKSPACE_ID":"preview_workspace",
 })
@@ -203,6 +205,7 @@ try:
             operator.locator('#activeReviewCard .review-media-nav.next').click()
             expect(operator.locator('#activeReviewCard .review-counter')).to_have_text('2 / 2')
             operator.locator('#activeReviewCard .review-action.edit').click()
+            expect(operator.locator('#reviewCopyEditor')).to_be_focused()
             operator.locator('#reviewCopyEditor').fill('Accepted edited caption')
             operator.locator('#activeReviewCard .review-action.save').click()
             expect(operator.locator('#activeReviewCard .review-copy')).to_have_text('Accepted edited caption')
@@ -318,6 +321,9 @@ try:
             card.locator('[data-character-action="default"]').click()
             operator.wait_for_function('!characterBusy')
             expect(operator.locator('#characterDefaultLabel')).to_contain_text(name)
+            card.locator('[data-character-action="imageReadiness"]').click()
+            operator.wait_for_function('!characterBusy')
+            expect(card.locator('[data-character-image-readiness]')).to_contain_text('BLOCKED')
             operator.locator('#characterLibrary').screenshot(path=f'artifacts/character-library-{width}.png')
             operator.locator('#openCharacterLibrary').click()
             operator.locator('#productionIdentity').select_option('PROFILE_DEFAULT')
@@ -329,6 +335,24 @@ try:
             assert created['identity']['display_name']==name
             revision=created['identity_revision']
             expect(operator.locator(f'[data-artifact-id="{created["id"]}"]')).to_contain_text(name)
+            # E3 exposes the still action, but cloud previews never fake a local GPU/configuration.
+            operator.locator('#productionType').select_option('PHOTO_BRIEF')
+            operator.locator('#productionBrief').fill('food — photograph a seasonal dish with the selected identity.')
+            operator.locator('#productionCreate').click()
+            operator.wait_for_function('!productionBusy')
+            photos=operator.request.get(BASE+'/api/production/artifacts?profile_id=preview_demo').json()
+            photo=next(a for a in photos if a['artifact_type']=='PHOTO_BRIEF' and a['identity_profile_id']==iid)
+            for status in ('READY_FOR_APPROVAL','APPROVED','TO_PRODUCE'):
+                production_transition(photo['id'],status)
+            photo_card=operator.locator(f'[data-artifact-id="{photo["id"]}"]')
+            photo_card.locator('summary').click()
+            expect(photo_card.locator('[data-production-action="generateStill"]')).to_be_visible()
+            operator.evaluate('loadProduction()')
+            assert photo_card.locator('details').evaluate('el=>el.open')
+            unsupported=operator.request.post(BASE+f'/api/production/artifacts/{photo["id"]}/generate-still',data={})
+            assert unsupported.status==409
+            assert not operator.request.get(BASE+f'/api/production/artifacts/{photo["id"]}').json()['still_attempts']
+            operator.screenshot(path=f'artifacts/identity-still-action-{width}.png',full_page=True)
             # Disable remains editable/auditable, but cannot be selected for new production.
             operator.locator('#openCharacterLibrary').click()
             operator.locator(f'[data-character-id="{iid}"] [data-character-action="edit"]').click()

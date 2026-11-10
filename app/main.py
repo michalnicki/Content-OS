@@ -33,7 +33,7 @@ from .schemas import (
 )
 from .seed import seed
 from .services.tenancy import TenantAccessDenied, TenantContext, configured_fake_identity, resolve_context
-from .services import workspace_scope, production_artifacts, content_runs, library_indexer, identities
+from .services import workspace_scope, production_artifacts, content_runs, library_indexer, identities, identity_stills
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
@@ -1854,6 +1854,23 @@ def create_identity(payload:identities.CreateIdentity,db:Session=Depends(get_db)
     return production_call(db,lambda:identities.serialize(db,identities.create(db,context,payload)))
 
 
+@app.get("/api/identities/{identity_id}/image-readiness")
+def identity_image_readiness(identity_id:int,profile_id:str,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    def result():
+        from types import SimpleNamespace
+        from .services import identity_image_renderer, generative_qa
+        row=identities.get(db,context,identity_id)
+        try:
+            spec=identities.bind(db,context.workspace_id,profile_id,dict(identity_profile_id=row.id,identity_mode='EXPLICIT'))
+            candidate=SimpleNamespace(identity_profile_id=row.id,identity_revision=row.revision,production_spec_json=json.dumps(spec),workspace_id=context.workspace_id,profile_id=profile_id)
+            if not prompt_agent.available():raise ValueError('Configure the local Prompt Agent')
+            if not generative_qa.available():raise ValueError('Configure generated-media QA')
+            plan=identity_image_renderer.prepare(db,candidate)
+            return dict(status='EXECUTION_AVAILABLE',validation='NOT_VALIDATED',workflow=plan['template_id'],reference_conditioning=plan['reference_conditioning'],blockers=[])
+        except (ValueError,OSError) as exc:return dict(status='BLOCKED',validation='NOT_VALIDATED',blockers=[str(exc)])
+    return production_call(db,result)
+
+
 @app.get("/api/identities/{identity_id}")
 def identity_detail(identity_id:int,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
     def result():
@@ -1941,6 +1958,11 @@ def transition_production_artifact(artifact_id:int,payload:production_artifacts.
 @app.post("/api/production/artifacts/{artifact_id}/assets/{asset_id}")
 def attach_production_asset(artifact_id:int,asset_id:int,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
     return production_call(db,lambda:production_artifacts.serialize(db,production_artifacts.attach(db,context,production_artifacts.get(db,context,artifact_id),asset_id)))
+
+
+@app.post("/api/production/artifacts/{artifact_id}/generate-still")
+def generate_artifact_still(artifact_id:int,payload:identity_stills.GenerateStill,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:production_artifacts.serialize(db,identity_stills.enqueue(db,context,production_artifacts.get(db,context,artifact_id),payload)))
 
 
 @app.post("/api/production/artifacts/{artifact_id}/review")
@@ -2192,6 +2214,7 @@ def collect_comfy_outputs(job_id:int, db:Session=Depends(get_db)):
     job=db.get(PipelineJob,job_id)
     if not job: raise HTTPException(404,"Job not found")
     try:
+        if json.loads(job.payload_json or '{}').get('mode')=='identity_still':return identity_stills.collect(db,job)
         return comfy_collector.collect_generated_assets(db,job)
     except Exception as exc:
         raise HTTPException(422,str(exc))
