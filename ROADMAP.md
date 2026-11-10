@@ -14,6 +14,7 @@
 ## V0.5 — intelligence
 - [x] local OpenAI-compatible planner adapter
 - [x] Vision ingest / AI Quality
+- [x] Visual Intelligence v2 foundation (versioned rubrics, durable artistic/contextual evaluation, Library evidence; real-model/large-library calibration pending)
 - [x] semantic embeddings
 - [x] Media Intelligence ranking and diversity
 - [x] Strategy Engine
