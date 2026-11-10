@@ -321,6 +321,21 @@ def _identity_character_library(conn):
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_production_artifacts_identity_profile_id ON production_artifacts(identity_profile_id)"))
 
 
+def _visual_intelligence_v2(conn):
+    from ..models import VisualRubric, AssetVisualEvaluation
+    from . import visual_rubrics
+    for model in (VisualRubric, AssetVisualEvaluation):
+        model.__table__.create(bind=conn,checkfirst=True)
+    if 'visual_rubric_id' not in _column_names(conn,'assets'):
+        conn.execute(text("ALTER TABLE assets ADD COLUMN visual_rubric_id VARCHAR(64)"))
+    import json
+    for definition in visual_rubrics.RUBRICS.values():
+        conn.execute(text('''INSERT INTO visual_rubrics(rubric_id,version,definition_hash,definition_json,active,created_at)
+            SELECT :key,:version,:hash,:definition,1,CURRENT_TIMESTAMP
+            WHERE NOT EXISTS (SELECT 1 FROM visual_rubrics WHERE rubric_id=:key AND version=:version)'''),
+            dict(key=definition['rubric_id'],version=definition['version'],hash=visual_rubrics.digest(definition),definition=json.dumps(definition)))
+
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
@@ -334,6 +349,7 @@ MIGRATIONS: list[Migration] = [
     (10, "review_internal_schedule", _review_internal_schedule),
     (11,"production_artifacts",_production_artifacts),
     (12,"identity_character_library",_identity_character_library),
+    (13,"visual_intelligence_v2",_visual_intelligence_v2),
 ]
 
 def apply(engine:Engine)->dict:

@@ -261,7 +261,7 @@ def test_migration_is_additive_preserves_existing_rows_and_replays(tmp_path):
         conn.execute(text('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY,name TEXT,applied_at TEXT)'))
         for n in range(1,11):
             conn.execute(text("INSERT INTO schema_migrations VALUES (:n,'existing','now')"),{'n':n})
-    assert db_migrations.apply(engine)['applied']==[11,12]
+    assert db_migrations.apply(engine)['applied']==[11,12,13]
     assert db_migrations.apply(engine)['applied']==[]
     with Session(engine) as db:
         assert db.scalar(select(Post)).caption=='Keep accepted work'

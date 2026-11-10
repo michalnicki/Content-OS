@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Asset, EditorialSlot, ReviewOption, SlotAsset
-from . import ai_quality, video_intelligence, generative_qa, library_indexer
+from . import ai_quality, video_intelligence, generative_qa, library_indexer, visual_intelligence
 
 def _norm(v:str)->str:
     v=unicodedata.normalize("NFKD",(v or "").casefold())
@@ -45,6 +45,8 @@ def _receipt_key(slot:EditorialSlot,asset:Asset,profile_description:str,db=None)
     from . import identities
     identity_context=identities.qa_context(db,slot,asset)
     if identity_context is not None:identity.append(identity_context)
+    if db and visual_intelligence._json(asset.tags).get('visual_intelligence'):
+        identity.append(visual_intelligence.inputs(db,asset,profile_description)[3])
     return hashlib.sha256(json.dumps(identity,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
 
 
@@ -98,12 +100,12 @@ def _ensure_quality(db:Session,slot:EditorialSlot,row:SlotAsset,profile_descript
             raise RuntimeError("Generated-media QA model is unavailable")
     detail={}
     previous=json.loads(row.detail_json or "{}")
-    if asset.ai_score is None or not _vision(asset) or asset.source=="comfyui" or previous.get("verification_key"):
+    if asset.ai_score is None or not _vision(asset) or asset.source=="comfyui" or previous.get("verification_key") or (asset.media_type=='image' and not visual_intelligence.has_current_or_legacy(db,asset,profile_description)):
         # A changed asset/QA context invalidates cached visual analysis as well.
         if asset.media_type=="video":
             result=video_intelligence.assess(asset,profile_description)
         else:
-            result=ai_quality.assess(asset,profile_description,use_vision=True)
+            result=visual_intelligence.assess(db,asset,profile_description,use_vision=True)
         asset.tags=ai_quality.merge_quality_tags(asset,result)
         asset.ai_score=result["overall_score"]
         asset.status="AI_REVIEWED"

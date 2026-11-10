@@ -61,7 +61,7 @@ def test_failed_asset_retries_without_blocking_batch(tmp_path,monkeypatch):
                  media_type="image",content_hash="ok",index_status="PENDING")
     db.add_all([first,second]);db.commit()
 
-    def assess(asset,profile_description,use_vision=True):
+    def assess(asset,profile_description,use_vision=True,**kwargs):
         if asset.filename=="fail.jpg":
             raise RuntimeError("vision unavailable for one asset")
         return {

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from PIL import Image, ImageOps, ImageStat, ImageFilter
+from PIL import Image, ImageOps, ImageStat, ImageFilter, UnidentifiedImageError, __version__ as PILLOW_VERSION
 
 from . import google_drive_api
 
@@ -66,7 +66,7 @@ def technical_quality(path: Path, source_width: int | None = None, source_height
         }
 
 
-def vision_quality(path: Path, profile_description: str = "") -> dict[str, Any]:
+def vision_quality(path: Path, profile_description: str = "", *, evaluation_context=None, rubric=None) -> dict[str, Any]:
     compat_base = os.getenv("CONTENT_OS_VISION_BASE_URL", "http://127.0.0.1:1234/v1").rstrip("/")
     native_base = os.getenv("LM_STUDIO_NATIVE_BASE_URL", "").rstrip("/")
     if not native_base:
@@ -102,6 +102,12 @@ def vision_quality(path: Path, profile_description: str = "") -> dict[str, Any]:
         "zasłania główny temat, psuje kompozycję albo obniża czytelność. "
         "Nie opisuj toku rozumowania."
     )
+    if evaluation_context is not None:
+        from . import visual_rubrics
+        for field in ('composition_score','aesthetic_score','publishability_score'):
+            prompt=prompt.replace(field+' (liczba 0-100), ','')
+        prompt=prompt.replace('intencji autora, ','')
+        prompt += visual_rubrics.prompt(evaluation_context, rubric)
     headers = {}
     token = os.getenv("LM_STUDIO_API_TOKEN", "").strip()
     if token:
@@ -115,8 +121,8 @@ def vision_quality(path: Path, profile_description: str = "") -> dict[str, Any]:
         ],
         "reasoning": "off",
         "temperature": 0,
-        "max_output_tokens": 360,
-        "context_length": 8192,
+        "max_output_tokens": 2400 if evaluation_context is not None else 360,
+        "context_length": 16384 if evaluation_context is not None else 8192,
         "store": False,
     }
     try:
@@ -160,6 +166,12 @@ def vision_quality(path: Path, profile_description: str = "") -> dict[str, Any]:
     data = json.loads(raw)
     if not isinstance(data, dict):
         raise ValueError("Vision zwrócił niepoprawny format")
+    if evaluation_context is not None:
+        from . import visual_rubrics
+        structured=visual_rubrics.validate(data.get('visual_evaluation'),evaluation_context,rubric)
+        data.update(visual_evaluation=structured,composition_score=structured['artistic_coherence'],
+                    aesthetic_score=structured['artistic_execution'],publishability_score=structured['communication_effectiveness'],
+                    issues=structured['issues'])
     for key in ("composition_score", "aesthetic_score", "publishability_score"):
         value = data.get(key)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 100:
@@ -172,7 +184,7 @@ def vision_quality(path: Path, profile_description: str = "") -> dict[str, Any]:
     return data
 
 
-def assess(asset, profile_description: str = "", use_vision: bool = True) -> dict[str, Any]:
+def assess(asset, profile_description: str = "", use_vision: bool = True, *, evaluation_context=None, rubric=None) -> dict[str, Any]:
     if asset.media_type != "image":
         raise ValueError("AI Quality obsługuje na tym etapie zdjęcia, nie filmy")
     path = resolve_image(asset)
@@ -181,11 +193,18 @@ def assess(asset, profile_description: str = "", use_vision: bool = True) -> dic
     except Exception:
         current_tags={}
     source_meta=current_tags.get("source_meta",{}) if isinstance(current_tags,dict) else {}
-    technical = technical_quality(
-        path,
-        source_width=source_meta.get("width") if isinstance(source_meta,dict) else None,
-        source_height=source_meta.get("height") if isinstance(source_meta,dict) else None,
-    )
+    try:
+        technical = technical_quality(
+            path,
+            source_width=source_meta.get("width") if isinstance(source_meta,dict) else None,
+            source_height=source_meta.get("height") if isinstance(source_meta,dict) else None,
+        )
+    except UnidentifiedImageError:
+        if evaluation_context is None:raise
+        from . import visual_rubrics
+        return dict(asset_id=asset.id,technical={'readable':False},vision=None,overall_score=0.0,
+                    visual_result=visual_rubrics.unreadable(),analysis_source='decoder_only',
+                    assessment_provenance=dict(evaluator='deterministic_decoder',model_id='Pillow',model_version=PILLOW_VERSION))
     result: dict[str, Any] = {
         "asset_id": asset.id,
         "technical": technical,
@@ -193,13 +212,19 @@ def assess(asset, profile_description: str = "", use_vision: bool = True) -> dic
         "analysis_source": "drive_thumbnail" if asset.source=="google_drive" else "local_original",
     }
     if use_vision:
-        result["vision"] = vision_quality(path, profile_description)
-        result["overall_score"] = round(
-            technical["technical_score"] * 0.25
-            + result["vision"]["composition_score"] * 0.20
-            + result["vision"]["aesthetic_score"] * 0.20
-            + result["vision"]["publishability_score"] * 0.35, 1
-        )
+        result["vision"] = vision_quality(path, profile_description, evaluation_context=evaluation_context, rubric=rubric) if evaluation_context is not None else vision_quality(path, profile_description)
+        if evaluation_context is not None:
+            from . import visual_rubrics
+            result['visual_result']=result['vision'].pop('visual_evaluation')
+            result['vision']['issues']=result['visual_result']['issues']
+            result['overall_score']=visual_rubrics.compatibility_score(result['visual_result'],rubric)
+        else:
+            result["overall_score"] = round(
+                technical["technical_score"] * 0.25
+                + result["vision"]["composition_score"] * 0.20
+                + result["vision"]["aesthetic_score"] * 0.20
+                + result["vision"]["publishability_score"] * 0.35, 1
+            )
     else:
         result["overall_score"] = None
     return result
@@ -212,5 +237,10 @@ def merge_quality_tags(asset, result: dict[str, Any]) -> str:
         current={}
     if not isinstance(current,dict):
         current={}
-    current.update({"quality_version":1,**result})
+    values={key:value for key,value in result.items() if key not in {'visual_evaluation','cached'}}
+    current.update({"quality_version":1,**values})
+    if result.get('visual_evaluation'):
+        row=result['visual_evaluation']
+        asset.visual_rubric_id=row['rubric_id']
+        current['visual_intelligence']={key:row[key] for key in ('id','fingerprint','rubric_id','rubric_version','evaluation_version')}
     return json.dumps(current,ensure_ascii=False)
