@@ -1003,3 +1003,15 @@ body.error-dialog-open{overflow:hidden}
 @media(max-width:520px){
   .library-v2-grid.grid-view{grid-template-columns:1fr}
 }
+
+/* Visual Intelligence evidence stays inside the existing Library detail pane. */
+.library-visual-evaluation p,.library-visual-evaluation li,.library-visual-evaluation small{overflow-wrap:anywhere;line-height:1.5}
+.library-visual-evaluation dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+.library-visual-evaluation dd{margin:0;font-variant-numeric:tabular-nums}
+.library-visual-evaluation details{margin:12px 0}
+.library-visual-evaluation select{width:100%;margin:6px 0 10px}
+.library-visual-evaluation ul{padding-left:20px}
+#libraryDetailPane:has(.library-visual-evaluation){overflow-y:auto;max-height:calc(100dvh - 28px);min-height:0}
+@media(max-width:1050px){
+  #libraryDetailPane:has(.library-visual-evaluation){max-height:calc(100dvh - 96px)}
+}
