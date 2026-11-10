@@ -131,6 +131,7 @@ with SessionLocal() as db:
         expect(page.locator('#libraryVisualEvaluation')).to_contain_text('Obserwacja nie jest automatycznie wadą.')
         page.screenshot(path='artifacts/visual-intelligence-1440.png',full_page=True)
         page.locator("#assetCreatePostBtn").wait_for(state="visible")
+        page.once("dialog", lambda dialog: dialog.accept())
         page.locator("#assetCreatePostBtn").click()
         page.locator("#postComposerDialog").wait_for(state="visible")
         assert page.locator("#postComposerAsset").input_value() != ""
