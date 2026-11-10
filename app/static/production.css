@@ -16,3 +16,5 @@
 
 #contentView .production-intake input,#contentView .production-intake textarea,#contentView .production-artifact input,#contentView .production-artifact textarea{padding:10px;border:1px solid var(--border,#303844);border-radius:8px;background:var(--panel,#15191e);color:inherit;font:inherit;box-sizing:border-box}
 #contentView #productionCount{width:80px}
+
+#contentView .production-still-preview{display:block;max-width:100%;max-height:400px;object-fit:contain;border-radius:8px;margin:12px 0}

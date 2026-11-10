@@ -8,12 +8,13 @@ function productionMessage(message){const root=document.querySelector('#producti
 async function loadProduction(force=false){
   const profileId=state.profileId;
   const root=document.querySelector('#productionBoard');if(!root)return;
-  const editing=()=>root.dataset.profileId===profileId&&root.querySelector('details[open]');
+  const editing=()=>root.dataset.profileId===profileId&&(root.querySelector('details[open] [data-production-text]')||[...root.querySelectorAll('details[open] input,details[open] select')].some(field=>field.value));
   if(!force&&(productionBusy||editing()))return;
   const version=++productionLoadVersion;
   try{
     const [items,runs]=await Promise.all([api('/api/production/artifacts?profile_id='+encodeURIComponent(profileId)),api('/api/content-runs')]);
     if(state.profileId!==profileId||version!==productionLoadVersion||(!force&&(productionBusy||editing())))return;
+    const openIds=!force&&root.dataset.profileId===profileId?[...root.querySelectorAll('details[open]')].map(detail=>detail.closest('[data-artifact-id]').dataset.artifactId):[];
     productionItems=items;
     root.dataset.profileId=profileId;
     const active=runs.filter(r=>r.target_profile_ids?.includes(profileId)&&r.output_type!=='SOCIAL_POST_CANDIDATE').slice(0,5);
@@ -31,6 +32,10 @@ async function loadProduction(force=false){
         '<details><summary>Treść i kolejne działania</summary><p class="production-text">'+esc(a.payload.text||'Media wymagają realizacji i weryfikacji.')+'</p>'+(shots?'<ol>'+shots+'</ol>':'')+
         (identity?'<p>Postać: '+esc(identity.display_name||'#'+identity.id)+' · v'+identity.revision+' · '+(identity.selection_blockers.length?esc(identity.selection_blockers.join(', ')):'konfiguracja bez weryfikacji wykonania')+'</p>':legacy?'<p>Historyczne odniesienie: '+esc(legacy.id||legacy.identity_id||'nierozwiązane')+' · nie jest autoryzacją</p>':'')+
         (a.assets.length?'<p>'+a.assets.map(asset=>esc(asset.filename)).join(', ')+'</p>':'')+
+        (a.origin==='identity_still'?a.assets.filter(asset=>asset.media_type==='image').map(asset=>'<img class="production-still-preview" src="/api/assets/'+asset.id+'/preview" alt="Wygenerowany obraz — wymaga QA i Review">').join(''):'')+
+        (a.generation?'<p>Generowanie: '+esc(a.generation.status)+' · '+esc(a.generation.phase||'')+'</p>'+(a.generation.error?'<p class="production-blocker">'+esc(a.generation.error)+'</p>':''):'')+
+        ((a.still_attempts||[]).length?'<p>Próby generowania: '+a.still_attempts.length+'/3 · '+a.still_attempts.map(r=>'Wynik #'+r.artifact_id+': '+esc(r.status)+(r.phase==='UNKNOWN'?' — sprawdź potwierdzenia Comfy':'' )).join(', ')+'</p>':'')+
+        (a.can_generate_still?'<button type="button" data-production-action="generateStill" data-id="'+a.id+'">Wygeneruj obraz z wybraną postacią</button>':'')+
         (['IDEA','DRAFT'].includes(a.status)?'<label>Postać<select data-production-identity>'+characterOptions(identity?'CURRENT':'NONE',identity)+'</select></label><label>Treść<textarea data-production-text>'+esc(a.payload.text||'')+'</textarea></label><button type="button" data-production-action="save" data-id="'+a.id+'">Zapisz szkic</button>':'')+
         (options?'<label>Następny stan<select data-production-status><option value="">Wybierz następny krok</option>'+options+'</select></label><label>Powód blokady (jeśli dotyczy)<input data-production-blocker></label><button type="button" data-production-action="transition" data-id="'+a.id+'">Zmień stan</button>':'')+
         (!a.slot_id&&!['READY_FOR_REVIEW','QA_PENDING','REVIEW','CANCELLED','REJECTED'].includes(a.status)?'<label>Powiąż materiał z Biblioteki<select data-production-asset><option value="">Wybierz plik</option>'+assets+'</select></label><button type="button" data-production-action="attach" data-id="'+a.id+'">Dołącz medium</button>':'')+
@@ -38,6 +43,7 @@ async function loadProduction(force=false){
         (a.status==='READY_FOR_REVIEW'?'<button type="button" data-production-action="review" data-id="'+a.id+'">Przekaż do QA / Review</button>':'')+
         (a.slot_id?'<p>QA / Review: '+esc(a.review_status||'Oczekuje')+'</p>':'')+'</details></article>';
     }).join('')+'</section>').join(''):'<p>Brak artefaktów. Zleć scenariusze lub dodaj własny szkic. Akceptacja materiału produkcyjnego nie jest zgodą na publikację.</p>';
+    for(const id of openIds){const details=root.querySelector('[data-artifact-id="'+id+'"] details');if(details)details.open=true;}
   }catch(error){productionMessage(error.message||String(error));}
 }
 async function productionCreate(mode,parent=null){
@@ -86,8 +92,9 @@ async function productionAction(event){
       if(!id)throw new Error('Wybierz materiał z Biblioteki.');
       await api(base+'/assets/'+id,{method:'POST'});
     }
+    if(action==='generateStill'){const child=await api(base+'/generate-still',{method:'POST',body:JSON.stringify({request_key:'still-'+((row.still_attempts||[]).length+1)})});productionMessage('Zlecono generowanie. Wynik #'+child.id+' pojawi się jako osobny artefakt i przejdzie QA / Review.');}
     if(action==='review')await api(base+'/review',{method:'POST',body:JSON.stringify({})});
-    productionMessage('Zapisano. QA i akceptacja publikacji pozostają osobnymi etapami.');
+    if(action!=='generateStill')productionMessage('Zapisano. QA i akceptacja publikacji pozostają osobnymi etapami.');
     await loadProduction(true);
   }catch(error){productionMessage(error.message||String(error));}
   finally{productionBusy=false;}
@@ -97,4 +104,4 @@ document.addEventListener('DOMContentLoaded',()=>{
   document.querySelector('#productionCreate')?.addEventListener('click',()=>productionCreate('manual'));
   document.querySelector('#productionBoard')?.addEventListener('click',productionAction);
 });
-setInterval(()=>{if(document.querySelector('#contentView')?.classList.contains('active')&&!productionBusy&&!document.querySelector('#productionBoard details[open]'))loadProduction();},5000);
+setInterval(()=>{if(document.querySelector('#contentView')?.classList.contains('active')&&!productionBusy)loadProduction();},5000);
