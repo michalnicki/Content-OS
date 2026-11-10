@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/static/first-use.css?v=1" />
   <link rel="stylesheet" href="/static/ui-shell.css?v=20261109-shell-v1" />
   <link rel="stylesheet" href="/static/ui-interactions.css?v=20261109-interactions-v3" />
+  <link rel="stylesheet" href="/static/command-center.css?v=1" />
 </head>
 <body>
   <div class="shell">
@@ -21,13 +22,13 @@
       <div class="brand">CONTENT <span>OS</span></div>
       <nav>
         <button class="nav active" data-view="dashboard"><span class="nav-icon">◈</span><span>Review</span></button>
+        <button class="nav" data-view="command"><span class="nav-icon">⌂</span><span>Command Center</span></button>
         <button class="nav" data-view="calendar"><span class="nav-icon">▦</span><span>Terminarz</span></button>
         <button class="nav" data-view="library"><span class="nav-icon">▧</span><span>Biblioteka</span></button>
         <button class="nav" data-view="analytics"><span class="nav-icon">⌁</span><span>Analityka</span></button>
         <button class="nav" data-view="ads" title="Moduł w budowie, część funkcji wymaga integracji Ads"><span class="nav-icon">◎</span><span>Ads (beta)</span></button>
         <button class="nav" data-view="settings"><span class="nav-icon">⚙</span><span>System</span></button>
         <details class="nav-experimental"><summary>Więcej · w budowie</summary>
-          <button class="nav" data-view="command"><span class="nav-icon">⌂</span><span>Command Center (demo)</span></button>
           <button class="nav" data-view="campaigns"><span class="nav-icon">◆</span><span>Kampanie (beta)</span></button>
           <button class="nav" data-view="creative"><span class="nav-icon">✦</span><span>Creative Studio (demo)</span></button>
           <button class="nav" data-view="video"><span class="nav-icon">▶</span><span>Video Studio (demo)</span></button>
@@ -44,6 +45,7 @@
       </div>
     </aside>
     <div class="mobile-nav">
+      <button class="nav" data-view="command"><span>⌂</span><small>Command</small></button>
       <button class="nav active" data-view="dashboard"><span>◈</span><small>Review</small></button>
       <button class="nav" data-view="calendar"><span>▦</span><small>Terminarz</small></button>
       <button class="nav" data-view="library"><span>▧</span><small>Biblioteka</small></button>
@@ -81,18 +83,33 @@
         </div>
       </header>
 
-      <section id="commandView" class="view">
-        <div class="showcase-hero">
-          <div><span class="showcase-badge">LIVE CORE + PRODUCT SHOWCASE</span><h2>Marketing OS Command Center</h2><p>Jedno miejsce do prowadzenia kampanii od briefu, przez research i produkcję, po publikację, Ads, wynik biznesowy i kolejną iterację strategii.</p></div>
-        </div>
-        <div class="demo-note"><strong>Co jest realne:</strong> Workspace, Campaign Core, ProviderConnection i agregacja Command Center czytają backend Wave 1. Pozostałe karty pokazują zakontraktowane moduły produktu i są oznaczone jako demo.</div>
-        <div class="showcase-grid">
-          <article class="showcase-card"><span class="showcase-sub">Profile</span><div class="showcase-kpi" data-live-kpi="profiles">4</div><p>Marki, twórcy i klienci agencji w jednym workspace.</p></article>
-          <article class="showcase-card"><span class="showcase-sub">Active campaigns</span><div class="showcase-kpi" data-live-kpi="campaigns">2</div><p>Campaign jest nadrzędnym kontekstem biznesowym wszystkich outputów.</p></article>
-          <article class="showcase-card"><span class="showcase-sub">Human review</span><div class="showcase-kpi" data-live-kpi="review">6</div><p>Jedna bramka decyzyjna dla postów, grafik, wideo i Ads.</p></article>
-          <article class="showcase-card wide"><div class="showcase-card-head"><div><span class="showcase-sub">Autonomous campaign flow</span><h3>Brief → wynik biznesowy</h3></div><span class="showcase-state ok">core architecture</span></div><div class="showcase-flow"><span>Brief</span><i>›</i><span>Research</span><i>›</i><span>Strategy</span><i>›</i><span>Funnel</span><i>›</i><span>Concepts</span><i>›</i><span>Production</span><i>›</i><span>Review</span><i>›</i><span>Publish / Ads</span><i>›</i><span>Learn</span></div></article>
-          <article class="showcase-card"><div class="showcase-card-head"><div><span class="showcase-sub">Next 30 days</span><h3>Editorial coverage</h3></div><span class="showcase-state ok"><b data-live-kpi="scheduled">0</b> scheduled</span></div><div class="showcase-list"><div class="showcase-row"><div><strong>Instagram / Reels</strong><small>organic + experiments</small></div><span class="showcase-state ok">covered</span></div><div class="showcase-row"><div><strong>Paid creative</strong><small>3 variants in Review</small></div><span class="showcase-state warn">review</span></div></div></article>
-          <article class="showcase-card full"><div class="showcase-card-head"><div><span class="showcase-sub">System capabilities</span><h3>Jeden system, wiele wyspecjalizowanych agentów</h3></div><span class="showcase-state demo">showcase</span></div><div class="feature-matrix"><article><strong>Research Agent</strong><span>Trendy, konkurencja, święta, źródła i freshness.</span></article><article><strong>Brand Brain</strong><span>BrandKit, Creative DNA, tone of voice, constraints.</span></article><article><strong>Media Intelligence</strong><span>Culling, deduplikacja, semantic search, quality scoring.</span></article><article><strong>Creative Studio</strong><span>Edytowalne layouty, warianty 1:1 / 4:5 / 9:16.</span></article><article><strong>Video Studio</strong><span>AI rough cut na tej samej edytowalnej timeline.</span></article><article><strong>Funnel Engine</strong><span>Objective-aware organic + paid + landing page routing.</span></article><article><strong>Performance Memory</strong><span>Uczy się hooków, formatów, kreacji i wyników kampanii.</span></article><article><strong>Web Studio</strong><span>Przyszłe landing pages z Campaign + Brand Brain.</span></article></div></article>
+      <section id="commandView" class="view" aria-labelledby="commandTitle">
+        <div class="cc-heading"><div><h2 id="commandTitle">Command Center</h2><p data-cc-text="scope"></p></div><button type="button" class="button secondary" id="ccRefresh" data-cc-text="refresh"></button></div>
+        <form id="ccForm" class="cc-card">
+          <h3 data-cc-text="newRun"></h3><label for="ccBrief" data-cc-text="brief"></label>
+          <textarea id="ccBrief" required minlength="3" maxlength="4000" rows="3"></textarea>
+          <fieldset><legend data-cc-text="profiles"></legend><div id="ccProfiles" class="cc-targets"></div></fieldset>
+          <div class="cc-fields">
+            <label><span data-cc-text="count"></span><input id="ccCount" type="number" min="1" max="20" value="5" required></label>
+            <label><span data-cc-text="horizon"></span><input id="ccHorizon" type="number" min="1" max="90" value="21" required></label>
+            <label><span data-cc-text="output"></span><select id="ccOutput"></select></label>
+            <label><span data-cc-text="start"></span><input id="ccStart" type="date"></label>
+          </div>
+          <p class="cc-muted" data-cc-text="boundary"></p>
+          <div class="cc-actions"><button id="ccSubmit" type="submit" class="button primary" data-cc-text="create"></button><button id="ccNew" type="button" class="button secondary" data-cc-text="newRequest"></button></div>
+          <p id="ccReceipt" role="status"></p>
+        </form>
+        <p id="ccStatus" role="status" aria-live="polite"></p>
+        <div class="cc-grid">
+          <article class="cc-card cc-wide"><h3 data-cc-text="attention"></h3><div id="ccAttention"></div></article>
+          <article class="cc-card cc-wide"><h3 data-cc-text="runs"></h3><div id="ccRuns"></div></article>
+          <article class="cc-card"><h3>Review</h3><div id="ccReview"></div></article>
+          <article class="cc-card"><h3 data-cc-text="production"></h3><div id="ccProduction"></div></article>
+          <article class="cc-card"><h3 data-cc-text="calendar"></h3><div id="ccCalendar"></div></article>
+          <article class="cc-card"><h3 data-cc-text="autonomy"></h3><div id="ccAutonomy"></div></article>
+          <article class="cc-card"><h3 data-cc-text="system"></h3><div id="ccSystem"></div></article>
+          <article class="cc-card"><h3 data-cc-text="research"></h3><div id="ccResearch"></div></article>
+          <article class="cc-card cc-wide"><h3 data-cc-text="learnings"></h3><div id="ccLearnings"></div></article>
         </div>
       </section>
 
@@ -709,5 +726,6 @@
   <script src="/static/facebook-history-ui.js?v=20261109-meta-history-v2"></script>
   <script src="/static/ui-shell.js?v=20261109-shell-v1"></script>
   <script src="/static/ui-interactions.js?v=20261109-interactions-v5"></script>
+<script src="/static/command-center.js?v=1"></script>
 </body>
 </html>

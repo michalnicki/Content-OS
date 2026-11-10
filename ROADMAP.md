@@ -60,6 +60,11 @@
 
 **Rolling Autonomy / Content Orchestration is ACTIVE.**
 
+Slice G Command Center v1 now uses persisted orchestration state and existing Content Run
+APIs. See `docs/COMMAND_CENTER_V1.md` for the separate 15-point acceptance matrix. Real
+workstation/model-quality, large-Library, multi-profile workload and downstream provider
+acceptance remain open; implementation presence is not whole-milestone production acceptance.
+
 Core Daily Workflow v1 is acceptance-closed and now maintenance-only unless a regression blocks the active milestone.
 
 Current scope, architecture decisions and implementation order live in `docs/CURRENT_MILESTONE.md`. Read it before selecting new work.

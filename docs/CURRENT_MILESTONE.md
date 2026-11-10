@@ -566,3 +566,27 @@ passed. GitHub CI is tracked in the implementation PR. No Slice G UI or real mul
 model/workload/provider acceptance is claimed.
 
 **Slice F multi-profile orchestration automated acceptance complete; real multi-profile workload calibration, production-reuse materialization and provider-native collaboration remain follow-up acceptance work.**
+
+
+## Slice G implementation — Command Center v1
+
+The existing `#commandView` and Workspace Command Center endpoint now project real
+Content Runs/allocations/progress, current blockers, canonical Review counts, production
+waits, autonomy/publishing policy, factual upcoming dated content and recent ResearchSignals.
+The composer creates existing single/multi-profile Content Runs with a retained request key;
+controls reuse existing safe APIs. No new workflow engine, approval bypass or publication
+write is introduced. Operational demo counts/coverage/capability cards are removed.
+
+`docs/COMMAND_CENTER_V1.md` records the bounded sources, refresh/error/tenancy contract and
+**separate 15-criterion acceptance matrix**. Automated contracts do not close real large-Library,
+LM Studio/model quality, Comfy/GPU/E3 Identity, Drive/human production, multi-profile workload
+or provider E2E acceptance. Rolling Autonomy remains active pending that acceptance.
+
+Local automated validation: 30 focused Slice G regressions, 402 full pytest, 15 unittest,
+compile/JS, repository check, complete browser UI smoke and Import/API smoke passed.
+Rendered screenshots were captured and inspected at 1440px and 390px, including the required
+port-8000 preview and PL/EN labels, themes, empty/loading/work/error states. Controlled
+model/provider fixtures establish contracts; they do not establish real workstation quality.
+GitHub CI is tracked in the implementation PR.
+
+**Slice G Command Center automated acceptance complete; Rolling Autonomy implementation slices A–G are present, while real workstation, model-quality, large-library, multi-profile workload and provider E2E acceptance remain explicitly tracked.**

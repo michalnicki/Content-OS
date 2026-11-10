@@ -46,6 +46,7 @@ jobs:
           node --check app/static/production.js
           node --check app/static/identities.js
           node --check app/static/ui-interactions.js
+          node --check app/static/command-center.js
       - name: Unit tests
         run: |
           python -m unittest discover -s tests -p "test_*.py"
@@ -74,6 +75,11 @@ jobs:
               profiles = client.get("/api/profiles")
               assert profiles.status_code == 200 and len(profiles.json()) >= 1
               profile_id = profiles.json()[0]["id"]
+              workspace_id = profiles.json()[0]["workspace_id"]
+              command = client.get(f"/api/workspaces/{workspace_id}/command-center")
+              assert command.status_code == 200, command.text
+              assert {"content_runs", "review", "production", "autonomy", "research", "blockers"} <= command.json().keys()
+              assert command.json()["learnings"]["items"] == []
               assert client.get(f"/api/analytics/{profile_id}").status_code == 200
               assert client.get(f"/api/calendar/{profile_id}").status_code == 200
               assert client.get(f"/api/review/{profile_id}").status_code == 200

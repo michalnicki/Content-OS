@@ -5,6 +5,14 @@ Purpose: implementation order and acceptance criteria. PRODUCT_CONTRACT.md remai
 
 **Current active milestone:** Rolling Autonomy / Content Orchestration. Binding current scope and slice order live in `docs/CURRENT_MILESTONE.md`. Older stage descriptions below remain architectural history/context unless they conflict with the active milestone document.
 
+## Slice G — implemented control/observability boundary
+
+`docs/COMMAND_CENTER_V1.md` describes the upgraded existing Command Center: retained-key
+Content Run creation, persisted Slice F allocation/progress, current blockers and links to
+canonical Review/Production/Calendar. No second engine or publishing permission is added.
+The separate 15-point acceptance matrix keeps real workstation/large-Library/model-quality,
+Identity GPU, multi-profile workload and provider E2E acceptance open.
+
 ## North star
 The user should only need to review/approve content. Everything before Review and, once explicitly enabled, everything after Review should be autonomous.
 
