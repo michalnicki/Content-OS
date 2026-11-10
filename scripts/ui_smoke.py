@@ -97,7 +97,10 @@ with SessionLocal() as db:
         assert_rendered_image(page, "#activeReviewCard img")
         page.screenshot(path="artifacts/ui-desktop-review.png",full_page=True)
         assert page.locator("#createPostBtn").is_visible()
-        # Showcase modules are intentionally behind an expandable experimental section.
+        # Unfinished modules stay out of the normal product UI until Developer View is enabled.
+        assert not page.locator(".nav-experimental > summary").is_visible()
+        page.locator("#operatorDevQuick input").check()
+        expect(page.locator(".nav-experimental > summary")).to_be_visible()
         page.locator(".nav-experimental > summary").click()
         page.locator("[data-view='command']").first.click()
         page.locator("#commandView").wait_for(state="visible")
@@ -128,6 +131,7 @@ with SessionLocal() as db:
         expect(page.locator('#libraryVisualEvaluation')).to_contain_text('Obserwacja nie jest automatycznie wadą.')
         page.screenshot(path='artifacts/visual-intelligence-1440.png',full_page=True)
         page.locator("#assetCreatePostBtn").wait_for(state="visible")
+        page.once("dialog", lambda dialog: dialog.accept())
         page.locator("#assetCreatePostBtn").click()
         page.locator("#postComposerDialog").wait_for(state="visible")
         assert page.locator("#postComposerAsset").input_value() != ""
@@ -209,7 +213,9 @@ with SessionLocal() as db:
         mobile.locator("#analyticsView").wait_for(state="visible")
         main_mobile=mobile.locator(".shell > main").bounding_box()
         assert main_mobile and main_mobile["width"]>=350, main_mobile
-        mobile.locator(".mobile-nav [data-view='settings']").click()
+        assert mobile.locator(".mobile-nav [data-view='settings']").is_hidden()
+        mobile.locator("#mobileMoreBtn").click()
+        mobile.locator("#mobileMorePanel [data-mobile-view='settings']").click()
         mobile.locator("#settingsView").wait_for(state="visible")
         mobile.locator("[data-system-target='connections']").click()
         mobile_provider_grid=mobile.locator("#providerConnectionsGrid")
