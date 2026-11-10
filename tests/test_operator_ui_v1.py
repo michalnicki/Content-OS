@@ -112,3 +112,10 @@ def test_library_browse_and_upload_reject_foreign_profile(setup, tmp_path, monke
     upload = UploadFile(filename="foreign.png", file=buf)
     with __import__("pytest").raises(Exception):
         main.upload_profile_media("other", [upload], db=db, context=context)
+
+
+def test_facebook_history_readiness_blocks_auto_sync_without_connection(setup):
+    db, _, context = setup
+    status = main.facebook_history_status("p", db=db, context=context)
+    assert status["ready"] is False
+    assert "anality" in status["reason"].lower() or "facebook" in status["reason"].lower() or "strony" in status["reason"].lower()
