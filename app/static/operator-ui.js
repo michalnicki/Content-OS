@@ -104,6 +104,33 @@
     footer.prepend(label);
     label.querySelector('input').addEventListener('change',e=>{prefs.dev=!!e.target.checked;savePrefs();});
   }
+  function installMobileMore(){
+    const nav=$('.mobile-nav');if(!nav||$('#mobileMoreBtn'))return;
+    const button=document.createElement('button');button.id='mobileMoreBtn';button.className='nav mobile-more-button';button.type='button';
+    button.innerHTML='<span>•••</span><small>Więcej</small>';
+    nav.appendChild(button);
+    const panel=document.createElement('div');panel.id='mobileMorePanel';panel.className='mobile-more-panel';panel.hidden=true;
+    panel.innerHTML='<div class="mobile-more-sheet"><div class="mobile-more-head"><strong>Więcej</strong><button type="button" class="button secondary" data-mobile-close>×</button></div>'+
+      '<button type="button" data-mobile-view="brand"><span>◐</span><strong>Brand</strong><small>Tożsamość i wygląd profilu</small></button>'+
+      '<button type="button" data-mobile-view="settings"><span>⚙</span><strong>System</strong><small>Połączenia, wygląd i ustawienia</small></button>'+
+      '<div class="developer-only mobile-more-dev">'+
+        '<button type="button" data-mobile-view="ads"><span>◎</span><strong>Ads (beta)</strong></button>'+
+        '<button type="button" data-mobile-view="campaigns"><span>◆</span><strong>Kampanie (beta)</strong></button>'+
+        '<button type="button" data-mobile-view="creative"><span>✦</span><strong>Creative Studio</strong></button>'+
+        '<button type="button" data-mobile-view="video"><span>▶</span><strong>Video Studio</strong></button>'+
+      '</div>'+
+      '<label class="developer-toggle"><input type="checkbox" data-operator-dev-toggle> <span>Widok dewelopera</span></label></div>';
+    document.body.appendChild(panel);
+    const close=()=>{panel.hidden=true;document.body.classList.remove('mobile-more-open');};
+    button.addEventListener('click',()=>{panel.hidden=!panel.hidden;document.body.classList.toggle('mobile-more-open',!panel.hidden);applyPrefs();});
+    panel.querySelector('[data-mobile-close]')?.addEventListener('click',close);
+    panel.addEventListener('click',e=>{
+      if(e.target===panel){close();return;}
+      const target=e.target.closest('[data-mobile-view]');if(target){navigate(target.dataset.mobileView);close();}
+    });
+    panel.querySelector('[data-operator-dev-toggle]')?.addEventListener('change',e=>{prefs.dev=!!e.target.checked;savePrefs();});
+  }
+
   function installBell(){
     const actions=$('.topbar .actions');if(!actions||$('#operatorBell'))return;
     const wrap=document.createElement('div');wrap.className='operator-toolbar';
@@ -264,7 +291,7 @@
     const sourceCard=$('.library-source-card');if(sourceCard)sourceCard.classList.add('developer-only');
   }
   function init(){
-    markDeveloperOnly();installSettings();installSidebarDev();installBell();installRouting();simplifySystem();installBrandEnhancements();installLibraryScale();polishLibrary();applyPrefs();
+    markDeveloperOnly();installSettings();installSidebarDev();installBell();installMobileMore();installRouting();simplifySystem();installBrandEnhancements();installLibraryScale();polishLibrary();applyPrefs();
     setInterval(()=>{if(!document.hidden)refreshNotifications();},30000);
   }
   window.ContentOSOperator={choosePickContext,loadLibraryPage,navigate};
