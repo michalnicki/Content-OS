@@ -21,6 +21,9 @@ def execute_media_job(db: Session, job: PipelineJob) -> dict:
         if not slot:
             raise RuntimeError(f"Brak EditorialSlot {slot_id}")
 
+    if mode == "existing_media" and slot.status in {"MEDIA_SELECTED","QUALITY_READY","WAITING_FOR_HUMAN"}:
+        return {"slot_id":slot.id,"mode":mode,"reused":True}
+
     if mode == "existing_media":
         from ..models import ContentSession
         session=db.get(ContentSession,job.session_id)

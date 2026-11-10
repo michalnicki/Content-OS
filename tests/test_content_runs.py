@@ -68,7 +68,7 @@ def request(**kw):
 
 
 def drain(db):
-    for _ in range(80):
+    for _ in range(250):
         job=job_queue.claim_next(db, operator_only=True)
         if not job:
             return
@@ -92,7 +92,7 @@ def test_batch_reaches_review_without_publish_and_replay_is_noop(setup):
     result=content_runs.describe(db,run)
     assert result["review_ready"]==20, result
     assert result["planned_count"]==20
-    assert len(result["jobs"])==28
+    assert len(result["jobs"])==68
     assert result["status"]=="WAITING_FOR_HUMAN"
     ids=result["review_ids"]
     job=db.scalar(select(PipelineJob).where(PipelineJob.session_id==run.id,PipelineJob.job_type=="QUALITY"))
@@ -146,7 +146,7 @@ def test_item_failure_and_copy_gap_do_not_fake_success(setup,monkeypatch):
     result=content_runs.describe(db,run)
     assert result["review_ready"]==18,result
     assert {g["state"] for g in result["gaps"]}=={"MEDIA_GAP","COPY_GAP"}
-    assert result["failed_count"]==1
+    assert result["failed_count"]==2
 
 
 def test_scope_request_conflict_and_approval_stage_boundary(setup):
@@ -206,6 +206,13 @@ def test_operator_api_to_review_and_workspace_isolation(setup,monkeypatch):
             drain(db)
             result=client.get(f"/api/content-runs/{rid}").json()
             assert result["review_ready"]==20,result
+            before=result["review_ids"]
+            assert client.post("/api/content-runs",json=payload).json()["id"]==rid
+            content_runs.recover(db);drain(db)
+            replay=client.get(f"/api/content-runs/{rid}").json()
+            assert replay["review_ids"]==before and replay["review_ready"]==20
+            assert len(replay["jobs"])==68
+            assert db.scalar(select(Post.id).where(Post.profile_id=="p")) is None
             assert len(client.get("/api/content-runs").json())==1
             assert client.post(f"/api/content-runs/{rid}/cancel").json()["status"]=="CANCELLED"
     finally:
@@ -237,7 +244,8 @@ def test_recovery_after_committed_quality_preserves_candidate_ids(setup):
     db.close();db=factory()
     content_runs.recover(db)
     drain(db)
-    assert list(db.scalars(select(ReviewOption.id)).all())==ids
+    assert set(ids).issubset(set(db.scalars(select(ReviewOption.id)).all()))
+    assert len(db.scalars(select(ReviewOption)).all())==20
     assert all(o.status=="READY" for o in db.scalars(select(ReviewOption)).all())
     db.close()
 

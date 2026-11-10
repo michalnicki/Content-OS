@@ -129,3 +129,10 @@ Kamil should reconcile migration numbering and these exact hooks when rebasing,
 especially job_queue/job_runner, media_worker and quality_orchestrator. The remaining
 active milestone slices (asset auto-indexing, Review feed, artifacts, multi-profile,
 Command Center UI) remain separate work.
+
+## Reliable batch extension
+
+New runs now use per-slot QA/Copy PipelineJobs with explicit dependency keys, bounded
+retry/backoff and additive per-slot progress fields. Aggregate stages remain summaries;
+old queued runs retain compatibility. See `RELIABLE_BATCH_ORCHESTRATION_V1.md` for the
+current retry, collection recovery and local acceptance contract.
