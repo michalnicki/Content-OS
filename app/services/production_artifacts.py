@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..models import (ArtifactAsset, ArtifactEvent, Asset, Campaign, ContentItem, ContentSession,
                       EditorialSlot, PipelineJob, ProductionArtifact, Profile, SlotAsset)
-from . import workspace_scope
+from . import workspace_scope, identities
 from .job_errors import TerminalJobError
 
 ArtifactType = Literal['SCRIPT','STORYBOARD','SHOT_LIST','PHOTO_BRIEF','VIDEO_BRIEF','VOICEOVER',
@@ -49,7 +49,11 @@ class ShotSpec(BaseModel):
 
 class ProductionSpec(BaseModel):
     model_config=ConfigDict(extra='forbid')
-    identity_ref:dict|None=None  # Unresolved workspace-local reference, never execution permission.
+    identity_ref:dict|None=None  # Preserved legacy metadata; never resolved as authorization.
+    identity_profile_id:int|None=Field(default=None,gt=0)
+    identity_mode:identities.SelectionMode='PROFILE_DEFAULT'
+    identity_revision:int|None=None  # Output snapshot fields; never trusted as client authorization.
+    identity_snapshot:dict|None=None
     production_mode:str='HUMAN_RECORD'
     renderer:str|None=None
     renderer_version:str|None=None
@@ -124,6 +128,7 @@ def serialize(db,row):
         content_item_id=row.content_item_id,campaign_id=item.campaign_id,session_id=item.session_id,
         parent_id=row.parent_id,slot_id=row.slot_id,artifact_key=row.artifact_key,artifact_type=row.artifact_type,
         title=row.title,payload=json.loads(row.payload_json),production_spec=json.loads(row.production_spec_json),
+        identity=identities.summary(db,row),identity_profile_id=row.identity_profile_id,identity_revision=row.identity_revision,
         status=row.status,blocker=row.blocker,revision=row.revision,origin=row.origin,created_by=row.created_by,
         created_at=row.created_at,updated_at=row.updated_at,allowed_transitions=sorted(({"CANCELLED"} if row.status=="BLOCKED" else set()) if row.slot_id else TRANSITIONS.get(row.status,set())),
         assets=[dict(id=a.id,filename=a.filename,source=a.source,media_type=a.media_type) for a in assets if a],
@@ -155,14 +160,26 @@ def create(db,context,request:ArtifactCreate):
             db.add(item);db.flush()
     existing=db.scalar(select(ProductionArtifact).where(ProductionArtifact.content_item_id==item.id,ProductionArtifact.artifact_key==request.artifact_key))
     if existing:
+        if spec.get('identity_profile_id') is not None and spec['identity_profile_id']!=existing.identity_profile_id:
+            raise ValueError('Artifact key reused for a different identity; edit the draft explicitly')
+        if spec.get('identity_mode')=='NONE' and existing.identity_profile_id is not None:
+            raise ValueError('Artifact key reused with a different identity selection')
         if existing.artifact_type!=request.artifact_type or existing.parent_id!=(parent.id if parent else None):
             raise ValueError('Artifact key reused for a different type/lineage')
         return existing
+    if parent and 'production_spec' not in request.model_fields_set:
+        spec=json.loads(parent.production_spec_json)
     row=ProductionArtifact(workspace_id=context.workspace_id,profile_id=profile.id,content_item_id=item.id,
         parent_id=parent.id if parent else None,artifact_key=request.artifact_key,artifact_type=request.artifact_type,
         title=request.title,payload_json=json.dumps(request.payload,ensure_ascii=False),production_spec_json=json.dumps(spec),
         status='DRAFT',origin='operator',created_by=context.user_id)
-    db.add(row);db.flush();_event(db,row,context.user_id,'CREATE',request.model_dump(mode='json'))
+    # Acquire the write transaction before resolving a new canonical selection.
+    db.add(row);db.flush()
+    try:spec=identities.bind(db,context.workspace_id,profile.id,spec)
+    except (ValueError,workspace_scope.TenantAccessDenied):db.rollback();raise
+    row.production_spec_json=json.dumps(spec)
+    row.identity_profile_id=spec.get('identity_profile_id');row.identity_revision=spec.get('identity_revision')
+    _event(db,row,context.user_id,'CREATE',{**request.model_dump(mode='json'),'production_spec':spec})
     db.commit();return row
 
 
@@ -176,12 +193,27 @@ def _claim(db,row,revision):
 def edit(db,context,row,request:ArtifactEdit):
     workspace_scope.require_role(context,workspace_scope.MUTATING_ROLES)
     if row.slot_id or row.status not in {'IDEA','DRAFT'}:raise ValueError('Derive a child revision instead of overwriting approved work')
-    _validate(db,row.workspace_id,row.profile_id,request.payload,request.production_spec.model_dump())
-    if (row.title,json.loads(row.payload_json),json.loads(row.production_spec_json))==(request.title,request.payload,request.production_spec.model_dump()):return row
-    _claim(db,row,request.revision)
+    spec=request.production_spec.model_dump()
+    previous=json.loads(row.production_spec_json)
+    _validate(db,row.workspace_id,row.profile_id,request.payload,spec)
+    claimed=False
+    selection_fields={'identity_profile_id','identity_mode'} & request.production_spec.model_fields_set
+    if not selection_fields or (spec.get('identity_profile_id')==row.identity_profile_id and spec.get('identity_mode')==previous.get('identity_mode','PROFILE_DEFAULT')):
+        for key in ('identity_profile_id','identity_revision','identity_snapshot','identity_mode'):
+            if key in previous:spec[key]=previous[key]
+            else:spec.pop(key,None)
+    else:
+        _claim(db,row,request.revision);claimed=True
+        try:spec=identities.bind(db,row.workspace_id,row.profile_id,spec)
+        except (ValueError,workspace_scope.TenantAccessDenied):db.rollback();raise
+    if (row.title,json.loads(row.payload_json),previous)==(request.title,request.payload,spec):
+        if claimed:db.rollback()
+        return row
+    if not claimed:_claim(db,row,request.revision)
     row.title=request.title;row.payload_json=json.dumps(request.payload,ensure_ascii=False)
-    row.production_spec_json=json.dumps(request.production_spec.model_dump())
-    _event(db,row,context.user_id,'EDIT',request.model_dump(mode='json'));db.commit();return row
+    row.production_spec_json=json.dumps(spec)
+    row.identity_profile_id=spec.get('identity_profile_id');row.identity_revision=spec.get('identity_revision')
+    _event(db,row,context.user_id,'EDIT',{**request.model_dump(mode='json'),'production_spec':spec});db.commit();return row
 
 
 def transition(db,context,row,request:ArtifactTransition):
@@ -197,6 +229,10 @@ def transition(db,context,row,request:ArtifactTransition):
     if request.status=='READY_FOR_REVIEW' and row.artifact_type!='FINAL_MEDIA':raise ValueError('Derive a FINAL_MEDIA artifact first')
     if request.status=='BLOCKED' and not request.blocker.strip():raise ValueError('Explain the blocker')
     before=row.status;_claim(db,row,request.revision)
+    try:
+        if request.status not in {'DRAFT','BLOCKED','REJECTED','CANCELLED'}:
+            identities.check_binding(db,row.workspace_id,row.profile_id,json.loads(row.production_spec_json))
+    except (ValueError,workspace_scope.TenantAccessDenied):db.rollback();raise
     row.status=request.status;row.blocker=request.blocker if request.status=='BLOCKED' else ''
     _event(db,row,context.user_id,'TRANSITION',{'from':before,'to':row.status,'blocker':row.blocker})
     db.commit();return row
@@ -233,6 +269,8 @@ def handoff(db,context,row,request:ReviewHandoff):
     if platform=='facebook' and len(assets)>1:raise ValueError('Facebook currently supports one final image/video')
     item=db.get(ContentItem,row.content_item_id)
     _claim(db,row,row.revision)
+    try:identities.check_binding(db,row.workspace_id,row.profile_id,json.loads(row.production_spec_json))
+    except (ValueError,workspace_scope.TenantAccessDenied):db.rollback();raise
     session=ContentSession(profile_id=row.profile_id,campaign_id=item.campaign_id,kind='content_run',
         request_key=f'artifact-{row.id}-review',goal=row.title,status='QUEUED',
         context_json=json.dumps(dict(workspace_id=row.workspace_id,target_profile_ids=[row.profile_id],
@@ -287,6 +325,9 @@ def generate_run(db,session):
     complete={item.item_key for item in existing if db.scalar(select(ProductionArtifact.id).where(ProductionArtifact.content_item_id==item.id))}
     missing=[n for n in range(1,request['target_count']+1) if f'run-{session.id}-{n}' not in complete]
     if not missing:return {'artifacts':len(complete),'reused':True}
+    binding=request.get('_identity_binding') or request.get('production_spec') or ProductionSpec(identity_mode='NONE').model_dump()
+    try:identities.check_binding(db,request['workspace_id'],session.profile_id,binding)
+    except (ValueError,workspace_scope.TenantAccessDenied) as exc:raise TerminalJobError(str(exc)) from exc
     if not cfg['model']:raise RuntimeError('Configure local planner model for production artifacts')
     from . import lmstudio_manager
     lmstudio_manager.restore_for_ai_stage('plan')
@@ -294,6 +335,8 @@ def generate_run(db,session):
         strategy=json.loads(session.plan_json or '{}').get('strategy',{}),output_type=request['output_type'],
         horizon_days=request['horizon_days'],start_date=request.get('start_date'),indices=missing,
         schema={'items':[{'index':'requested integer index','title':'specific title','payload':{'text':'complete usable script/brief, not a placeholder','shots':[ShotSpec(shot_number=1,subject='visible subject').model_dump()]}}]})
+    snapshot=binding.get('identity_snapshot') or {}
+    user['identity']={key:snapshot.get(key) for key in ('id','revision','display_name','description','personality_guidance','appearance_guidance','default_language')} if snapshot else None
     response=httpx.post(cfg['base_url']+'/chat/completions',json=dict(model=cfg['model'],temperature=.5,max_tokens=8000,
         messages=[{'role':'system','content':'Return only JSON. Plan useful varied production artifacts from the brief and profile. Write complete scripts/briefs with structured shots when useful. Preserve facts; never invent evidence, rights or identity authorization. No publication, workflow execution or scheduling. Do not return placeholder templates.'},
                   {'role':'user','content':json.dumps(user,ensure_ascii=False)}]),timeout=180)
@@ -315,14 +358,16 @@ def generate_run(db,session):
             title=entry['title'];payload=entry['payload']
             if not isinstance(title,str) or not title.strip() or not isinstance(payload,dict) or not isinstance(payload.get('text'),str) or not payload['text'].strip():raise ValueError('Incomplete artifact output')
             if request['output_type'] in {'SHOT_LIST','STORYBOARD'} and not payload.get('shots'):raise ValueError('Structured shots required')
-            spec=request.get('production_spec') or ProductionSpec().model_dump()
+            spec=binding
             _validate(db,request['workspace_id'],session.profile_id,payload,spec)
             item=ContentItem(workspace_id=request['workspace_id'],profile_id=session.profile_id,campaign_id=session.campaign_id,
                 session_id=session.id,item_key=key,title=title[:250])
             db.add(item);db.flush()
+            identities.check_binding(db,request['workspace_id'],session.profile_id,spec)
             row=ProductionArtifact(workspace_id=item.workspace_id,profile_id=item.profile_id,content_item_id=item.id,
                 artifact_key='initial',artifact_type=request['output_type'],title=item.title,payload_json=json.dumps(payload,ensure_ascii=False),
-                production_spec_json=json.dumps(spec),status='READY_FOR_APPROVAL',origin='content_run',created_by=context.user_id)
+                production_spec_json=json.dumps(spec),identity_profile_id=spec.get('identity_profile_id'),
+                identity_revision=spec.get('identity_revision'),status='READY_FOR_APPROVAL',origin='content_run',created_by=context.user_id)
             db.add(row);db.flush();_event(db,row,context.user_id,'GENERATE',{'session_id':session.id,'model':cfg['model'],'payload':payload,'production_spec':spec,'title':item.title})
             db.commit()
         except Exception as exc:

@@ -750,6 +750,8 @@ class ProductionArtifact(Base):
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("production_artifacts.id"), nullable=True, index=True)
     slot_id: Mapped[int | None] = mapped_column(ForeignKey("editorial_slots.id"), nullable=True, unique=True)
     artifact_key: Mapped[str] = mapped_column(String(120))
+    identity_profile_id: Mapped[int | None] = mapped_column(ForeignKey("identity_profiles.id"), nullable=True, index=True)
+    identity_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
     artifact_type: Mapped[str] = mapped_column(String(40), index=True)
     title: Mapped[str] = mapped_column(String(250))
     payload_json: Mapped[str] = mapped_column(Text, default="{}")
@@ -778,4 +780,60 @@ class ArtifactEvent(Base):
     action: Mapped[str] = mapped_column(String(40))
     revision: Mapped[int] = mapped_column(Integer)
     detail_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class IdentityProfile(Base):
+    """Workspace-owned person/character definition; never a provider credential."""
+    __tablename__ = "identity_profiles"
+    __table_args__ = (UniqueConstraint("workspace_id", "slug", name="uq_identity_workspace_slug"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    slug: Mapped[str] = mapped_column(String(120))
+    display_name: Mapped[str] = mapped_column(String(150))
+    description: Mapped[str] = mapped_column(Text, default="")
+    identity_type: Mapped[str] = mapped_column(String(40))
+    classification: Mapped[str] = mapped_column(String(16))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    visual_authorization: Mapped[str] = mapped_column(String(24), default="PENDING")
+    voice_authorization: Mapped[str] = mapped_column(String(24), default="PENDING")
+    commercial_use: Mapped[str] = mapped_column(String(24), default="PENDING")
+    default_language: Mapped[str] = mapped_column(String(32), default="")
+    personality_guidance: Mapped[str] = mapped_column(Text, default="")
+    appearance_guidance: Mapped[str] = mapped_column(Text, default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    provenance: Mapped[str] = mapped_column(Text, default="operator")
+    config_json: Mapped[str] = mapped_column(Text, default="{}")
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class IdentityReference(Base):
+    __tablename__ = "identity_references"
+    identity_profile_id: Mapped[int] = mapped_column(ForeignKey("identity_profiles.id"), primary_key=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), primary_key=True)
+    role: Mapped[str] = mapped_column(String(32), primary_key=True)
+    priority: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class IdentityAvailability(Base):
+    __tablename__ = "identity_availability"
+    identity_profile_id: Mapped[int] = mapped_column(ForeignKey("identity_profiles.id"), primary_key=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id"), primary_key=True)
+
+
+class ProfileIdentityDefault(Base):
+    __tablename__ = "profile_identity_defaults"
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id"), primary_key=True)
+    identity_profile_id: Mapped[int] = mapped_column(ForeignKey("identity_profiles.id"), index=True)
+
+
+class IdentityRevision(Base):
+    __tablename__ = "identity_revisions"
+    identity_profile_id: Mapped[int] = mapped_column(ForeignKey("identity_profiles.id"), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    definition_json: Mapped[str] = mapped_column(Text)
+    actor_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

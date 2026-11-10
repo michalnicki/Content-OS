@@ -309,6 +309,18 @@ def _production_artifacts(conn):
         model.__table__.create(bind=conn,checkfirst=True)
 
 
+def _identity_character_library(conn):
+    from ..models import IdentityProfile, IdentityReference, IdentityAvailability, ProfileIdentityDefault, IdentityRevision
+    for model in (IdentityProfile,IdentityReference,IdentityAvailability,ProfileIdentityDefault,IdentityRevision):
+        model.__table__.create(bind=conn,checkfirst=True)
+    columns=_column_names(conn,"production_artifacts")
+    if "identity_profile_id" not in columns:
+        conn.execute(text("ALTER TABLE production_artifacts ADD COLUMN identity_profile_id INTEGER REFERENCES identity_profiles(id)"))
+    if "identity_revision" not in columns:
+        conn.execute(text("ALTER TABLE production_artifacts ADD COLUMN identity_revision INTEGER"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_production_artifacts_identity_profile_id ON production_artifacts(identity_profile_id)"))
+
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
@@ -321,6 +333,7 @@ MIGRATIONS: list[Migration] = [
     (9, "asset_intelligence_queue", _asset_intelligence_queue),
     (10, "review_internal_schedule", _review_internal_schedule),
     (11,"production_artifacts",_production_artifacts),
+    (12,"identity_character_library",_identity_character_library),
 ]
 
 def apply(engine:Engine)->dict:

@@ -33,7 +33,7 @@ from .schemas import (
 )
 from .seed import seed
 from .services.tenancy import TenantAccessDenied, TenantContext, configured_fake_identity, resolve_context
-from .services import workspace_scope, production_artifacts, content_runs, library_indexer
+from .services import workspace_scope, production_artifacts, content_runs, library_indexer, identities
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
@@ -1837,6 +1837,68 @@ def production_call(db,operation):
         db.rollback();raise HTTPException(404,"Resource not found") from exc
     except ValueError as exc:
         db.rollback();raise HTTPException(409,str(exc)) from exc
+
+
+@app.get("/api/identities")
+def list_identities(profile_id:str|None=None,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    from .models import IdentityProfile, IdentityAvailability
+    stmt=select(IdentityProfile).where(IdentityProfile.workspace_id==context.workspace_id)
+    if profile_id:
+        workspace_scope.require_profile(db,context,profile_id)
+        stmt=stmt.join(IdentityAvailability).where(IdentityAvailability.profile_id==profile_id)
+    return [identities.serialize(db,row) for row in db.scalars(stmt.order_by(IdentityProfile.display_name,IdentityProfile.id)).all()]
+
+
+@app.post("/api/identities")
+def create_identity(payload:identities.CreateIdentity,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:identities.serialize(db,identities.create(db,context,payload)))
+
+
+@app.get("/api/identities/{identity_id}")
+def identity_detail(identity_id:int,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    def result():
+        from .models import IdentityRevision
+        row=identities.get(db,context,identity_id)
+        data=identities.serialize(db,row)
+        data['history']=[dict(revision=r.revision,definition=json.loads(r.definition_json),actor_id=r.actor_id,created_at=r.created_at)
+            for r in db.scalars(select(IdentityRevision).where(IdentityRevision.identity_profile_id==row.id).order_by(IdentityRevision.revision))]
+        return data
+    return production_call(db,result)
+
+
+@app.patch("/api/identities/{identity_id}")
+def update_identity(identity_id:int,payload:identities.EditIdentity,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:identities.serialize(db,identities.edit(db,context,identities.get(db,context,identity_id),payload)))
+
+
+@app.post("/api/identities/{identity_id}/references/{asset_id}")
+def attach_identity_reference(identity_id:int,asset_id:int,payload:identities.ReferenceRequest,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:identities.serialize(db,identities.attach(db,context,identities.get(db,context,identity_id),asset_id,payload)))
+
+
+@app.delete("/api/identities/{identity_id}/references/{asset_id}/{role}")
+def detach_identity_reference(identity_id:int,asset_id:int,role:identities.ReferenceRole,payload:identities.RevisionRequest,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:identities.serialize(db,identities.detach(db,context,identities.get(db,context,identity_id),asset_id,role,payload)))
+
+
+@app.put("/api/identities/{identity_id}/profiles/{profile_id}")
+def allow_identity_profile(identity_id:int,profile_id:str,payload:identities.RevisionRequest,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:identities.serialize(db,identities.allow_profile(db,context,identities.get(db,context,identity_id),profile_id,payload)))
+
+
+@app.delete("/api/identities/{identity_id}/profiles/{profile_id}")
+def disallow_identity_profile(identity_id:int,profile_id:str,payload:identities.RevisionRequest,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:identities.serialize(db,identities.allow_profile(db,context,identities.get(db,context,identity_id),profile_id,payload,False)))
+
+
+@app.get("/api/profiles/{profile_id}/default-identity")
+def get_profile_default_identity(profile_id:str,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:identities.default(db,context,profile_id))
+
+
+@app.put("/api/profiles/{profile_id}/default-identity")
+def set_profile_default_identity(profile_id:str,payload:identities.DefaultRequest,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:identities.set_default(db,context,profile_id,payload.identity_profile_id))
 
 
 @app.get("/api/production/artifacts")

@@ -252,7 +252,7 @@ def test_migration_is_additive_preserves_existing_rows_and_replays(tmp_path):
     from app.models import Profile
     from app.services import db_migrations
     engine=create_engine(f"sqlite:///{tmp_path / 'legacy.db'}")
-    new={'content_items','production_artifacts','artifact_assets','artifact_events'}
+    new={'content_items','production_artifacts','artifact_assets','artifact_events','identity_profiles','identity_references','identity_availability','profile_identity_defaults','identity_revisions'}
     Base.metadata.create_all(engine,tables=[t for t in Base.metadata.sorted_tables if t.name not in new])
     with Session(engine) as db:
         db.add(Profile(id='legacy',name='Legacy',workspace_id='w'))
@@ -261,7 +261,7 @@ def test_migration_is_additive_preserves_existing_rows_and_replays(tmp_path):
         conn.execute(text('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY,name TEXT,applied_at TEXT)'))
         for n in range(1,11):
             conn.execute(text("INSERT INTO schema_migrations VALUES (:n,'existing','now')"),{'n':n})
-    assert db_migrations.apply(engine)['applied']==[11]
+    assert db_migrations.apply(engine)['applied']==[11,12]
     assert db_migrations.apply(engine)['applied']==[]
     with Session(engine) as db:
         assert db.scalar(select(Post)).caption=='Keep accepted work'

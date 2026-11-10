@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..models import ContentSession, EditorialSlot, PipelineJob, Profile, ReviewOption, SlotAsset
-from . import workspace_scope
+from . import workspace_scope, identities
 from .production_artifacts import ProductionSpec
 
 KIND = "content_run"
@@ -53,11 +53,23 @@ def create(db: Session, context, request: RunRequest) -> ContentSession:
     contract = request.model_dump(mode="json",exclude_none=True)
     contract.setdefault("start_date",None)
     if request.output_type!="SOCIAL_POST_CANDIDATE":contract["created_by"]=context.user_id
+    if contract.get('production_spec'):
+        contract['production_spec'].pop('identity_snapshot',None)
+        contract['production_spec'].pop('identity_revision',None)
     contract.update(workspace_id=context.workspace_id, approval_required=True)
+    def comparable(data):
+        value={k:v for k,v in data.items() if k not in {'created_by','_identity_binding'}}
+        if value.get('production_spec'):
+            spec=dict(value['production_spec'])
+            for key in ('identity_profile_id','identity_revision','identity_snapshot'):
+                if spec.get(key) is None:spec.pop(key,None)
+            if spec.get('identity_mode')=='PROFILE_DEFAULT':spec.pop('identity_mode')
+            value['production_spec']=spec
+        return value
     def existing():
         row = db.scalar(select(ContentSession).where(
             ContentSession.profile_id == profile.id, ContentSession.request_key == request.request_key))
-        if row and {k:v for k,v in json.loads(row.context_json).items() if k!="created_by"} != {k:v for k,v in contract.items() if k!="created_by"}:
+        if row and comparable(json.loads(row.context_json)) != comparable(contract):
             raise ValueError("request_key already used for a different request")
         return row
     row = existing()
@@ -68,12 +80,20 @@ def create(db: Session, context, request: RunRequest) -> ContentSession:
     try:
         db.add(row)
         db.flush()
+        if request.output_type!='SOCIAL_POST_CANDIDATE':
+            spec=(request.production_spec or ProductionSpec()).model_dump()
+            contract['_identity_binding']=identities.bind(db,context.workspace_id,profile.id,spec)
+            row.context_json=json.dumps(contract)
+        elif request.production_spec and request.production_spec.identity_profile_id is not None:
+            raise ValueError('Canonical identity selection is supported for production artifact outputs only')
         # One transaction: no restart window between request and its bounded stage graph.
         stages=STAGES if request.output_type=="SOCIAL_POST_CANDIDATE" else [("strategy","STRATEGY",20),("artifacts","ARTIFACT_PLAN",35)]
         for key, kind, priority in stages:
             db.add(PipelineJob(session_id=row.id, profile_id=profile.id, job_key=key,
                                job_type=kind, priority=priority, max_attempts=3))
         db.commit()
+    except (ValueError,workspace_scope.TenantAccessDenied):
+        db.rollback();raise
     except IntegrityError:
         db.rollback()
         row = existing()
@@ -98,6 +118,7 @@ def describe(db: Session, row: ContentSession) -> dict:
         return dict(id=row.id,session_id=row.id,workspace_id=request["workspace_id"],target_profile_ids=request["target_profile_ids"],brief=row.goal,
             output_type=request["output_type"],status=row.status,current_stage=next((j.job_type for j in jobs if j.status not in {"DONE","CANCELLED"}),"HUMAN_PRODUCTION"),
             requested_count=request["target_count"],planned_count=len(artifacts),production_artifact_ids=[a.id for a in artifacts],
+            identity_selection=request.get('_identity_binding'),
             artifact_count=len(artifacts),review_ready=0,gap_count=max(0,request["target_count"]-len(artifacts)),
             jobs=[dict(id=j.id,type=j.job_type,status=j.status) for j in jobs],errors=[dict(job_id=j.id,error=j.error) for j in jobs if j.error],
             created_at=row.created_at,updated_at=row.updated_at)

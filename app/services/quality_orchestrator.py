@@ -39,18 +39,21 @@ def _relevance(slot:EditorialSlot,asset:Asset)->float:
 QA_VERSION=1
 
 
-def _receipt_key(slot:EditorialSlot,asset:Asset,profile_description:str)->str:
+def _receipt_key(slot:EditorialSlot,asset:Asset,profile_description:str,db=None)->str:
     identity=[QA_VERSION,asset.id,asset.content_hash,asset.path,asset.source,slot.profile_id,
               slot.theme,slot.media_query,slot.format,profile_description]
-    return hashlib.sha256(json.dumps(identity,ensure_ascii=False).encode()).hexdigest()
+    from . import identities
+    identity_context=identities.qa_context(db,slot,asset)
+    if identity_context is not None:identity.append(identity_context)
+    return hashlib.sha256(json.dumps(identity,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
 
 
-def _verified(row:SlotAsset,slot:EditorialSlot,asset:Asset,description:str)->bool:
+def _verified(row:SlotAsset,slot:EditorialSlot,asset:Asset,description:str,db=None)->bool:
     if not asset or asset.profile_id!=slot.profile_id:
         return False
     detail=json.loads(row.detail_json or "{}")
     return (row.status in {"AI_REVIEWED","QA_REJECTED"}
-            and detail.get("verification_key")==_receipt_key(slot,asset,description)
+            and detail.get("verification_key")==_receipt_key(slot,asset,description,db)
             and detail.get("qa_version")==QA_VERSION
             and row.final_score is not None and row.quality_score is not None
             and (asset.source!="comfyui" or isinstance(detail.get("generative_qa"),dict)))
@@ -69,7 +72,7 @@ def review_media_verified(db:Session,slot:EditorialSlot)->bool:
         for aid in ids:
             asset=db.get(Asset,aid)
             row=db.scalar(select(SlotAsset).where(SlotAsset.slot_id==slot.id,SlotAsset.asset_id==aid))
-            if not row or not _verified(row,slot,asset,description) or row.status!="AI_REVIEWED" or (row.quality_score or 0)<55 or (row.final_score or 0)<0.42 or (row.relevance_score or 0)<=0:
+            if not row or not _verified(row,slot,asset,description,db) or row.status!="AI_REVIEWED" or (row.quality_score or 0)<55 or (row.final_score or 0)<0.42 or (row.relevance_score or 0)<=0:
                 return False
     return True
 
@@ -78,7 +81,10 @@ def _ensure_quality(db:Session,slot:EditorialSlot,row:SlotAsset,profile_descript
     asset=db.get(Asset,row.asset_id)
     if not asset or asset.profile_id!=slot.profile_id:
         raise TerminalJobError(f"Asset outside slot profile or missing: {row.asset_id}")
-    if _verified(row,slot,asset,profile_description):
+    from . import identities
+    try:identities.check_slot_binding(db,slot)
+    except (ValueError,identities.workspace_scope.TenantAccessDenied) as exc:raise TerminalJobError(str(exc)) from exc
+    if _verified(row,slot,asset,profile_description,db):
         return row.relevance_score,row.quality_score,json.loads(row.detail_json)
     from ..models import ContentSession
     session=db.get(ContentSession,slot.session_id)
@@ -120,7 +126,7 @@ def _ensure_quality(db:Session,slot:EditorialSlot,row:SlotAsset,profile_descript
             final=round(0.44*(quality/100.0)+0.31*relevance+0.25*gen_score,4)
     detail.update({
         "qa_version":QA_VERSION,
-        "verification_key":_receipt_key(slot,asset,profile_description),
+        "verification_key":_receipt_key(slot,asset,profile_description,db),
         "asset_hash":asset.content_hash,
         "subject":vision.get("subject","") if isinstance(vision,dict) else "",
         "tags":vision.get("tags",[]) if isinstance(vision,dict) else [],
