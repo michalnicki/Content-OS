@@ -115,6 +115,10 @@ with SessionLocal() as db:
             page.locator(f"[data-view='{view}']").first.click()
             page.locator(selector).wait_for(state="visible")
             assert text_value in page.locator(selector).inner_text()
+        page.locator("[data-view='brand']").first.click()
+        page.locator("#brandView").wait_for(state="visible")
+        expect(page.locator("#profileEditorTitle")).to_have_text("Tożsamość marki")
+        expect(page.locator("#profileEditorProfileName")).not_to_have_text("—")
         page.locator("[data-view='dashboard']").first.click()
         page.locator("#dashboardView").wait_for(state="visible")
         page.locator("[data-view='library']").first.click()
@@ -209,11 +213,24 @@ with SessionLocal() as db:
         assert mobile_review_image.count() == 1
         assert mobile_review_image.evaluate("el => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0")
         mobile.screenshot(path="artifacts/ui-mobile-review.png",full_page=True)
+        mobile.locator(".mobile-nav [data-view='command']").click()
+        mobile.locator("#commandView").wait_for(state="visible")
+        expect(mobile.locator("#ccRuns")).to_contain_text("Brak Content Runs")
         mobile.locator(".mobile-nav [data-view='analytics']").click()
         mobile.locator("#analyticsView").wait_for(state="visible")
+        expect(mobile.locator("#analyticsView")).to_contain_text("12")
+        mobile.locator(".mobile-nav [data-view='library']").click()
+        mobile.locator("#libraryView").wait_for(state="visible")
+        assert_rendered_image(mobile,"#assetGrid img")
         main_mobile=mobile.locator(".shell > main").bounding_box()
         assert main_mobile and main_mobile["width"]>=350, main_mobile
         assert mobile.locator(".mobile-nav [data-view='settings']").is_hidden()
+        mobile.locator("#mobileMoreBtn").click()
+        expect(mobile.locator("#mobileMorePanel [data-mobile-view='brand']")).to_be_visible()
+        expect(mobile.locator("#mobileMorePanel [data-mobile-view='settings']")).to_be_visible()
+        mobile.locator("#mobileMorePanel [data-mobile-view='brand']").click()
+        mobile.locator("#brandView").wait_for(state="visible")
+        expect(mobile.locator("#profileEditorTitle")).to_have_text("Tożsamość marki")
         mobile.locator("#mobileMoreBtn").click()
         mobile.locator("#mobileMorePanel [data-mobile-view='settings']").click()
         mobile.locator("#settingsView").wait_for(state="visible")
@@ -223,6 +240,11 @@ with SessionLocal() as db:
         expect(mobile_provider_grid).to_contain_text("Demo Instagram")
         assert "Połączone" in mobile_provider_grid.inner_text()
         assert mobile.locator("#comfyEngineCard").count() == 0
+        mobile.locator("#mobileMoreBtn").click()
+        mobile.locator("#mobileMorePanel [data-operator-dev-toggle]").check()
+        assert "developer-mode" in (mobile.locator("body").get_attribute("class") or "").split()
+        expect(mobile.locator("#mobileMorePanel .mobile-more-dev [data-mobile-view='ads']")).to_be_visible()
+        mobile.locator("#mobileMorePanel [data-mobile-close]").click()
         assert not mobile_errors, mobile_errors
         mobile.screenshot(path="artifacts/ui-mobile.png",full_page=True)
 
@@ -270,7 +292,7 @@ with SessionLocal() as db:
         # Slice E: production waits are persisted; no fake Post/Review before final QA.
         for operator in (page,mobile):
             operator.evaluate("switchView('dashboard')")
-            operator.evaluate("switchView('content')")
+            operator.locator('#openProductionBoard').click()
             expect(operator.locator('#contentView')).to_be_visible()
             operator.locator('#productionBrief').fill('Warm studio ceramic vase — prepare the shoot with close-up and wide shots.')
             operator.locator('#productionType').select_option('SCRIPT')
@@ -331,7 +353,8 @@ with SessionLocal() as db:
         # E2: real Character Library UI, references/defaults and durable artifact selection.
         for operator in (page,mobile):
             operator.evaluate("switchView('dashboard')")
-            operator.evaluate("switchView('content')")
+            operator.locator('#openProductionBoard').click()
+            expect(operator.locator('#contentView')).to_be_visible()
             operator.locator('#openCharacterLibrary').click()
             expect(operator.locator('#characterLibrary')).to_be_visible()
             operator.locator('#characterNew').click()
@@ -340,10 +363,11 @@ with SessionLocal() as db:
             name=f'Kasia AI smoke {width}'
             form.locator('[name="display_name"]').fill(name)
             form.locator('[name="slug"]').fill(f'kasia-{width}-{int(time.time()*1000)}')
+            form.locator('details.character-rights > summary').click()
             form.locator('[name="commercial_use"]').select_option('ALLOWED')
             form.locator('[name="personality_guidance"]').fill('Calm, practical cooking demonstrations.')
             form.locator('[name="appearance_guidance"]').fill('Consistent warm studio wardrobe.')
-            form.locator('details > summary').click()
+            form.locator('details.developer-only > summary').click()
             form.locator('[name="imageConfig"]').fill('{"adapter_id":"configured-adapter","version":"v1","base_model":"future-compatible-model"}')
             form.locator('#characterSave').click()
             operator.wait_for_function('!characterBusy')

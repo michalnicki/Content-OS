@@ -32,6 +32,12 @@ with SessionLocal() as db:
         page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
         page.on('console',lambda message:errors.append(message.text) if message.type=='error' and not expected_failure[0] else None)
         page.goto(base,wait_until='networkidle')
+        if width==1440:
+            page.locator('#operatorDevQuick input').check()
+        else:
+            page.locator('#mobileMoreBtn').click()
+            page.locator('#mobileMorePanel [data-operator-dev-toggle]').check()
+            page.locator('#mobileMorePanel [data-mobile-close]').click()
         pending=[]
         page.route('**/command-center',lambda route:pending.append(route))
         page.locator('.nav[data-view="command"]:visible').click()
@@ -56,6 +62,7 @@ with SessionLocal() as db:
     desktop.locator('#ccProfiles input').first.check()
     # The second check is explicit: 6 is total, not 6 per profile.
     desktop.locator('#ccProfiles input').nth(1).check()
+    desktop.locator('.cc-request-options > summary').click()
     desktop.locator('#ccCount').fill('6');desktop.locator('#ccOutput').select_option('SCRIPT')
     desktop.locator('#ccSubmit').dblclick()
     expect(desktop.locator('#ccReceipt')).to_contain_text('Zapisano zlecenie')
@@ -73,6 +80,8 @@ with SessionLocal() as db:
         desktop.locator(f'[data-cc-control="{action}"]').click()
         expect(desktop.locator('#ccRuns')).to_contain_text(state)
     desktop.locator('#ccNew').click();desktop.locator('#ccBrief').fill('Przygotuj trzy propozycje zdjęć do Review.')
+    if not desktop.locator('.cc-request-options').evaluate('el=>el.open'):
+        desktop.locator('.cc-request-options > summary').click()
     desktop.locator('#ccProfiles input').nth(1).uncheck();desktop.locator('#ccCount').fill('3');desktop.locator('#ccOutput').select_option('SOCIAL_POST_CANDIDATE')
     desktop.locator('#ccSubmit').click();expect(desktop.locator('#ccRuns [data-run-id]')).to_have_count(2)
     roots=desktop.request.get(base+'/api/content-runs').json();single=next(r for r in roots if len(r['target_profile_ids'])==1)
