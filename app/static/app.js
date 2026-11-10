@@ -357,7 +357,9 @@ async function init(){
     await loadProfilePolicy();
   }
   setSystemTab('overview');
-  await loadUpdateStatus(false);
+  // The first status shown to the operator must be based on a fresh origin/dev,
+  // otherwise a stale remote-tracking ref can falsely report "up to date".
+  await loadUpdateStatus(true);
   startBackgroundUpdateWatcher();
   if(!state.profiles.length||location.hash==='#onboarding') window.openOnboarding?.();
 }
