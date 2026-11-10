@@ -5,7 +5,9 @@ Slice E, from dev `17ab1a1d63a4a26461726dfd81296b3a363bd8f4`.
 
 `Workspace → IdentityProfile → references / declarative configuration → ProductionArtifact / Content Run`
 
-This is the durable domain and operator selection boundary. It executes no identity renderer,
+E3 follow-up: `IDENTITY_STILL_GENERATION_V1.md` adds controlled fixed-Comfy execution from approved photo briefs/shot lists and explicit image-readiness checks. The E2 baseline below remains the domain contract; real identity similarity is not validated.
+
+This E2 slice is the durable domain and operator selection boundary. It executes no identity renderer,
 image/video generator, LoRA training/download, TTS, voice cloning or cloud avatar provider.
 The existing fixed ComfyUI workflow and stateless generation contract are unchanged.
 

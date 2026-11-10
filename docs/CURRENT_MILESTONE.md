@@ -348,6 +348,12 @@ See `docs/IDENTITY_AVATAR_ENGINE.md` for the planned domain, consent/provenance 
 - explicit profile availability/defaults and versioned artifact/run selection;
 - declarative image/voice/video configuration only; execution remains future work.
 
+### E3 — Identity-Controlled Still Generation v1
+
+- approved production brief → frozen identity/resources → existing fixed Comfy → Asset;
+- durable submission/collection receipts and existing QA/Copy/Review;
+- controlled local slots only; real GPU/reference/identity-similarity acceptance remains open.
+
 ### Slice F — multi-profile orchestration
 
 - workspace-level context;
@@ -502,3 +508,22 @@ E2 local validation: 21 focused regressions, 265 full pytest, 15 unittest, compi
 repository check, desktop/mobile Character Library render/smoke and Import/API smoke passed.
 GitHub CI is tracked in the E2 PR. Neither the full Identity & Avatar Engine nor Rolling
 Autonomy is complete.
+
+
+## E3 implementation: Identity-Controlled Still Generation v1
+
+`docs/IDENTITY_STILL_GENERATION_V1.md` records the narrow fixed-Comfy renderer, trusted
+Workspace adapter registry/mapping, production action/lineage, fingerprints and restart
+receipts, generated provenance and existing QA/Review integration. E3 extends the artifact
+Content Run path; generic social candidates remain compatible. The bundled generic graph
+is unchanged and incompatible identity configurations are explicitly blocked.
+
+Identity similarity remains NOT_VALIDATED. Voice/video, training, dynamic workflow routing,
+Slice F/G and completion of Rolling Autonomy are not implemented by this slice.
+
+E3 local validation: 35 focused regressions, 300 full pytest, 15 unittest, compile/JS,
+repository check, desktop/mobile browser smoke and port-8000 rendered inspection, and
+Import/API smoke passed. GitHub CI is tracked in the E3 PR. No real GPU/Comfy execution or
+identity-similarity validation was performed.
+
+**E3 identity-controlled still-generation automated acceptance complete; real workstation GPU/Comfy identity quality and identity-similarity validation remain acceptance work.**

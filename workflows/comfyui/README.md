@@ -86,3 +86,13 @@ For every successfully queued manual generation, Content OS persists a workspace
 `fixed_instruction_node_ids`. The last two fields help identify text hardcoded in
 local workflow JSON. These records can contain user prompts, so do not publish raw audit
 logs or put them in repository fixtures.
+
+
+## E3 identity inputs (explicit local approval required)
+
+See `docs/IDENTITY_STILL_GENERATION_V1.md` for the exact v1 contract. E3 pins one
+server-configured template and a Workspace-owned adapter registry, validates named LoRA
+and optional LoadImage slots, freezes the template/inputs and calls this existing engine.
+It never inserts/reconnects nodes or accepts workflow JSON from an Identity request.
+The bundled generic graph has no identity hooks and is not silently modified or advertised
+as identity-capable. Install/map an already approved compatible local graph for GPU acceptance.
