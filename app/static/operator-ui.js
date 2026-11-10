@@ -1,7 +1,7 @@
 /* Operator UI v1: presentation/routing/preferences only. No publishing bypasses. */
 (()=>{
   const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-  const routeMap={command:'command',dashboard:'review',calendar:'calendar',library:'library',analytics:'analytics',settings:'system',content:'production',ads:'ads',campaigns:'campaigns',creative:'creative',video:'video'};
+  const routeMap={command:'command',dashboard:'review',calendar:'calendar',library:'library',analytics:'analytics',brand:'brand',settings:'system',content:'production',ads:'ads',campaigns:'campaigns',creative:'creative',video:'video'};
   const viewMap=Object.fromEntries(Object.entries(routeMap).map(([k,v])=>[v,k]));
   const prefs={
     dev:localStorage.getItem('contentos.ui.developer')==='1',
@@ -100,7 +100,7 @@
     window.addEventListener('popstate',()=>{const v=viewMap[(location.hash||'').replace(/^#\//,'')];if(v&&window.switchView){window.switchView(v);document.body.dataset.operatorView=v;}});
     const initial=viewMap[(location.hash||'').replace(/^#\//,'')]||localStorage.getItem('contentos.ui.lastView')||'dashboard';
     setTimeout(()=>{if(routeMap[initial]&&window.switchView){window.switchView(initial);document.body.dataset.operatorView=initial;}},50);
-    window.addEventListener('contentos:viewchange',e=>{const v=e.detail?.view;if(routeMap[v]){document.body.dataset.operatorView=v;localStorage.setItem('contentos.ui.lastView',v);}});
+    window.addEventListener('contentos:viewchange',e=>{const v=e.detail?.view;if(routeMap[v]){document.body.dataset.operatorView=v;localStorage.setItem('contentos.ui.lastView',v);if(v!=='brand')localStorage.setItem('contentos.ui.previousNonBrand',v);}});
   }
   function simplifySystem(){
     const duplicate=$$('.section-head.system-section.connections').filter(x=>x.querySelector('h2')?.textContent.trim()==='Połączenia')[0];
@@ -108,12 +108,31 @@
     const profileState=$('#profileBootstrap')?.previousElementSibling;if(profileState)profileState.classList.add('developer-only');
     $('#profileBootstrap')?.classList.add('developer-only');
   }
+  function installBrandEnhancements(){
+    const view=$('#brandView');if(!view||$('#brandCreativeTools'))return;
+    const form=view.querySelector('.profile-editor-form');if(!form)return;
+    const tools=document.createElement('section');tools.id='brandCreativeTools';tools.className='brand-creative-tools';
+    const palettes=[
+      ['Warm editorial','#F2A07B','#1E252B','#C9F27B'],
+      ['Modern neutral','#E8E2DA','#202326','#89A6C8'],
+      ['Food premium','#D96C3F','#1A1715','#E8C15A'],
+      ['Natural','#D8CDB8','#243129','#8DAA76'],
+      ['Bold social','#FF8A5B','#191B25','#9B8CFF']
+    ];
+    const fonts=['Manrope','Inter','DM Sans','Montserrat','Poppins','Playfair Display','Lora','Bebas Neue'];
+    tools.innerHTML='<div><span class="eyebrow">SZYBKI START</span><h3>Popularne palety</h3><div class="brand-palette-list">'+palettes.map((p,i)=>'<button type="button" class="brand-palette" data-palette="'+i+'"><i style="--p1:'+p[1]+'"></i><i style="--p2:'+p[2]+'"></i><i style="--p3:'+p[3]+'"></i><span>'+p[0]+'</span></button>').join('')+'</div></div><div><h3>Podgląd fontów</h3><div class="brand-font-list">'+fonts.map(f=>'<button type="button" class="brand-font-choice" data-font="'+f+'" style="font-family:\''+f+'\',sans-serif">'+f+'</button>').join('')+'</div><small>Kliknięcie ustawia font nagłówków. Shift + kliknięcie ustawia font tekstu.</small></div>';
+    form.prepend(tools);
+    tools.addEventListener('click',e=>{
+      const p=e.target.closest('[data-palette]');if(p){const row=palettes[Number(p.dataset.palette)];$('#profileEditorPrimary').value=row[1];$('#profileEditorSecondary').value=row[2];$('#profileEditorAccent').value=row[3];['profileEditorPrimary','profileEditorSecondary','profileEditorAccent'].forEach(id=>$('#'+id)?.dispatchEvent(new Event('input',{bubbles:true})));return;}
+      const f=e.target.closest('[data-font]');if(f){const target=e.shiftKey?'#profileEditorBodyFont':'#profileEditorHeadingFont';$(target).value=f.dataset.font;$(target).dispatchEvent(new Event('input',{bubbles:true}));}
+    });
+  }
   function polishLibrary(){
     const empty=$('.library-detail-empty p');if(empty)empty.textContent='Wybierz materiał, aby zobaczyć podgląd, opis AI, tagi i źródło.';
     const sourceCard=$('.library-source-card');if(sourceCard)sourceCard.classList.add('developer-only');
   }
   function init(){
-    markDeveloperOnly();installSettings();installSidebarDev();installBell();installRouting();simplifySystem();polishLibrary();applyPrefs();
+    markDeveloperOnly();installSettings();installSidebarDev();installBell();installRouting();simplifySystem();installBrandEnhancements();polishLibrary();applyPrefs();
     setInterval(()=>{if(!document.hidden)refreshNotifications();},30000);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
