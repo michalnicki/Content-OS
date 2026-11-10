@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/static/styles.css?v=20261109-library-density-v1" />
   <link rel="stylesheet" href="/static/facebook-history.css?v=1" />
   <link rel="stylesheet" href="/static/production.css?v=1" />
+  <link rel="stylesheet" href="/static/identities.css?v=1" />
   <link rel="stylesheet" href="/static/review.css?v=20261109-copy-chat-v2" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/showcase.css?v=20261102-v2demo" />
@@ -132,9 +133,17 @@
 
       <section id="contentView" class="view">
         <div class="section-head"><div><h2>Produkcja</h2><p>Scenariusze, briefy i materiały przed finalnym QA oraz Review.</p></div></div>
+        <button type="button" class="button secondary" id="openCharacterLibrary">Postacie / Avatary</button>
+        <section id="characterLibrary" hidden>
+          <h2>Biblioteka postaci</h2><p>Tożsamość, zgody i referencje. Generowanie obrazu, głosu i wideo nie jest tu uruchamiane.</p>
+          <p id="characterDefaultLabel"></p><button type="button" data-character-action="clearDefault">Usuń domyślną postać profilu</button>
+          <p id="characterMessage" role="status"></p><div id="characterCards" class="character-cards"></div>
+          <button type="button" id="characterNew">Nowa postać</button><form id="characterEditor"></form><div id="characterRelations"></div>
+        </section>
         <div class="production-intake">
           <label>Opisz zlecenie lub wpisz treść szkicu<textarea id="productionBrief" placeholder="Przygotuj 5 scenariuszy Reels na następny miesiąc"></textarea></label>
           <div class="production-controls"><label>Rodzaj<select id="productionType"><option value="SCRIPT">Scenariusz</option><option value="PHOTO_BRIEF">Brief zdjęciowy</option><option value="VIDEO_BRIEF">Brief wideo</option><option value="SHOT_LIST">Lista ujęć</option><option value="STORYBOARD">Storyboard</option><option value="VOICEOVER">Voice-over</option><option value="PRODUCTION_NOTES">Notatki produkcyjne</option></select></label>
+          <label>Postać<select id="productionIdentity"><option value="PROFILE_DEFAULT">Domyślna profilu · brak</option><option value="NONE">Bez postaci</option></select></label>
           <label>Liczba<input id="productionCount" type="number" min="1" max="20" value="5"></label>
           <button class="button primary" id="productionGenerate" type="button">Przygotuj przez Content Run</button><button class="button secondary" id="productionCreate" type="button">Zapisz własny szkic</button></div>
           <small>Akceptacja scenariusza lub briefu nie jest zgodą na publikację. Gotowe media przejdą QA i Review.</small>
@@ -689,7 +698,8 @@
   <script src="/static/i18n.js?v=20261109-i18n-v1"></script>
   <script src="/static/app.js?v=20261109-library-delete-v2"></script>
   <script src="/static/showcase.js?v=20261102-v2demo"></script>
-  <script src="/static/production.js?v=1"></script>
+  <script src="/static/identities.js?v=1"></script>
+  <script src="/static/production.js?v=2"></script>
   <script src="/static/review.js?v=20261109-acceptance-v5"></script>
   <script src="/static/drive-library.js?v=20261031-ads1"></script>
   <script src="/static/quality-library.js?v=20261109-library-v2"></script>

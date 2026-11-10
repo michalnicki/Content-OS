@@ -40,7 +40,7 @@ def test_existing_profile_migrates_to_default_workspace_without_deletion():
         conn.execute(text("INSERT INTO schema_migrations VALUES (1,'baseline','now'),(2,'creator','now')"))
     Base.metadata.create_all(engine)
     result = db_migrations.apply(engine)
-    assert result["applied"] == [3, 4, 5, 6, 7, 8, 9, 10, 11]
+    assert result["applied"] == [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     with engine.begin() as conn:
         row = conn.execute(text("SELECT id,workspace_id FROM profiles WHERE id='legacy'")).one()
         assert tuple(row) == ("legacy", DEFAULT_WORKSPACE_ID)

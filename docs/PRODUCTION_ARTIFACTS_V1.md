@@ -130,6 +130,11 @@ attachment and final handoff never authorize unattended publishing.
 
 ## Identity / Avatar / Video boundary
 
+**E2 follow-up:** `IDENTITY_CHARACTER_LIBRARY_V1.md` now implements canonical IdentityProfile
+selection and frozen definition revisions. The declaration-only paragraph below records the
+original Slice E boundary; legacy identity_ref data remains unresolved and is never treated
+as authorization. Generation/voice/avatar/video execution remains unimplemented.
+
 `production_spec` stores an **unresolved**, explicitly workspace-local identity reference,
 production mode, renderer/version, voice reference, reference Assets and character-replacement
 intent. These are declarative metadata, not resolved Identity entities, consent records,

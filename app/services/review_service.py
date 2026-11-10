@@ -122,6 +122,13 @@ def approve_option(db:Session,option_id:int)->dict:
         db.rollback();db.refresh(slot);db.refresh(option)
         if slot.post_id and option.status=="APPROVED":return approval_result(db,slot,option)
         raise ValueError("Review changed in another request; refresh before approving")
+    # The slot claim holds the SQLite write transaction while identity eligibility is checked.
+    from . import identities, quality_orchestrator
+    try:
+        if identities.check_slot_binding(db,slot) and not quality_orchestrator.review_media_verified(db,slot):
+            raise ValueError("Identity inputs changed; fresh QA is required before Review approval")
+    except (ValueError,identities.workspace_scope.TenantAccessDenied):
+        db.rollback();raise
     db.refresh(option)
     if option.status!="READY":
         db.rollback();raise ValueError("Review decision changed")

@@ -1,7 +1,7 @@
 # Identity & Avatar Engine — roadmap contract
 
 Updated: 2026-11-10  
-Status: **PLANNED / ARCHITECTURAL INPUT FOR SLICE E**
+Status: **E2 DOMAIN / CHARACTER LIBRARY IMPLEMENTED; GENERATION / VOICE / AVATAR EXECUTION PLANNED**
 
 ## Purpose
 
@@ -15,7 +15,7 @@ Identity is a reusable production primitive. It must not be hard-coded into one 
 
 ## 1. Canonical concept: Identity Profile
 
-Introduce a durable Identity / Avatar Profile that can be referenced by production artifacts and generation jobs.
+E2 implements the durable IdentityProfile referenced by production artifacts and artifact Content Runs. Future generation jobs will resolve that canonical domain; execution is not implemented by the foundation.
 
 An Identity Profile may contain:
 
@@ -65,9 +65,15 @@ Potential implementations may include:
 
 The production artifact should retain which renderer/model/version produced it.
 
-## 3. Planned capability layers
+## 3. Capability layers and implementation sequence
 
-### E1 — Identity foundation
+Production Artifacts v1 (Slice E) is implemented. The identity foundation previously called
+E1 in this document is now **E2 — Identity Foundation / Character Library**, following that
+production foundation. Its implemented contract is `IDENTITY_CHARACTER_LIBRARY_V1.md`.
+Identity-controlled still generation is future E3; remaining layers below are named future
+capabilities rather than competing historical E-numbers.
+
+### E2 — Identity Foundation / Character Library (formerly E1)
 
 - Identity Profile domain;
 - ownership/consent metadata;
@@ -78,7 +84,7 @@ The production artifact should retain which renderer/model/version produced it.
 - allowed profile/campaign relationships;
 - provenance.
 
-### E2 — identity-controlled still images
+### Future E3 — identity-controlled still images
 
 Use Identity Profile with the existing generation system to create consistent still media.
 
@@ -91,7 +97,7 @@ Requirements:
 - normal anatomy/artifact/brief-fit QA;
 - output enters Library with Identity provenance.
 
-### E3 — voice identity
+### Future — voice identity
 
 Support script -> voice audio using the selected Identity Profile.
 
@@ -104,7 +110,7 @@ Requirements:
 - pronunciation/language support;
 - Reviewable output when used as a standalone artifact.
 
-### E4 — talking avatar
+### Future — talking avatar
 
 Support:
 
@@ -121,7 +127,7 @@ QA should cover at least:
 - script/audio match;
 - output duration/completeness.
 
-### E5 — performance / character replacement
+### Future — performance / character replacement
 
 Support a human-recorded driving video as production input:
 
@@ -131,7 +137,7 @@ The system should preserve useful motion/camera/performance while replacing the 
 
 This enables an operator/actor to record natural body movement while the final content uses a consistent virtual brand persona.
 
-### E6 — Avatar QA and identity memory
+### Future — Avatar QA and identity memory
 
 Persist reusable QA/provenance so unchanged successful outputs do not require unnecessary expensive re-analysis.
 
@@ -159,7 +165,7 @@ or:
 
 `Content Run -> Shot Brief -> Human Driving Video -> Character Replacement -> Final Video -> Review`
 
-The future Production Board should be able to show these tasks and artifacts alongside ordinary human-shot work.
+The implemented Production Board and E2 identity selection provide durable foundations; generation of these avatar/video artifacts remains future work.
 
 ## 5. Relationship to Video Studio
 
@@ -247,15 +253,16 @@ Current implementation order remains:
 
 - Slice D — Review Feed + post-approval scheduling;
 - Slice E — Production Artifacts / Production Board;
-- Identity & Avatar Engine begins inside Slice E;
+- E2 — Identity Foundation / Character Library after Production Artifacts v1;
+- future E3 — identity-controlled still generation;
 - Slice F — multi-profile orchestration;
 - Slice G — Command Center.
 
 The Identity domain should be considered when designing Slice E so Production Artifacts can reference an identity from the beginning.
 
-Do not interrupt active Slice D to implement Avatar features.
+Slice D/E acceptance is recorded in their contracts. E2 does not implement avatar/video execution or close Rolling Autonomy.
 
-## 10. First practical acceptance target
+## 10. Future end-to-end execution acceptance target
 
 A useful first end-to-end Avatar milestone would be:
 

@@ -47,8 +47,8 @@
 - [x] storage retention + optional generated-master Drive archive foundation
 - [ ] optional desktop wrapper
 - [x] Production Artifacts / Production Board foundation (Slice E; scripts, lifecycle, Asset reconnection, QA/Review handoff)
-- [ ] Identity & Avatar Engine foundation under Production Artifacts (declarative references only; Identity/consent/execution remains planned)
-- [ ] identity-controlled stills (LoRA/reference packs)
+- [x] E2 Identity Foundation / Character Library (IdentityProfile, consent, references, profile availability/defaults, artifact/run selection; execution unimplemented)
+- [ ] E3 identity-controlled still generation (LoRA/reference adapters; execution/validation planned)
 - [ ] authorized voice profiles / voice cloning adapters
 - [ ] talking-avatar generation -> QA -> Review
 - [ ] driving-video character replacement -> QA -> Review

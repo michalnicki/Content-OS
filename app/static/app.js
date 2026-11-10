@@ -396,7 +396,7 @@ function switchView(name){
   $$('.view-actions').forEach(x=>x.classList.toggle('active',x.dataset.forView===name));
   if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');
   if(name==='settings'){loadIntegrations();loadUpdateStatus(true);}
-  if(name==='content')loadProduction();
+  if(name==='content'){loadProduction();loadCharacters();}
   if(['analytics','ads'].includes(name))refresh();
   if(name==='calendar'){reconcileMetaCalendar();window.refreshTerminarzCalendar?.().catch(console.warn);}
   if(name==='chat')loadChat();
@@ -426,7 +426,7 @@ async function refresh(){
   renderQueue(review);
   renderContent();
   renderPipelineSessions();
-  if(document.querySelector('#contentView')?.classList.contains('active'))loadProduction();
+  if(document.querySelector('#contentView')?.classList.contains('active')){loadProduction();if(charactersProfile!==state.profileId)loadCharacters();}
   if($('#calendarView')?.classList.contains('active')&&window.refreshTerminarzCalendar) await window.refreshTerminarzCalendar();
   else if(window.renderVisualCalendar) window.renderVisualCalendar(); else renderCalendar();
   window.renderScheduleList?.();
