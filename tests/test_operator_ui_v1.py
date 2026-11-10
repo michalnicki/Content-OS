@@ -2,6 +2,7 @@
 from io import BytesIO
 from pathlib import Path
 
+import pytest
 from fastapi import UploadFile
 from PIL import Image
 from sqlalchemy import select
@@ -100,7 +101,7 @@ def test_local_upload_stays_inside_profile_managed_folder(setup, tmp_path, monke
 def test_library_browse_and_upload_reject_foreign_profile(setup, tmp_path, monkeypatch):
     db, _, context = setup
     monkeypatch.setenv("CONTENT_OS_MEDIA_ROOT", str(tmp_path / "media"))
-    with __import__("pytest").raises(Exception):
+    with pytest.raises(Exception):
         main.browse_library("other", page=1, page_size=60, search="", media_type="all",
             source="all", analysis="all", min_quality=None, rubric_id="", sort="newest",
             db=db, context=context)
