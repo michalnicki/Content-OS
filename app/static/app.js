@@ -764,8 +764,9 @@ function visibleAssets(){
 }
 function renderLibraryStats(){
   const all=state.assets||[];
+  const total=Number(state.libraryBrowse?.total ?? state.libraryIntelligence?.total ?? all.length);
   const pairs=[
-    ['libraryImportedCount',all.length],
+    ['libraryImportedCount',total],
     ['libraryPicksCount',all.filter(a=>a.visual_rubric_id===libraryPickRubric&&a.ai_score!==null&&a.ai_score!==undefined).length],
     ['libraryUnreviewedCount',all.filter(a=>assetAnalysisState(a).cls==='pending').length],
     ['libraryVideoCount',all.filter(a=>a.media_type==='video').length],
@@ -878,7 +879,7 @@ function renderAssets(){
   const root=$('#assetGrid'); if(!root)return;
   applyLibraryDensity();
   const rows=visibleAssets();
-  const count=$('#libraryVisibleCount');if(count)count.textContent=rows.length+' zasobów';
+  const count=$('#libraryVisibleCount');if(count)count.textContent=state.libraryBrowse?.total!=null?(rows.length+' z '+state.libraryBrowse.total+' zasobów'):rows.length+' zasobów';
   root.className='asset-grid library-v2-grid '+(libraryViewMode==='list'?'list-view':'grid-view');
   root.innerHTML=rows.length?rows.map(a=>{
     const st=assetAnalysisState(a);
@@ -1053,7 +1054,8 @@ document.addEventListener('click',e=>{
   const tab=e.target.closest?.('#libraryTabs button');
   if(tab){
     libraryFilter=tab.dataset.filter||'all';
-    $$('#libraryTabs button').forEach(x=>x.classList.toggle('active',x===tab));
+    $('[data-library-shortcut]').forEach(x=>x.classList.remove('active'));
+    $('#libraryTabs button').forEach(x=>x.classList.toggle('active',x===tab));
     renderAssets();
   }
   const shortcut=e.target.closest?.('[data-library-shortcut]');
@@ -1065,6 +1067,8 @@ document.addEventListener('click',e=>{
         libraryPickRubric=selected;
         localStorage.setItem('contentos.library.pickRubric',libraryPickRubric);
         libraryFilter='picks';
+        $('[data-library-shortcut]').forEach(x=>x.classList.toggle('active',x===shortcut));
+        document.documentElement.dataset.libraryPickRubric=libraryPickRubric;
         shortcut.querySelector('span').textContent='☆ Picks · '+({GENERAL_PHOTO:'ogólne',SOCIAL_COVER:'social',AD_CREATIVE:'reklamy'}[libraryPickRubric]||libraryPickRubric);
         $('#libraryTabs button').forEach(x=>x.classList.remove('active'));
         renderAssets();
