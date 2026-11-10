@@ -415,6 +415,19 @@ Fix product bugs in product code.
 Fix stale assumptions in tests.
 Do not restore obsolete UI merely to satisfy old smoke tests.
 
+### CI waiting / polling
+
+If the agent has finished implementation and local validation, and the only remaining step is an external CI run:
+- do not sit in a polling loop waiting for CI to finish,
+- do not spend tokens repeatedly checking unchanged CI state,
+- push once and stop with a concise status such as: `CI running; no further local action is available until it completes.`
+
+Exception:
+- if the user explicitly asks the agent to monitor CI until completion,
+- or if immediate CI feedback is required to continue the same debugging task.
+
+Do not claim the task is fully complete or merge-ready while required CI is still running.
+
 ### Completion discipline
 
 A task is not complete because a patch exists.
