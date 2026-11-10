@@ -12,17 +12,17 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlencode
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.routing import APIRoute
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, SessionLocal, engine, get_db
-from .ingest import scan_profile_folder
+from .ingest import SUPPORTED_EXTS, ingest_path, scan_profile_folder
 from .models import Asset, AuditEvent, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy, PublicationAttempt, ReferenceItem, ReviewOption
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
@@ -610,6 +610,136 @@ def update_status(post_id: int, payload: StatusUpdate, db: Session = Depends(get
         db.commit()
     return serialize_post(post)
 
+
+@app.get("/api/library/{profile_id}/browse")
+def browse_library(
+    profile_id: str,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(60, ge=12, le=200),
+    search: str = Query("", max_length=200),
+    media_type: str = Query("all"),
+    source: str = Query("all"),
+    analysis: str = Query("all"),
+    min_quality: float | None = Query(None, ge=0, le=100),
+    rubric_id: str = Query(""),
+    sort: str = Query("newest"),
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_profile(db, context, profile_id)
+    filters = [Asset.profile_id == profile_id]
+    q = search.strip()
+    if q:
+        pattern = "%" + q + "%"
+        filters.append(or_(Asset.filename.ilike(pattern), Asset.tags.ilike(pattern), Asset.source.ilike(pattern)))
+    if media_type in {"image", "video"}:
+        filters.append(Asset.media_type == media_type)
+    if source == "drive":
+        filters.append(Asset.source.ilike("%google_drive%"))
+    elif source == "generated":
+        filters.append(Asset.source.ilike("%comfy%"))
+    elif source == "local":
+        filters.append(~Asset.source.ilike("%google_drive%"))
+        filters.append(~Asset.source.ilike("%comfy%"))
+    if analysis == "ready":
+        filters.append(Asset.ai_score.is_not(None))
+    elif analysis == "pending":
+        filters.append(Asset.ai_score.is_(None))
+    if min_quality is not None:
+        filters.append(Asset.ai_score >= min_quality)
+    if rubric_id in {"GENERAL_PHOTO", "SOCIAL_COVER", "AD_CREATIVE"}:
+        filters.append(Asset.visual_rubric_id == rubric_id)
+        filters.append(Asset.ai_score.is_not(None))
+    total = db.scalar(select(func.count(Asset.id)).where(*filters)) or 0
+    order = Asset.created_at.desc()
+    if sort == "quality":
+        order = Asset.ai_score.desc().nullslast()
+    elif sort == "name":
+        order = Asset.filename.asc()
+    rows = db.scalars(
+        select(Asset).where(*filters).order_by(order, Asset.id.desc())
+        .offset((page - 1) * page_size).limit(page_size)
+    ).all()
+    return {
+        "items": [AssetOut.model_validate(row).model_dump(mode="json") for row in rows],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "pages": max(1, (total + page_size - 1) // page_size),
+    }
+
+
+@app.get("/api/assets/{asset_id}/usage")
+def asset_usage_summary(
+    asset_id: int,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    asset = workspace_scope.require_asset(db, context, asset_id)
+    count = db.scalar(
+        select(func.count(func.distinct(PostAsset.post_id))).where(PostAsset.asset_id == asset.id)
+    ) or 0
+    last = db.scalar(
+        select(Post).join(PostAsset, PostAsset.post_id == Post.id)
+        .where(PostAsset.asset_id == asset.id)
+        .order_by(Post.created_at.desc(), Post.id.desc()).limit(1)
+    )
+    last_at = (last.publish_at or last.created_at).isoformat() if last else None
+    return {"asset_id": asset.id, "post_use_count": count, "last_used_at": last_at}
+
+
+@app.post("/api/ingest/{profile_id}/upload")
+def upload_profile_media(
+    profile_id: str,
+    files: list[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    profile = workspace_scope.require_profile(db, context, profile_id)
+    media_root = Path(os.getenv("CONTENT_OS_MEDIA_ROOT", "./media")).resolve()
+    profile_root = (media_root / (profile.media_folder or profile.id)).resolve()
+    try:
+        profile_root.relative_to(media_root)
+    except ValueError as exc:
+        raise HTTPException(400, "Profile media folder must stay inside CONTENT_OS_MEDIA_ROOT") from exc
+    upload_root = profile_root / "uploads"
+    upload_root.mkdir(parents=True, exist_ok=True)
+    saved, rejected, imported = [], [], []
+    for upload in files[:100]:
+        original = Path(upload.filename or "").name
+        ext = Path(original).suffix.lower()
+        if not original or ext not in SUPPORTED_EXTS:
+            rejected.append(original or "unnamed")
+            continue
+        target = upload_root / (uuid.uuid4().hex[:12] + "_" + original)
+        size = 0
+        with target.open("wb") as out:
+            while True:
+                chunk = upload.file.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > 500 * 1024 * 1024:
+                    out.close()
+                    target.unlink(missing_ok=True)
+                    raise HTTPException(413, "File too large: " + original)
+                out.write(chunk)
+        asset = ingest_path(db, profile, target, source="local_upload")
+        if asset is None:
+            target.unlink(missing_ok=True)
+            continue
+        saved.append(original)
+        imported.append(asset)
+    db.commit()
+    for asset in imported:
+        db.refresh(asset)
+    return {
+        "saved": saved,
+        "rejected": rejected,
+        "added": len(imported),
+        "assets": [{"id": row.id, "filename": row.filename, "preview_url": "/api/assets/" + str(row.id) + "/preview"} for row in imported],
+    }
 
 @app.get("/api/assets", response_model=list[AssetOut])
 def list_assets(profile_id: str | None = None, limit: int = Query(200, ge=1, le=1000), db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
