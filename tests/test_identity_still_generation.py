@@ -10,8 +10,8 @@ from sqlalchemy import select
 
 from app.models import (ArtifactAsset, Asset, EditorialSlot, PipelineJob, Post, ProductionArtifact, Profile, ReviewOption, SlotAsset)
 from app.services import (ai_quality, autonomy, comfy_engine, comfyui_api, content_runs, generative_qa, identities,
-                          identity_image_renderer as renderer, identity_stills as stills, production_artifacts as production,
-                          prompt_agent, quality_orchestrator, review_service)
+                          identity_image_renderer as renderer, identity_stills as stills, job_queue,
+                          production_artifacts as production, prompt_agent, quality_orchestrator, review_service)
 from app.services.tenancy import TenantAccessDenied, TenantContext
 from test_content_runs import setup, drain
 from test_identity_character_library import character, edit
@@ -314,6 +314,18 @@ def test_local_gpu_wait_serializes_two_identity_production_sessions(environment)
     e.queue.assert_called_once()
     autonomy.collect_external(e.db,operator_only=True);drain(e.db)
     assert e.queue.call_count==2
+
+
+def test_identity_gpu_wait_does_not_block_unrelated_queue_work(environment):
+    e=environment
+    first=stills.enqueue(e.db,e.ctx,e.source('gpu-wait'),stills.GenerateStill())
+    drain(e.db)
+    assert stills.media_job(e.db,first).status=='WAITING_EXTERNAL'
+    independent=job_queue.create_session(e.db,'p',goal='Independent strategy',kind='content_run',
+        context={'output_type':'PHOTO_BRIEF','target_count':1})
+    queued=job_queue.enqueue(e.db,independent,'independent-strategy','STRATEGY',priority=10)
+    claimed=job_queue.claim_next(e.db,operator_only=True)
+    assert claimed is not None and claimed.id==queued.id
 
 
 def test_definitive_failure_allows_bounded_explicit_regeneration(environment):
