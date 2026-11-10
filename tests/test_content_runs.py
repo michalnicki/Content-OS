@@ -206,6 +206,13 @@ def test_operator_api_to_review_and_workspace_isolation(setup,monkeypatch):
             drain(db)
             result=client.get(f"/api/content-runs/{rid}").json()
             assert result["review_ready"]==20,result
+            before=result["review_ids"]
+            assert client.post("/api/content-runs",json=payload).json()["id"]==rid
+            content_runs.recover(db);drain(db)
+            replay=client.get(f"/api/content-runs/{rid}").json()
+            assert replay["review_ids"]==before and replay["review_ready"]==20
+            assert len(replay["jobs"])==68
+            assert db.scalar(select(Post.id).where(Post.profile_id=="p")) is None
             assert len(client.get("/api/content-runs").json())==1
             assert client.post(f"/api/content-runs/{rid}/cancel").json()["status"]=="CANCELLED"
     finally:

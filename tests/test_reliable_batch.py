@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.models import ContentSession, EditorialSlot, PipelineJob, ReviewOption
 from app.services import content_runs, job_queue, job_runner, review_service, autonomy
+from app.services.job_errors import TerminalJobError
 from test_content_runs import setup, request, drain
 
 
@@ -59,7 +60,7 @@ def test_terminal_copy_error_is_visible_and_never_loops(setup,monkeypatch):
     run=content_runs.create(db,ctx,request())
     original=job_runner.copy_agent.write_slot_copy
     def copy(db,slot):
-        if slot.id==1:raise ValueError('invalid copy response')
+        if slot.id==1:raise TerminalJobError('invalid persisted contract')
         return original(db,slot)
     monkeypatch.setattr(job_runner.copy_agent,'write_slot_copy',copy)
     drain(db)

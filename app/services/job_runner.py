@@ -3,6 +3,7 @@ import json
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .job_errors import TerminalJobError
 from ..models import ContentSession, EditorialSlot, PipelineJob, Profile
 from ..research import collect_research
 from ..research.topics import build_topics
@@ -115,14 +116,26 @@ def _run_media_stage(db:Session,job:PipelineJob)->dict:
     return result
 
 def _run_slot_stage(db:Session,job:PipelineJob,payload:dict)->dict:
+    if not isinstance(payload.get("slot_id"),int) or not isinstance(payload.get("depends_on"),str) or not payload["depends_on"]:
+        raise TerminalJobError("Invalid persisted slot/dependency contract")
     slot=db.get(EditorialSlot,payload["slot_id"])
     if not slot or slot.session_id!=job.session_id or slot.profile_id!=job.profile_id:
-        raise ValueError("Slot outside job session/profile")
-    if slot.status in {"WAITING_FOR_HUMAN","APPROVED","SCHEDULED","PUBLISHED"}:
+        raise TerminalJobError("Slot outside job session/profile")
+    if not quality_orchestrator.review_media_verified(db,slot):
+        # An old option/READY slot is not evidence of completed QA.
+        if job.job_type=="COPY" and slot.status in {"QUALITY_READY","WAITING_FOR_HUMAN"}:
+            from ..models import ReviewOption
+            for option in db.scalars(select(ReviewOption).where(ReviewOption.slot_id==slot.id)).all():
+                option.status="COPY_PENDING"
+            slot.status="QUALITY_GAP";db.commit()
+            raise TerminalJobError("Review media lacks verified QA; run Quality before Copy")
+    elif slot.status in {"WAITING_FOR_HUMAN","APPROVED","SCHEDULED","PUBLISHED"}:
         return {"slot_id":slot.id,"reused":True}
     if slot.status.endswith("_GAP") and slot.status not in {"QUALITY_GAP","COPY_GAP"}:
         return {"slot_id":slot.id,"gap":slot.status}
     dependency=db.scalar(select(PipelineJob).where(PipelineJob.session_id==job.session_id,PipelineJob.job_key==payload["depends_on"]))
+    if not dependency:
+        raise TerminalJobError("Missing persisted job dependency")
     if (dependency.status=="FAILED" and slot.status not in {"GENERATED","MEDIA_SELECTED"}) or (job.job_type=="COPY" and slot.status!="QUALITY_READY"):
         return {"slot_id":slot.id,"gap":slot.status}
     lmstudio_manager.restore_for_ai_stage(job.job_type.lower())
@@ -130,7 +143,7 @@ def _run_slot_stage(db:Session,job:PipelineJob,payload:dict)->dict:
         profile=db.get(Profile,job.profile_id)
         result=quality_orchestrator.build_review_candidates(db,slot,profile.description if profile else "")
         if result.get("errors") and not result.get("options"):
-            error_type=RuntimeError if any(e.get("retryable",True) for e in result["errors"]) else ValueError
+            error_type=RuntimeError if any(e.get("retryable",True) for e in result["errors"]) else TerminalJobError
             raise error_type(json.dumps(result["errors"],ensure_ascii=False))
         return result
     result=copy_agent.write_slot_copy(db,slot)
@@ -210,7 +223,12 @@ def run_job(db:Session,job:PipelineJob)->dict:
         if job.status!="RUNNING":
             job.status="RUNNING";job.attempts+=1;db.commit()
         deferred=False
-        payload=json.loads(job.payload_json or "{}")
+        try:
+            payload=json.loads(job.payload_json or "{}")
+        except (ValueError,TypeError) as exc:
+            raise TerminalJobError("Invalid persisted job payload") from exc
+        if not isinstance(payload,dict):
+            raise TerminalJobError("Job payload must be an object")
         slot_stage=session and session.kind=="content_run" and job.job_type in {"QUALITY","COPY"} and "depends_on" in payload
         fanout_summary=session and session.kind=="content_run" and job.job_type in {"QUALITY","COPY"} and not slot_stage and db.scalar(select(PipelineJob.id).where(PipelineJob.session_id==session.id,PipelineJob.job_key.like("quality-slot-%")))
         if slot_stage:
@@ -254,5 +272,5 @@ def run_job(db:Session,job:PipelineJob)->dict:
         return {"deferred":deferred,**result}
     except Exception as exc:
         db.rollback()
-        job_queue.fail(db,job,str(exc),terminal=isinstance(exc,(ValueError,FileNotFoundError)))
+        job_queue.fail(db,job,str(exc),terminal=isinstance(exc,TerminalJobError))
         raise
