@@ -1054,8 +1054,8 @@ document.addEventListener('click',e=>{
   const tab=e.target.closest?.('#libraryTabs button');
   if(tab){
     libraryFilter=tab.dataset.filter||'all';
-    $('[data-library-shortcut]').forEach(x=>x.classList.remove('active'));
-    $('#libraryTabs button').forEach(x=>x.classList.toggle('active',x===tab));
+    $$('[data-library-shortcut]').forEach(x=>x.classList.remove('active'));
+    $$('#libraryTabs button').forEach(x=>x.classList.toggle('active',x===tab));
     renderAssets();
   }
   const shortcut=e.target.closest?.('[data-library-shortcut]');
@@ -1067,16 +1067,16 @@ document.addEventListener('click',e=>{
         libraryPickRubric=selected;
         localStorage.setItem('contentos.library.pickRubric',libraryPickRubric);
         libraryFilter='picks';
-        $('[data-library-shortcut]').forEach(x=>x.classList.toggle('active',x===shortcut));
+        $$('[data-library-shortcut]').forEach(x=>x.classList.toggle('active',x===shortcut));
         document.documentElement.dataset.libraryPickRubric=libraryPickRubric;
         shortcut.querySelector('span').textContent='☆ Picks · '+({GENERAL_PHOTO:'ogólne',SOCIAL_COVER:'social',AD_CREATIVE:'reklamy'}[libraryPickRubric]||libraryPickRubric);
-        $('#libraryTabs button').forEach(x=>x.classList.remove('active'));
+        $$('#libraryTabs button').forEach(x=>x.classList.remove('active'));
         renderAssets();
       });
       return;
     }
     libraryFilter=next;
-    $('#libraryTabs button').forEach(x=>x.classList.toggle('active',x.dataset.filter===libraryFilter));
+    $$('#libraryTabs button').forEach(x=>x.classList.toggle('active',x.dataset.filter===libraryFilter));
     renderAssets();
   }
 });
