@@ -33,6 +33,14 @@ def _selected_page(profile_id: str) -> tuple[str, str]:
     return page_id, token
 
 
+def readiness(profile_id: str) -> dict:
+    try:
+        page_id, _ = _selected_page(profile_id)
+    except ValueError as exc:
+        return {"ready": False, "reason": str(exc), "page_id": ""}
+    return {"ready": True, "reason": "", "page_id": page_id}
+
+
 def _count(item: dict, field: str) -> int | None:
     data = item.get(field)
     if not isinstance(data, dict):
