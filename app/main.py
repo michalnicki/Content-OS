@@ -22,7 +22,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, SessionLocal, engine, get_db
-from .ingest import SUPPORTED_EXTS, scan_profile_folder
+from .ingest import SUPPORTED_EXTS, ingest_path, scan_profile_folder
 from .models import Asset, AuditEvent, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy, PublicationAttempt, ReferenceItem, ReviewOption
 from .schemas import (
     AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
@@ -688,60 +688,7 @@ def asset_usage_summary(
     return {"asset_id": asset.id, "post_use_count": count, "last_used_at": last_at}
 
 
-@app.post("/api/ingest/{profile_id}/upload")
-def upload_profile_media(
-    profile_id: str,
-    files: list[UploadFile] = File(...),
-    db: Session = Depends(get_db),
-    context: TenantContext = Depends(current_tenant),
-):
-    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
-    profile = workspace_scope.require_profile(db, context, profile_id)
-    media_root = Path(os.getenv("CONTENT_OS_MEDIA_ROOT", "./media")).resolve()
-    profile_root = (media_root / (profile.media_folder or profile.id)).resolve()
-    try:
-        profile_root.relative_to(media_root)
-    except ValueError as exc:
-        raise HTTPException(400, "Profile media folder must stay inside CONTENT_OS_MEDIA_ROOT") from exc
-    upload_root = profile_root / "uploads"
-    upload_root.mkdir(parents=True, exist_ok=True)
-    saved = []
-    saved_paths = []
-    rejected = []
-    for upload in files[:100]:
-        original = Path(upload.filename or "").name
-        ext = Path(original).suffix.lower()
-        if not original or ext not in SUPPORTED_EXTS:
-            rejected.append(original or "unnamed")
-            continue
-        target = upload_root / (uuid.uuid4().hex[:12] + "_" + original)
-        size = 0
-        with target.open("wb") as out:
-            while True:
-                chunk = upload.file.read(1024 * 1024)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if size > 500 * 1024 * 1024:
-                    out.close()
-                    target.unlink(missing_ok=True)
-                    raise HTTPException(413, "File too large: " + original)
-                out.write(chunk)
-        saved.append(original)
-        saved_paths.append(str(target))
-    scan = scan_profile_folder(db, profile)
-    imported = db.scalars(
-        select(Asset).where(Asset.profile_id == profile.id, Asset.path.in_(saved_paths))
-        .order_by(Asset.created_at.desc())
-    ).all() if saved_paths else []
-    return {
-        "saved": saved,
-        "rejected": rejected,
-        "scan": scan,
-        "assets": [{"id": row.id, "filename": row.filename, "preview_url": "/api/assets/" + str(row.id) + "/preview"} for row in imported],
-    }
-
-@app.get("/api/assets", response_model=list[AssetOut])
+@app.post("/api/ingest/{profile_id}/upload")\ndef upload_profile_media(\n    profile_id: str,\n    files: list[UploadFile] = File(...),\n    db: Session = Depends(get_db),\n    context: TenantContext = Depends(current_tenant),\n):\n    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)\n    profile = workspace_scope.require_profile(db, context, profile_id)\n    media_root = Path(os.getenv("CONTENT_OS_MEDIA_ROOT", "./media")).resolve()\n    profile_root = (media_root / (profile.media_folder or profile.id)).resolve()\n    try:\n        profile_root.relative_to(media_root)\n    except ValueError as exc:\n        raise HTTPException(400, "Profile media folder must stay inside CONTENT_OS_MEDIA_ROOT") from exc\n    upload_root = profile_root / "uploads"\n    upload_root.mkdir(parents=True, exist_ok=True)\n    saved, rejected, imported = [], [], []\n    for upload in files[:100]:\n        original = Path(upload.filename or "").name\n        ext = Path(original).suffix.lower()\n        if not original or ext not in SUPPORTED_EXTS:\n            rejected.append(original or "unnamed")\n            continue\n        target = upload_root / (uuid.uuid4().hex[:12] + "_" + original)\n        size = 0\n        with target.open("wb") as out:\n            while True:\n                chunk = upload.file.read(1024 * 1024)\n                if not chunk:\n                    break\n                size += len(chunk)\n                if size > 500 * 1024 * 1024:\n                    out.close()\n                    target.unlink(missing_ok=True)\n                    raise HTTPException(413, "File too large: " + original)\n                out.write(chunk)\n        asset = ingest_path(db, profile, target, source="local_upload")\n        if asset is None:\n            target.unlink(missing_ok=True)\n            continue\n        saved.append(original)\n        imported.append(asset)\n    db.commit()\n    for asset in imported:\n        db.refresh(asset)\n    return {\n        "saved": saved,\n        "rejected": rejected,\n        "added": len(imported),\n        "assets": [{"id": row.id, "filename": row.filename, "preview_url": "/api/assets/" + str(row.id) + "/preview"} for row in imported],\n    }\n\n@app.get("/api/assets", response_model=list[AssetOut])
 def list_assets(profile_id: str | None = None, limit: int = Query(200, ge=1, le=1000), db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
     stmt = select(Asset).join(Profile).where(Profile.workspace_id == context.workspace_id).order_by(Asset.created_at.desc()).limit(limit)
     if profile_id:
