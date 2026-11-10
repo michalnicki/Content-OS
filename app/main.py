@@ -621,6 +621,7 @@ def browse_library(
     source: str = Query("all"),
     analysis: str = Query("all"),
     min_quality: float | None = Query(None, ge=0, le=100),
+    rubric_id: str = Query(""),
     sort: str = Query("newest"),
     db: Session = Depends(get_db),
     context: TenantContext = Depends(current_tenant),
@@ -646,6 +647,9 @@ def browse_library(
         filters.append(Asset.ai_score.is_(None))
     if min_quality is not None:
         filters.append(Asset.ai_score >= min_quality)
+    if rubric_id in {"GENERAL_PHOTO", "SOCIAL_COVER", "AD_CREATIVE"}:
+        filters.append(Asset.visual_rubric_id == rubric_id)
+        filters.append(Asset.ai_score.is_not(None))
     total = db.scalar(select(func.count(Asset.id)).where(*filters)) or 0
     order = Asset.created_at.desc()
     if sort == "quality":
