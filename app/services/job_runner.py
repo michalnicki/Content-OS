@@ -101,7 +101,49 @@ def _run_media_index(db:Session,job:PipelineJob)->dict:
 def _run_media_stage(db:Session,job:PipelineJob)->dict:
     session=db.get(ContentSession,job.session_id)
     if not session:raise RuntimeError("Session not found")
-    return media_bridge.enqueue_slot_media_jobs(db,session)
+    result=media_bridge.enqueue_slot_media_jobs(db,session)
+    if session.kind=="content_run":
+        media_jobs=db.scalars(select(PipelineJob).where(PipelineJob.session_id==session.id, PipelineJob.job_type=="MEDIA_SELECT_OR_GENERATE")).all()
+        for media in media_jobs:
+            payload=json.loads(media.payload_json)
+            for sid in payload.get("slot_ids") or [payload.get("slot_id")]:
+                for kind,dependency,priority in [("QUALITY",media.job_key,41),("COPY",f"quality-slot-{sid}",42)]:
+                    key=f"{kind.lower()}-slot-{sid}"
+                    if not db.scalar(select(PipelineJob.id).where(PipelineJob.session_id==session.id,PipelineJob.job_key==key)):
+                        db.add(PipelineJob(session_id=session.id,profile_id=session.profile_id,job_key=key,job_type=kind,priority=priority,max_attempts=3,payload_json=json.dumps({"slot_id":sid,"depends_on":dependency})))
+        db.commit()
+    return result
+
+def _run_slot_stage(db:Session,job:PipelineJob,payload:dict)->dict:
+    slot=db.get(EditorialSlot,payload["slot_id"])
+    if not slot or slot.session_id!=job.session_id or slot.profile_id!=job.profile_id:
+        raise ValueError("Slot outside job session/profile")
+    if slot.status in {"WAITING_FOR_HUMAN","APPROVED","SCHEDULED","PUBLISHED"}:
+        return {"slot_id":slot.id,"reused":True}
+    if slot.status.endswith("_GAP") and slot.status not in {"QUALITY_GAP","COPY_GAP"}:
+        return {"slot_id":slot.id,"gap":slot.status}
+    dependency=db.scalar(select(PipelineJob).where(PipelineJob.session_id==job.session_id,PipelineJob.job_key==payload["depends_on"]))
+    if (dependency.status=="FAILED" and slot.status not in {"GENERATED","MEDIA_SELECTED"}) or (job.job_type=="COPY" and slot.status!="QUALITY_READY"):
+        return {"slot_id":slot.id,"gap":slot.status}
+    lmstudio_manager.restore_for_ai_stage(job.job_type.lower())
+    if job.job_type=="QUALITY":
+        profile=db.get(Profile,job.profile_id)
+        result=quality_orchestrator.build_review_candidates(db,slot,profile.description if profile else "")
+        if result.get("errors") and not result.get("options"):
+            error_type=RuntimeError if any(e.get("retryable",True) for e in result["errors"]) else ValueError
+            raise error_type(json.dumps(result["errors"],ensure_ascii=False))
+        return result
+    result=copy_agent.write_slot_copy(db,slot)
+    if not result.get("updated"):
+        # A committed copy can survive a crash before the job completion receipt.
+        from ..models import ReviewOption
+        ready=db.scalar(select(ReviewOption.id).where(ReviewOption.slot_id==slot.id,ReviewOption.status=="READY",ReviewOption.caption!=""))
+        if ready:
+            slot.status="WAITING_FOR_HUMAN";db.commit()
+        else:
+            raise ValueError("Copy model returned no usable caption")
+    return result
+
 
 def _run_quality(db:Session,job:PipelineJob)->dict:
     profile=db.get(Profile,job.profile_id)
@@ -168,6 +210,17 @@ def run_job(db:Session,job:PipelineJob)->dict:
         if job.status!="RUNNING":
             job.status="RUNNING";job.attempts+=1;db.commit()
         deferred=False
+        payload=json.loads(job.payload_json or "{}")
+        slot_stage=session and session.kind=="content_run" and job.job_type in {"QUALITY","COPY"} and "depends_on" in payload
+        fanout_summary=session and session.kind=="content_run" and job.job_type in {"QUALITY","COPY"} and not slot_stage and db.scalar(select(PipelineJob.id).where(PipelineJob.session_id==session.id,PipelineJob.job_key.like("quality-slot-%")))
+        if slot_stage:
+            result=_run_slot_stage(db,job,payload)
+            job_queue.finish(db,job,result)
+            return result
+        if fanout_summary:
+            result={"per_slot_jobs":True}
+            job_queue.finish(db,job,result)
+            return result
         if job.job_type=="RESEARCH":
             lmstudio_manager.restore_for_ai_stage("research")
             result=_run_research(db,job)
@@ -201,5 +254,5 @@ def run_job(db:Session,job:PipelineJob)->dict:
         return {"deferred":deferred,**result}
     except Exception as exc:
         db.rollback()
-        job_queue.fail(db,job,str(exc))
+        job_queue.fail(db,job,str(exc),terminal=isinstance(exc,(ValueError,FileNotFoundError)))
         raise

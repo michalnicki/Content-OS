@@ -45,7 +45,7 @@ def _ensure_quality(db:Session,slot:EditorialSlot,row:SlotAsset,profile_descript
         if asset.source=="comfyui" and not generative_qa.available():
             raise RuntimeError("Generated-media QA model is unavailable")
     detail={}
-    if asset.ai_score is None or not _vision(asset):
+    if asset.ai_score is None or not _vision(asset) or (asset.source=="comfyui" and _vision(asset).get("publishability_score") is None):
         if asset.media_type=="video":
             result=video_intelligence.assess(asset,profile_description)
         else:
@@ -110,6 +110,8 @@ def build_review_candidates(db:Session,slot:EditorialSlot,profile_description:st
     if session and session.kind=="content_run":
         existing=db.scalars(select(ReviewOption).where(ReviewOption.slot_id==slot.id)).all()
         if existing:
+            if slot.status not in {"WAITING_FOR_HUMAN","APPROVED","SCHEDULED","PUBLISHED"}:
+                slot.status="QUALITY_READY";db.commit()
             return {"slot_id":slot.id,"options":len(existing),"option_ids":[o.id for o in existing],"resumed":True}
     rows=db.scalars(select(SlotAsset).where(SlotAsset.slot_id==slot.id).order_by(
         SlotAsset.final_score.desc().nullslast(),SlotAsset.rank.asc().nullslast(),SlotAsset.id
@@ -133,7 +135,7 @@ def build_review_candidates(db:Session,slot:EditorialSlot,profile_description:st
                 current.status="QA_ERROR"
                 current.detail_json=json.dumps({"error":str(exc)},ensure_ascii=False)
                 db.commit()
-            errors.append({"slot_asset_id":row.id,"error":str(exc)})
+            errors.append({"slot_asset_id":row.id,"error":str(exc),"retryable":not isinstance(exc,(ValueError,FileNotFoundError))})
     ranked=db.scalars(select(SlotAsset).where(
         SlotAsset.slot_id==slot.id,SlotAsset.status=="AI_REVIEWED"
     ).order_by(SlotAsset.final_score.desc(),SlotAsset.quality_score.desc())).all()

@@ -37,14 +37,25 @@ def claim_next(db:Session,workspace_id:str|None=None,operator_only:bool=False)->
         session=db.get(ContentSession,job.session_id)
         if session.status in {"PAUSED", "CANCELLED"}:
             continue
-        blockers=db.scalar(select(PipelineJob.id).where(
-            PipelineJob.session_id==job.session_id,
-            PipelineJob.status.notin_(["DONE", "FAILED"] if session.kind=="content_run" and job.priority>=40 else ["DONE"]),
-            (
-                (PipelineJob.priority<job.priority)
-                | ((PipelineJob.priority==job.priority) & (PipelineJob.id<job.id))
-            )
-        ).limit(1))
+        payload=json.loads(job.payload_json or "{}")
+        if session.kind=="content_run" and "depends_on" in payload:
+            dependency=db.scalar(select(PipelineJob).where(PipelineJob.session_id==session.id,PipelineJob.job_key==payload["depends_on"]))
+            if not dependency or dependency.status not in TERMINAL:
+                continue
+            blockers=None
+        else:
+            blockers=db.scalar(select(PipelineJob.id).where(
+                PipelineJob.session_id==job.session_id,
+                PipelineJob.status.notin_(["DONE", "FAILED"] if session.kind=="content_run" and job.priority>=40 else ["DONE"]),
+                ((PipelineJob.priority<job.priority)
+                 | ((PipelineJob.priority==job.priority) & (PipelineJob.id<job.id)))
+            ).limit(1))
+        if session.kind=="content_run" and job.job_type=="MEDIA_SELECT_OR_GENERATE":
+            blockers=db.scalar(select(PipelineJob.id).where(PipelineJob.session_id==session.id,
+                PipelineJob.id!=job.id, PipelineJob.status.notin_(["DONE","FAILED"]),
+                ((PipelineJob.priority<40) | (PipelineJob.job_type=="MEDIA") | (PipelineJob.status=="RUNNING")
+                 | ((PipelineJob.status=="WAITING_EXTERNAL") if payload.get("mode") in {"fixed_comfy_session","fixed_comfy_workflow"} else False))
+            ).limit(1))
         critical_failure=db.scalar(select(PipelineJob.id).where(
             PipelineJob.session_id==job.session_id, PipelineJob.priority<40, PipelineJob.status=="FAILED").limit(1))
         if blockers or critical_failure:
@@ -63,13 +74,13 @@ def finish(db:Session,job:PipelineJob,result:dict|None=None):
     job.status="DONE";job.result_json=json.dumps(result or {},ensure_ascii=False);job.error="";job.finished_at=datetime.utcnow()
     db.commit()
 
-def fail(db:Session,job:PipelineJob,error:str,retry_delay_seconds:int=60):
+def fail(db:Session,job:PipelineJob,error:str,retry_delay_seconds:int=60,terminal:bool=False):
     job.error=error[:4000]
     session=db.get(ContentSession,job.session_id)
     payload=json.loads(job.payload_json or "{}")
     ambiguous_generation=session.kind=="content_run" and payload.get("mode") in {"fixed_comfy_session","fixed_comfy_workflow"}
-    if job.attempts<job.max_attempts and not ambiguous_generation:
-        job.status="PENDING";job.not_before=datetime.utcnow()+timedelta(seconds=retry_delay_seconds)
+    if job.attempts<job.max_attempts and not ambiguous_generation and not terminal:
+        job.status="PENDING";job.not_before=datetime.utcnow()+timedelta(seconds=min(3600,retry_delay_seconds*2**max(0,job.attempts-1)))
     else:
         job.status="FAILED";job.finished_at=datetime.utcnow()
     if job.status=="FAILED" and session.kind=="content_run":
@@ -79,11 +90,12 @@ def fail(db:Session,job:PipelineJob,error:str,retry_delay_seconds:int=60):
         if job.job_type=="MEDIA_SELECT_OR_GENERATE":
             ids=payload.get("slot_ids") or [payload.get("slot_id")]
             for slot in db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session.id, EditorialSlot.id.in_(ids))).all():
-                if slot.status not in {"WAITING_FOR_HUMAN","APPROVED","SCHEDULED","PUBLISHED"}:
+                if slot.status not in {"GENERATED","WAITING_FOR_HUMAN","APPROVED","SCHEDULED","PUBLISHED"}:
                     slot.status="MEDIA_GAP"
         elif job.job_type in stages:
             gap,states=stages[job.job_type]
-            for slot in db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session.id, EditorialSlot.status.in_(states))).all():
+            for slot in db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session.id, EditorialSlot.status.in_(states),
+                *([EditorialSlot.id==payload["slot_id"]] if "depends_on" in payload else []) )).all():
                 slot.status=gap
     db.commit()
 

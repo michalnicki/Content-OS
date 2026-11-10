@@ -92,6 +92,7 @@ def collect_external(db:Session,limit:int=4,workspace_id:str|None=None,operator_
         stmt=stmt.where(ContentSession.kind=="content_run")
     jobs=db.scalars(stmt.where(
         PipelineJob.status=="WAITING_EXTERNAL",
+        (PipelineJob.not_before.is_(None)) | (PipelineJob.not_before<=datetime.utcnow()),
         PipelineJob.job_type=="MEDIA_SELECT_OR_GENERATE"
     ).order_by(PipelineJob.updated_at).limit(limit)).all()
     completed=[];pending=[];errors=[]
@@ -116,13 +117,22 @@ def collect_external(db:Session,limit:int=4,workspace_id:str|None=None,operator_
                 job_queue.finish(db,job,{"generation":old,"collection":result,"gpu_handoff":handoff})
                 completed.append(job.id)
             elif result.get("errors") and not result.get("pending_prompt_ids"):
-                job_queue.fail(db,job,json.dumps(result["errors"],ensure_ascii=False),retry_delay_seconds=120)
-                errors.append({"job_id":job.id,"errors":result["errors"]})
+                raise RuntimeError(json.dumps(result["errors"],ensure_ascii=False))
             else:
                 pending.append(job.id)
         except Exception as exc:
             db.rollback()
-            pending.append(job.id)
+            progress=json.loads(job.result_json or "{}")
+            failures=int(progress.get("collection_failures",0))+1
+            progress["collection_failures"]=failures
+            job.result_json=json.dumps(progress,ensure_ascii=False)
+            job.error=f"Collection error ({failures}/3): {exc}"
+            if failures>=3:
+                job_queue.fail(db,job,job.error,terminal=True)
+            else:
+                job.not_before=datetime.utcnow()+timedelta(seconds=60*2**(failures-1))
+                db.commit()
+            errors.append({"job_id":job.id,"error":str(exc)})
     return {"completed":completed,"pending":pending,"errors":errors}
 
 

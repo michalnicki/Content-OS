@@ -92,7 +92,12 @@ def describe(db: Session, row: ContentSession) -> dict:
     active = next((j for state in ("RUNNING", "WAITING_EXTERNAL", "PENDING", "FAILED") for j in jobs if j.status==state), None)
     if row.status=="ERROR":
         active=next((j for j in jobs if j.status=="FAILED"),active)
-    return dict(id=row.id, session_id=row.id, workspace_id=request["workspace_id"],
+    slot_progress=[]
+    for slot in slots:
+        related=[j for j in jobs if json.loads(j.payload_json or "{}").get("slot_id")==slot.id or slot.id in json.loads(j.payload_json or "{}").get("slot_ids",[])]
+        state="completed" if slot.id in ready or slot.status in {"APPROVED","SCHEDULED","PUBLISHED"} else "failed" if slot.status.endswith("_GAP") and not any(j.status in {"PENDING","RUNNING"} for j in related) else "processing" if any(j.status=="RUNNING" for j in related) else "waiting"
+        slot_progress.append(dict(slot_id=slot.id,state=state,status=slot.status,errors=[dict(job_id=j.id,error=j.error,retryable=j.status=="PENDING",attempts=j.attempts,max_attempts=j.max_attempts,not_before=j.not_before) for j in related if j.error]))
+    return dict(total_slots=len(slots),completed_slots=sum(s["state"]=="completed" for s in slot_progress),processing_slots=sum(s["state"]=="processing" for s in slot_progress),waiting_slots=sum(s["state"]=="waiting" for s in slot_progress),failed_slots=sum(s["state"]=="failed" for s in slot_progress),partially_failed=bool(any(s["state"]=="failed" for s in slot_progress) and ready),automation_complete=all(j.status in {"DONE","FAILED","CANCELLED"} for j in jobs),slots=slot_progress,id=row.id, session_id=row.id, workspace_id=request["workspace_id"],
                 target_profile_ids=request["target_profile_ids"], brief=row.goal,
                 output_type=request["output_type"], status=row.status,
                 current_stage=active.job_type if active else "REVIEW",
