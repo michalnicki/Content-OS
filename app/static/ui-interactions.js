@@ -179,7 +179,7 @@
     editorEl('profileEditorProfileDescription').textContent=profile?.description||'Brak opisu profilu';
     editorEl('profileEditorStatus').textContent='Ładuję Brand Kit…';
     let kit=brandDefaults();
-    try{kit={...kit,...await app.api('/api/profiles/'+encodeURIComponent(editingProfileId)+'/brand-kit');}
+    try{kit={...kit,...await app.api('/api/profiles/'+encodeURIComponent(editingProfileId)+'/brand-kit')}}
     catch(error){window.showError?.(error,{title:'Nie udało się wczytać Brand Kit',context:'Brand'});}
     if(app.state.profileId!==editingProfileId)return;
     const map={
