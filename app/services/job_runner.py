@@ -220,6 +220,11 @@ def run_job(db:Session,job:PipelineJob)->dict:
     if job.job_type not in SUPPORTED:
         raise RuntimeError(f"Brak wykonawcy dla job_type={job.job_type}")
     try:
+        from . import multi_profile
+        if session and session.kind==multi_profile.GROUP:raise TerminalJobError('Coordination session has no executable pipeline jobs')
+        if session and session.parent_session_id:
+            try:multi_profile.validate_child(db,session,job)
+            except ValueError as exc:raise TerminalJobError(str(exc)) from exc
         if job.status!="RUNNING":
             job.status="RUNNING";job.attempts+=1;db.commit()
         deferred=False

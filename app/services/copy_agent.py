@@ -107,6 +107,8 @@ def write_slot_copy(db:Session,slot:EditorialSlot)->dict:
             ]
         },
     }
+    from . import multi_profile
+    user['target_brand']=multi_profile.brand_context(db,slot.profile_id)
     r=httpx.post(
         cfg["base_url"]+"/chat/completions",
         json={

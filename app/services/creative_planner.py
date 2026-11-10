@@ -86,6 +86,13 @@ def enrich_session(db:Session,session_id:int,profile_id:str)->dict:
             }]
         }
     }
+    from . import multi_profile
+    if session:
+        _,entry,_=multi_profile.evidence(db,session)
+        if entry:
+            user['target_brand']=multi_profile.brand_context(db,profile_id)
+            user['coordination']={'calendar_considered':[(s.get('creative_brief') or {}).get('coordination',{}) for s in json.loads(session.plan_json or '{}').get('slots',[])],
+                'reuse_execution':'PLANNING_ONLY; do not copy sibling assets or messages'}
     r=httpx.post(
         cfg["base_url"]+"/chat/completions",
         json={

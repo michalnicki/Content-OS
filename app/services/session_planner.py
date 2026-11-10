@@ -144,6 +144,10 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
     ).order_by(EditorialSlot.scheduled_for.desc()).limit(1)).first()
     if request.get("start_date"):
         start=datetime.fromisoformat(request["start_date"])
+    if request:
+        from . import multi_profile
+        _,coordination,_=multi_profile.evidence(db,session)
+        if coordination:start=datetime.fromisoformat(coordination['start_date'])
     if not request and existing and existing.scheduled_for>=start:
         start=(existing.scheduled_for+timedelta(days=1)).replace(hour=0,minute=0,second=0,microsecond=0)
     end=start+timedelta(days=horizon_days)
@@ -243,11 +247,15 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
             "strategy_score":theme.get("priority_score",0.0),
         }
         slots.append(slot)
-    return {
+    plan = {
         "strategy":strategy,"slots":slots,"horizon_days":horizon_days,
         "policy":{"allowed_formats":allowed,"production_formats":production_allowed,"daily_post_cap":daily_cap,"primary_platform":platform,"generation_mode":generation_mode,"audience_timezone":timezone_name},
         "generated_at":local_now(timezone_name).isoformat()
     }
+    if request:
+        from . import multi_profile
+        plan=multi_profile.coordinate_plan(db,session,plan)
+    return plan
 
 def persist_plan(db:Session, session:ContentSession, plan:dict)->list[EditorialSlot]:
     existing={x.slot_key:x for x in db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session.id)).all()}

@@ -33,7 +33,7 @@ from .schemas import (
 )
 from .seed import seed
 from .services.tenancy import TenantAccessDenied, TenantContext, configured_fake_identity, resolve_context
-from .services import workspace_scope, production_artifacts, content_runs, library_indexer, identities, identity_stills, visual_intelligence, visual_rubrics
+from .services import workspace_scope, production_artifacts, content_runs, library_indexer, identities, identity_stills, visual_intelligence, visual_rubrics, multi_profile, profile_relationships
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
@@ -1986,6 +1986,28 @@ def handoff_production_artifact(artifact_id:int,payload:production_artifacts.Rev
     return production_call(db,lambda:production_artifacts.serialize(db,production_artifacts.handoff(db,context,production_artifacts.get(db,context,artifact_id),payload)))
 
 
+@app.get('/api/profile-relationships')
+def list_profile_relationships(db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    from .models import ProfileRelationship
+    rows=db.scalars(select(ProfileRelationship).where(ProfileRelationship.workspace_id==context.workspace_id).order_by(ProfileRelationship.id).limit(200)).all()
+    return [profile_relationships.snapshot(row) for row in rows]
+
+
+@app.post('/api/profile-relationships')
+def create_profile_relationship(payload:profile_relationships.Create,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:profile_relationships.detail(db,context,profile_relationships.create(db,context,payload)))
+
+
+@app.get('/api/profile-relationships/{relationship_id}')
+def get_profile_relationship(relationship_id:int,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:profile_relationships.detail(db,context,profile_relationships.get(db,context,relationship_id)))
+
+
+@app.patch('/api/profile-relationships/{relationship_id}')
+def edit_profile_relationship(relationship_id:int,payload:profile_relationships.Edit,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:profile_relationships.detail(db,context,profile_relationships.edit(db,context,profile_relationships.get(db,context,relationship_id),payload)))
+
+
 @app.post("/api/content-runs")
 def create_content_run(payload: content_runs.RunRequest, db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
     try:
@@ -1999,7 +2021,7 @@ def create_content_run(payload: content_runs.RunRequest, db: Session = Depends(g
 @app.get("/api/content-runs")
 def list_content_runs(db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
     rows=db.scalars(select(ContentSession).join(Profile).where(
-        Profile.workspace_id==context.workspace_id, ContentSession.kind==content_runs.KIND
+        Profile.workspace_id==context.workspace_id, ContentSession.kind.in_([content_runs.KIND,multi_profile.GROUP]),ContentSession.parent_session_id.is_(None)
     ).order_by(ContentSession.id.desc()).limit(100)).all()
     return [content_runs.describe(db, row) for row in rows]
 

@@ -336,6 +336,18 @@ def _visual_intelligence_v2(conn):
             dict(key=definition['rubric_id'],version=definition['version'],hash=visual_rubrics.digest(definition),definition=json.dumps(definition)))
 
 
+def _multi_profile_orchestration(conn):
+    from ..models import ProfileRelationship
+    ProfileRelationship.__table__.create(bind=conn,checkfirst=True)
+    columns=_column_names(conn,'content_sessions')
+    for name,definition in {'request_workspace_id':'VARCHAR(64) REFERENCES workspaces(id)',
+                            'parent_session_id':'INTEGER REFERENCES content_sessions(id)'}.items():
+        if name not in columns:conn.execute(text(f'ALTER TABLE content_sessions ADD COLUMN {name} {definition}'))
+    conn.execute(text('CREATE UNIQUE INDEX IF NOT EXISTS uq_session_workspace_request ON content_sessions(request_workspace_id,request_key)'))
+    conn.execute(text('CREATE UNIQUE INDEX IF NOT EXISTS uq_session_parent_profile ON content_sessions(parent_session_id,profile_id)'))
+    conn.execute(text('CREATE INDEX IF NOT EXISTS ix_content_sessions_parent_session_id ON content_sessions(parent_session_id)'))
+
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
@@ -350,6 +362,7 @@ MIGRATIONS: list[Migration] = [
     (11,"production_artifacts",_production_artifacts),
     (12,"identity_character_library",_identity_character_library),
     (13,"visual_intelligence_v2",_visual_intelligence_v2),
+    (14,"multi_profile_orchestration",_multi_profile_orchestration),
 ]
 
 def apply(engine:Engine)->dict:

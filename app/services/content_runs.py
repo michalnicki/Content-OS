@@ -5,7 +5,7 @@ import json
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select, update, exists
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -24,7 +24,7 @@ ALLOWED_STAGES = {kind for _, kind, _ in STAGES} | {"MEDIA_SELECT_OR_GENERATE","
 
 class RunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    target_profile_ids: list[str] = Field(min_length=1, max_length=1)
+    target_profile_ids: list[str] = Field(min_length=1, max_length=10)
     brief: str = Field(min_length=1, max_length=8000)
     target_count: int = Field(ge=1, le=20)
     horizon_days: int = Field(default=21, ge=1, le=90)
@@ -34,6 +34,13 @@ class RunRequest(BaseModel):
     production_spec: ProductionSpec | None = None
     request_key: str = Field(min_length=1, max_length=120)
 
+    @field_validator('target_profile_ids',mode='before')
+    @classmethod
+    def targets(cls,value):
+        if not isinstance(value,list) or any(not isinstance(pid,str) or not pid.strip() for pid in value):
+            raise ValueError('Target profiles must be nonblank IDs')
+        return sorted(set(pid.strip() for pid in value))
+
     @model_validator(mode="after")
     def nonempty(self):
         if not self.brief.strip() or not self.request_key.strip():
@@ -41,75 +48,118 @@ class RunRequest(BaseModel):
         return self
 
 
-def create(db: Session, context, request: RunRequest) -> ContentSession:
-    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
-    profile = workspace_scope.require_profile(db, context, request.target_profile_ids[0])
+def _comparable(data):
+    value={k:v for k,v in data.items() if k!='created_by' and not k.startswith('_')}
+    value['target_profile_ids']=sorted(set(value['target_profile_ids']))
+    if value.get('production_spec'):
+        spec=dict(value['production_spec'])
+        for key in ('identity_profile_id','identity_revision','identity_snapshot'):
+            if spec.get(key) is None:spec.pop(key,None)
+        if spec.get('identity_mode')=='PROFILE_DEFAULT':spec.pop('identity_mode')
+        value['production_spec']=spec
+    return value
+
+
+def _new_execution(db,context,request,profile,contract,*,parent_id=None):
+    row=ContentSession(profile_id=profile.id,request_key=request.request_key if parent_id is None else None,
+        request_workspace_id=context.workspace_id if parent_id is None else None,parent_session_id=parent_id,
+        kind=KIND,goal=request.brief,status='QUEUED',campaign_id=request.campaign_id,context_json=json.dumps(contract))
+    db.add(row);db.flush()
+    if request.output_type!='SOCIAL_POST_CANDIDATE':
+        spec=(request.production_spec or ProductionSpec()).model_dump()
+        contract['_identity_binding']=identities.bind(db,context.workspace_id,profile.id,spec)
+        row.context_json=json.dumps(contract)
+    elif request.production_spec and request.production_spec.identity_profile_id is not None:
+        raise ValueError('Canonical identity selection is supported for production artifact outputs only')
+    stages=STAGES if request.output_type=='SOCIAL_POST_CANDIDATE' else [('strategy','STRATEGY',20),('artifacts','ARTIFACT_PLAN',35)]
+    for key,kind,priority in stages:
+        db.add(PipelineJob(session_id=row.id,profile_id=profile.id,job_key=key,job_type=kind,priority=priority,max_attempts=3))
+    return row
+
+
+def create(db:Session,context,request:RunRequest)->ContentSession:
+    from . import multi_profile
+    workspace_scope.require_role(context,workspace_scope.MUTATING_ROLES)
+    profiles=[workspace_scope.require_profile(db,context,pid) for pid in request.target_profile_ids]
+    if any(not profile.active for profile in profiles):raise ValueError('Inactive target profile')
     if request.campaign_id is not None:
         campaign=workspace_scope.require_campaign(db,context,request.campaign_id)
-        if campaign.profile_id!=profile.id:raise ValueError("Campaign belongs to another profile")
+        if len(profiles)>1 or campaign.profile_id!=profiles[0].id:raise ValueError('Campaign-scoped Content Runs require one owning target Profile')
+    contract=request.model_dump(mode='json',exclude_none=True)
+    contract.setdefault('start_date',None)
+    if request.output_type!='SOCIAL_POST_CANDIDATE':contract['created_by']=context.user_id
+    if contract.get('production_spec'):
+        contract['production_spec'].pop('identity_snapshot',None);contract['production_spec'].pop('identity_revision',None)
+    contract.update(workspace_id=context.workspace_id,approval_required=True)
+    def existing():
+        rows=db.scalars(select(ContentSession).join(Profile).where(Profile.workspace_id==context.workspace_id,
+            ContentSession.request_key==request.request_key,ContentSession.parent_session_id.is_(None),
+            ContentSession.kind.in_([KIND,multi_profile.GROUP]))).all()
+        if len(rows)>1:raise ValueError('Legacy request_key is ambiguous within Workspace; use a new key')
+        row=rows[0] if rows else None
+        if row and _comparable(json.loads(row.context_json))!=_comparable(contract):raise ValueError('request_key already used for a different request')
+        return row
+    row=existing()
+    if row:return row
     if request.production_spec is not None:
         from .production_artifacts import _validate
-        _validate(db,context.workspace_id,profile.id,{},request.production_spec.model_dump())
-    contract = request.model_dump(mode="json",exclude_none=True)
-    contract.setdefault("start_date",None)
-    if request.output_type!="SOCIAL_POST_CANDIDATE":contract["created_by"]=context.user_id
-    if contract.get('production_spec'):
-        contract['production_spec'].pop('identity_snapshot',None)
-        contract['production_spec'].pop('identity_revision',None)
-    contract.update(workspace_id=context.workspace_id, approval_required=True)
-    def comparable(data):
-        value={k:v for k,v in data.items() if k not in {'created_by','_identity_binding'}}
-        if value.get('production_spec'):
-            spec=dict(value['production_spec'])
-            for key in ('identity_profile_id','identity_revision','identity_snapshot'):
-                if spec.get(key) is None:spec.pop(key,None)
-            if spec.get('identity_mode')=='PROFILE_DEFAULT':spec.pop('identity_mode')
-            value['production_spec']=spec
-        return value
-    def existing():
-        row = db.scalar(select(ContentSession).where(
-            ContentSession.profile_id == profile.id, ContentSession.request_key == request.request_key))
-        if row and comparable(json.loads(row.context_json)) != comparable(contract):
-            raise ValueError("request_key already used for a different request")
-        return row
-    row = existing()
-    if row:
-        return row
-    row = ContentSession(profile_id=profile.id, request_key=request.request_key, kind=KIND,
-                         goal=request.brief, status="QUEUED", campaign_id=request.campaign_id, context_json=json.dumps(contract))
+        for profile in profiles:_validate(db,context.workspace_id,profile.id,{},request.production_spec.model_dump())
     try:
-        db.add(row)
-        db.flush()
-        if request.output_type!='SOCIAL_POST_CANDIDATE':
-            spec=(request.production_spec or ProductionSpec()).model_dump()
-            contract['_identity_binding']=identities.bind(db,context.workspace_id,profile.id,spec)
-            row.context_json=json.dumps(contract)
-        elif request.production_spec and request.production_spec.identity_profile_id is not None:
-            raise ValueError('Canonical identity selection is supported for production artifact outputs only')
-        # One transaction: no restart window between request and its bounded stage graph.
-        stages=STAGES if request.output_type=="SOCIAL_POST_CANDIDATE" else [("strategy","STRATEGY",20),("artifacts","ARTIFACT_PLAN",35)]
-        for key, kind, priority in stages:
-            db.add(PipelineJob(session_id=row.id, profile_id=profile.id, job_key=key,
-                               job_type=kind, priority=priority, max_attempts=3))
+        coordination=multi_profile.snapshot(db,context,request,profiles)
+        contract['_coordination']=coordination
+        if len(profiles)==1:
+            row=_new_execution(db,context,request,profiles[0],contract)
+        else:
+            row=ContentSession(profile_id=profiles[0].id,request_workspace_id=context.workspace_id,
+                request_key=request.request_key,kind=multi_profile.GROUP,goal=request.brief,status='QUEUED',context_json=json.dumps(contract))
+            db.add(row);db.flush()
+            # Consumers without outgoing calendar dependencies plan first; the coordinating
+            # profile then sees their committed new work through its explicit permissions.
+            order=sorted(profiles,key=lambda p:(len(coordination['profiles'][p.id]['calendar_context']),p.id))
+            for profile in order:
+                count=coordination['allocation'][profile.id]
+                if not count:continue
+                child_contract={**contract,'target_profile_ids':[profile.id],'target_count':count}
+                child_contract.pop('_coordination')
+                _new_execution(db,context,request,profile,child_contract,parent_id=row.id)
         db.commit()
-    except (ValueError,workspace_scope.TenantAccessDenied):
-        db.rollback();raise
+        if row.kind==multi_profile.GROUP:multi_profile.refresh_group(db,row)
+    except (ValueError,workspace_scope.TenantAccessDenied):db.rollback();raise
     except IntegrityError:
-        db.rollback()
-        row = existing()
-        if not row:
-            raise
+        db.rollback();row=existing()
+        if not row:raise
     return row
 
 
 def get(db: Session, context, run_id: int) -> ContentSession:
     row = workspace_scope.require_session(db, context, run_id)
-    if row.kind != KIND:
+    if row.kind not in {KIND,"content_run_group"}:
         raise ValueError("Not a Content Run")
     return row
 
 
-def describe(db: Session, row: ContentSession) -> dict:
+def describe(db:Session,row:ContentSession)->dict:
+    from . import multi_profile
+    if row.kind==multi_profile.GROUP:return multi_profile.describe_group(db,row)
+    value=_describe_execution(db,row)
+    if row.parent_session_id and row.status in {'ERROR','CANCELLED'}:
+        value['gap_count']=max(value['gap_count'],value['requested_count']-value['planned_count'])
+        value['automation_complete']=True
+        value['blocked_jobs']=[job['id'] for job in value['jobs'] if job['status']=='PENDING']
+        value['current_stage']='BLOCKED' if row.status=='ERROR' else 'CANCELLED'
+    data,entry,_=multi_profile.evidence(db,row)
+    if data:
+        selected=[dict(item,eligible_now=multi_profile.relationship_current(db,item['relationship'],value['workspace_id'])) for item in data['reuse_opportunities'] if item['target_profile_id']==row.profile_id]
+        value.update(allocation={row.profile_id:value['requested_count']},coordination=entry,reuse_opportunities=selected,
+            workload=data['workload'][row.profile_id],calendar_warnings=json.loads(row.plan_json or '{}').get('coordination_warnings',[]),
+            per_profile=[dict(profile_id=row.profile_id,allocated=value['requested_count'],review_ready=value['review_ready'],gap_count=value['gap_count'])])
+    return value
+
+
+def _describe_execution(db: Session, row: ContentSession) -> dict:
+    if row.kind=='content_run_group':
+        from . import multi_profile
+        return multi_profile.describe_group(db,row)
     request = json.loads(row.context_json)
     if request["output_type"]!="SOCIAL_POST_CANDIDATE":
         from ..models import ContentItem,ProductionArtifact
@@ -186,6 +236,9 @@ def describe(db: Session, row: ContentSession) -> dict:
 
 def control(db: Session, row: ContentSession, action: str):
     from . import job_queue
+    if row.kind=='content_run_group':
+        from . import multi_profile
+        return multi_profile.control_group(db,row,action)
     jobs = db.scalars(select(PipelineJob).where(PipelineJob.session_id == row.id)).all()
     # Controls are safe between stages. A running synchronous stage is never killed halfway.
     if any(j.status == "RUNNING" for j in jobs):
@@ -214,6 +267,11 @@ def control(db: Session, row: ContentSession, action: str):
                 job.status = "CANCELLED"
         # Keep all assets/options/posts, including already accepted work.
     db.commit()
+
+    if row.parent_session_id:
+        from . import multi_profile
+        parent=db.get(ContentSession,row.parent_session_id)
+        if parent:multi_profile.refresh_group(db,parent)
 
 
 def recover(db: Session):
@@ -254,5 +312,5 @@ def recover(db: Session):
             job.status = "PENDING"
             job.not_before = None
         db.commit()
-    for row in db.scalars(select(ContentSession).where(ContentSession.kind == KIND)).all():
+    for row in db.scalars(select(ContentSession).where(ContentSession.kind.in_([KIND,'content_run_group']))).all():
         job_queue.refresh_session_status(db, row)
