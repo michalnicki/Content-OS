@@ -169,3 +169,5 @@ body:not(.developer-mode) .operator-dev-badge{display:none}
 .operator-media-grid img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:#0b0e11}
 .operator-media-grid span{display:block;padding:8px 9px;font-size:var(--ui-small);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:560px){.operator-media-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.operator-media-grid span{display:none}}
+
+html.operator-bg-no-ambient{--profile-ambient-image:none!important}
