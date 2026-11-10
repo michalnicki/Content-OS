@@ -95,3 +95,19 @@ def test_local_upload_stays_inside_profile_managed_folder(setup, tmp_path, monke
     assert asset.source == "local_upload"
     assert Path(asset.path).resolve().is_relative_to((tmp_path / "media" / "food-profile").resolve())
     assert result["assets"][0]["preview_url"] == f"/api/assets/{asset.id}/preview"
+
+
+def test_library_browse_and_upload_reject_foreign_profile(setup, tmp_path, monkeypatch):
+    db, _, context = setup
+    monkeypatch.setenv("CONTENT_OS_MEDIA_ROOT", str(tmp_path / "media"))
+    with __import__("pytest").raises(Exception):
+        main.browse_library("other", page=1, page_size=60, search="", media_type="all",
+            source="all", analysis="all", min_quality=None, rubric_id="", sort="newest",
+            db=db, context=context)
+
+    buf = BytesIO()
+    Image.new("RGB", (8, 8), (10, 20, 30)).save(buf, format="PNG")
+    buf.seek(0)
+    upload = UploadFile(filename="foreign.png", file=buf)
+    with __import__("pytest").raises(Exception):
+        main.upload_profile_media("other", [upload], db=db, context=context)
