@@ -433,3 +433,11 @@ still require local workstation acceptance before Slice B is considered fully pr
 queue, independent bounded retries, partial progress, Review visibility and restart
 reuse. This extends operator Content Runs after Slice B; workstation/GPU acceptance
 and the other Rolling Autonomy slices remain open.
+
+Slice C hardening adds explicit terminal failures (ordinary malformed model output
+retries), persisted QA receipts bound to asset/context, verified Review-option reuse
+and mixed-state retry/collection progress. Acceptance and workstation boundaries are
+recorded in `RELIABLE_BATCH_ORCHESTRATION_V1.md`.
+
+**Slice C backend/CI acceptance complete; real workstation LM Studio/Comfy/GPU acceptance remains pending.**
+Rolling Autonomy as a whole remains active and incomplete.

@@ -25,8 +25,11 @@ preserving the existing GPU handoff. A completed slot in a failed collection gro
 can still pass QA and Copy; unknown submissions are never resubmitted.
 
 Safe processing errors retry at most three attempts, with exponential backoff starting
-at 60 seconds, capped at one hour. ValueError/FileNotFoundError at job execution are
-terminal. QA retains error retryability when wrapping per-asset failures; hard quality
+at 60 seconds, capped at one hour. Only explicit `TerminalJobError` conditions are
+terminal: invalid persisted ownership/dependency/payload contracts and permanently
+missing local media. Ordinary ValueError, malformed/incomplete model JSON and transport
+errors remain retryable within the budget. QA retains error retryability when wrapping
+per-asset failures; hard quality
 rejects remain gaps, not retry loops. Copy errors are now failed/pending slot jobs,
 not generic stage success. Failure of one slot preserves other Review candidates.
 
@@ -40,8 +43,13 @@ not ready remains WAITING_EXTERNAL; no render timeout is invented by this slice.
 No second progress model is stored. GET /api/content-runs/{id} retains existing fields
 and adds total_slots, completed_slots, processing_slots, waiting_slots, failed_slots,
 partially_failed, automation_complete and per-slot states/errors. Error details include
-attempts, max_attempts, retryable and not_before. Run status plus these counters distinguishes
-waiting external work, partial failure with usable Review work, and completed automation.
+attempts, max_attempts, retryable, not_before and collection_failures. Retryability
+uses the persisted execution/collection budget, including WAITING_EXTERNAL backoff
+and an in-flight retry retaining its previous error. Per-slot current_stage,
+waiting_reason (queued/retry_backoff/external_comfy/dependency), blocked_by and retry_at
+explain unfinished work. Active RUNNING work takes precedence over WAITING_EXTERNAL
+in the session summary; ready slots remain visible alongside both. A valid retry path
+does not count as terminal partial failure.
 
 Startup recovery reuses committed media, Quality option IDs and completed copy. Safe
 RUNNING jobs return to PENDING, queued jobs stay queued, and known Comfy receipts resume
@@ -66,3 +74,33 @@ Local workstation acceptance still requires a real large Library, LM Studio thro
 and copy quality, generated-media QA calibration, fixed Comfy GPU handoff/collection,
 and restart during a real render. Real Meta publishing is not exercised by this slice.
 No UI change or completion of the whole Rolling Autonomy milestone is claimed.
+
+
+## Verified QA receipts and Review reuse
+
+SlotAsset.detail_json now stores qa_version, verification_key, asset_hash, the actual
+generative QA result, final score and hard-reject flag. The key binds asset ID/content
+hash/path/source, slot theme/query/format, profile and profile description. The Asset
+content hash is the canonical immutable content identity; replacing media must update
+that identity/path. A changed identity or QA context requires fresh visual/generative
+QA. Replaying unchanged committed receipts avoids both expensive QA calls, including
+a crash before ReviewOption creation or job completion. Generation intent metadata
+cannot create this receipt. Verification algorithm changes require a QA version bump.
+
+Existing Content Run ReviewOptions are reusable only with matching qualified receipts
+for their underlying media. Unverified or replaced candidates are hidden while QA is
+re-established, retaining their IDs and requiring final-media Copy again. Copy refuses
+to advance an unverified legacy READY candidate whose Quality stage was bypassed; the
+operator must repair/re-run Quality for that invalid persisted contract. Valid existing
+Review work retains its identity and copy. No accepted Post/provider write is recreated.
+
+Hardening regression coverage includes malformed Copy JSON, malformed generated QA,
+explicit terminal ownership errors, bounded exhaustion, mixed-state progress, receipt
+reuse after process interruption and unverified existing-option protection. The existing
+20-candidate API acceptance also checks replay/recovery identities and no materialized
+Posts for the target profile.
+
+**Slice C backend/CI acceptance complete; real workstation LM Studio/Comfy/GPU acceptance remains pending.**
+
+This acceptance covers automated fixture/model-adapter tests, repository checks,
+browser smoke and Import/API smoke. It does not close Rolling Autonomy as a whole.
