@@ -15,7 +15,7 @@ from . import (
 
 SUPPORTED={
     "RESEARCH","STRATEGY","SESSION_PLAN","CREATIVE_PLAN","MEDIA_INDEX","MEDIA","MEDIA_SELECT_OR_GENERATE",
-    "QUALITY","COPY","REVIEW"
+    "QUALITY","COPY","REVIEW","ARTIFACT_PLAN"
 }
 
 def _run_research(db:Session,job:PipelineJob)->dict:
@@ -239,7 +239,10 @@ def run_job(db:Session,job:PipelineJob)->dict:
             result={"per_slot_jobs":True}
             job_queue.finish(db,job,result)
             return result
-        if job.job_type=="RESEARCH":
+        if job.job_type=="ARTIFACT_PLAN":
+            from . import production_artifacts
+            result=production_artifacts.generate_run(db,session)
+        elif job.job_type=="RESEARCH":
             lmstudio_manager.restore_for_ai_stage("research")
             result=_run_research(db,job)
         elif job.job_type=="STRATEGY":result=_run_strategy(db,job)

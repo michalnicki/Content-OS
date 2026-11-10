@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.routing import APIRoute
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -32,7 +33,7 @@ from .schemas import (
 )
 from .seed import seed
 from .services.tenancy import TenantAccessDenied, TenantContext, configured_fake_identity, resolve_context
-from .services import workspace_scope, content_runs, library_indexer
+from .services import workspace_scope, production_artifacts, content_runs, library_indexer
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
@@ -1826,6 +1827,63 @@ def search_quality_assets(profile_id: str, q: str = Query(min_length=2, max_leng
     matches.sort(key=lambda row: (-row["relevance_score"], -row["quality_score"], row["asset_id"]))
     return {"query": q, "total": len(matches), "results": matches[:limit],
             "method": "keyword over AI-generated visual metadata; semantic embeddings not yet enabled"}
+
+
+def production_call(db,operation):
+    try:return operation()
+    except IntegrityError as exc:
+        db.rollback();raise HTTPException(409,"Concurrent production change; refresh and replay the request") from exc
+    except TenantAccessDenied as exc:
+        db.rollback();raise HTTPException(404,"Resource not found") from exc
+    except ValueError as exc:
+        db.rollback();raise HTTPException(409,str(exc)) from exc
+
+
+@app.get("/api/production/artifacts")
+def list_production_artifacts(profile_id:str|None=None,limit:int=Query(100,ge=1,le=200),db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    from .models import ProductionArtifact
+    stmt=select(ProductionArtifact).join(Profile,Profile.id==ProductionArtifact.profile_id).where(
+        ProductionArtifact.workspace_id==context.workspace_id,Profile.workspace_id==context.workspace_id)
+    if profile_id:stmt=stmt.where(ProductionArtifact.profile_id==profile_id)
+    rows=db.scalars(stmt.order_by(ProductionArtifact.updated_at.desc(),ProductionArtifact.id.desc()).limit(limit)).all()
+    return [production_artifacts.serialize(db,row) for row in rows]
+
+
+@app.post("/api/production/artifacts")
+def create_production_artifact(payload:production_artifacts.ArtifactCreate,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:production_artifacts.serialize(db,production_artifacts.create(db,context,payload)))
+
+
+@app.get("/api/production/artifacts/{artifact_id}")
+def get_production_artifact(artifact_id:int,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    def result():
+        from .models import ArtifactEvent
+        row=production_artifacts.get(db,context,artifact_id)
+        data=production_artifacts.serialize(db,row)
+        data['history']=[dict(action=e.action,revision=e.revision,actor_id=e.actor_id,detail=json.loads(e.detail_json),created_at=e.created_at)
+            for e in db.scalars(select(ArtifactEvent).where(ArtifactEvent.artifact_id==row.id).order_by(ArtifactEvent.id)).all()]
+        return data
+    return production_call(db,result)
+
+
+@app.patch("/api/production/artifacts/{artifact_id}")
+def edit_production_artifact(artifact_id:int,payload:production_artifacts.ArtifactEdit,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:production_artifacts.serialize(db,production_artifacts.edit(db,context,production_artifacts.get(db,context,artifact_id),payload)))
+
+
+@app.post("/api/production/artifacts/{artifact_id}/transition")
+def transition_production_artifact(artifact_id:int,payload:production_artifacts.ArtifactTransition,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:production_artifacts.serialize(db,production_artifacts.transition(db,context,production_artifacts.get(db,context,artifact_id),payload)))
+
+
+@app.post("/api/production/artifacts/{artifact_id}/assets/{asset_id}")
+def attach_production_asset(artifact_id:int,asset_id:int,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:production_artifacts.serialize(db,production_artifacts.attach(db,context,production_artifacts.get(db,context,artifact_id),asset_id)))
+
+
+@app.post("/api/production/artifacts/{artifact_id}/review")
+def handoff_production_artifact(artifact_id:int,payload:production_artifacts.ReviewHandoff,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:production_artifacts.serialize(db,production_artifacts.handoff(db,context,production_artifacts.get(db,context,artifact_id),payload)))
 
 
 @app.post("/api/content-runs")

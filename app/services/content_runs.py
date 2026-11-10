@@ -12,13 +12,14 @@ from sqlalchemy.orm import Session
 
 from ..models import ContentSession, EditorialSlot, PipelineJob, Profile, ReviewOption, SlotAsset
 from . import workspace_scope
+from .production_artifacts import ProductionSpec
 
 KIND = "content_run"
 STAGES = [("strategy", "STRATEGY", 20), ("plan", "SESSION_PLAN", 30),
           ("creative", "CREATIVE_PLAN", 32), ("index", "MEDIA_INDEX", 35),
           ("media", "MEDIA", 40), ("quality", "QUALITY", 50),
           ("copy", "COPY", 60), ("review", "REVIEW", 70)]
-ALLOWED_STAGES = {kind for _, kind, _ in STAGES} | {"MEDIA_SELECT_OR_GENERATE"}
+ALLOWED_STAGES = {kind for _, kind, _ in STAGES} | {"MEDIA_SELECT_OR_GENERATE","ARTIFACT_PLAN"}
 
 
 class RunRequest(BaseModel):
@@ -28,7 +29,9 @@ class RunRequest(BaseModel):
     target_count: int = Field(ge=1, le=20)
     horizon_days: int = Field(default=21, ge=1, le=90)
     start_date: date | None = None
-    output_type: Literal["SOCIAL_POST_CANDIDATE"] = "SOCIAL_POST_CANDIDATE"
+    output_type: Literal["SOCIAL_POST_CANDIDATE","SCRIPT","STORYBOARD","SHOT_LIST","PHOTO_BRIEF","VIDEO_BRIEF","VOICEOVER","PRODUCTION_NOTES"] = "SOCIAL_POST_CANDIDATE"
+    campaign_id: int | None = None
+    production_spec: ProductionSpec | None = None
     request_key: str = Field(min_length=1, max_length=120)
 
     @model_validator(mode="after")
@@ -41,24 +44,33 @@ class RunRequest(BaseModel):
 def create(db: Session, context, request: RunRequest) -> ContentSession:
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     profile = workspace_scope.require_profile(db, context, request.target_profile_ids[0])
-    contract = request.model_dump(mode="json")
+    if request.campaign_id is not None:
+        campaign=workspace_scope.require_campaign(db,context,request.campaign_id)
+        if campaign.profile_id!=profile.id:raise ValueError("Campaign belongs to another profile")
+    if request.production_spec is not None:
+        from .production_artifacts import _validate
+        _validate(db,context.workspace_id,profile.id,{},request.production_spec.model_dump())
+    contract = request.model_dump(mode="json",exclude_none=True)
+    contract.setdefault("start_date",None)
+    if request.output_type!="SOCIAL_POST_CANDIDATE":contract["created_by"]=context.user_id
     contract.update(workspace_id=context.workspace_id, approval_required=True)
     def existing():
         row = db.scalar(select(ContentSession).where(
             ContentSession.profile_id == profile.id, ContentSession.request_key == request.request_key))
-        if row and json.loads(row.context_json) != contract:
+        if row and {k:v for k,v in json.loads(row.context_json).items() if k!="created_by"} != {k:v for k,v in contract.items() if k!="created_by"}:
             raise ValueError("request_key already used for a different request")
         return row
     row = existing()
     if row:
         return row
     row = ContentSession(profile_id=profile.id, request_key=request.request_key, kind=KIND,
-                         goal=request.brief, status="QUEUED", context_json=json.dumps(contract))
+                         goal=request.brief, status="QUEUED", campaign_id=request.campaign_id, context_json=json.dumps(contract))
     try:
         db.add(row)
         db.flush()
         # One transaction: no restart window between request and its bounded stage graph.
-        for key, kind, priority in STAGES:
+        stages=STAGES if request.output_type=="SOCIAL_POST_CANDIDATE" else [("strategy","STRATEGY",20),("artifacts","ARTIFACT_PLAN",35)]
+        for key, kind, priority in stages:
             db.add(PipelineJob(session_id=row.id, profile_id=profile.id, job_key=key,
                                job_type=kind, priority=priority, max_attempts=3))
         db.commit()
@@ -79,6 +91,16 @@ def get(db: Session, context, run_id: int) -> ContentSession:
 
 def describe(db: Session, row: ContentSession) -> dict:
     request = json.loads(row.context_json)
+    if request["output_type"]!="SOCIAL_POST_CANDIDATE":
+        from ..models import ContentItem,ProductionArtifact
+        artifacts=db.scalars(select(ProductionArtifact).join(ContentItem).where(ContentItem.session_id==row.id,ProductionArtifact.artifact_key=="initial").order_by(ProductionArtifact.id)).all()
+        jobs=db.scalars(select(PipelineJob).where(PipelineJob.session_id==row.id).order_by(PipelineJob.priority)).all()
+        return dict(id=row.id,session_id=row.id,workspace_id=request["workspace_id"],target_profile_ids=request["target_profile_ids"],brief=row.goal,
+            output_type=request["output_type"],status=row.status,current_stage=next((j.job_type for j in jobs if j.status not in {"DONE","CANCELLED"}),"HUMAN_PRODUCTION"),
+            requested_count=request["target_count"],planned_count=len(artifacts),production_artifact_ids=[a.id for a in artifacts],
+            artifact_count=len(artifacts),review_ready=0,gap_count=max(0,request["target_count"]-len(artifacts)),
+            jobs=[dict(id=j.id,type=j.job_type,status=j.status) for j in jobs],errors=[dict(job_id=j.id,error=j.error) for j in jobs if j.error],
+            created_at=row.created_at,updated_at=row.updated_at)
     slots = db.scalars(select(EditorialSlot).where(EditorialSlot.session_id == row.id)).all()
     jobs = db.scalars(select(PipelineJob).where(PipelineJob.session_id == row.id)
                       .order_by(PipelineJob.priority, PipelineJob.id)).all()

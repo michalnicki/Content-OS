@@ -303,6 +303,12 @@ def _review_internal_schedule(conn):
         conn.execute(text("ALTER TABLE editorial_slots ADD COLUMN scheduling_error TEXT NOT NULL DEFAULT ''"))
 
 
+def _production_artifacts(conn):
+    from ..models import ContentItem, ProductionArtifact, ArtifactAsset, ArtifactEvent
+    for model in (ContentItem,ProductionArtifact,ArtifactAsset,ArtifactEvent):
+        model.__table__.create(bind=conn,checkfirst=True)
+
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
@@ -314,6 +320,7 @@ MIGRATIONS: list[Migration] = [
     (8, "content_run_request", _content_run_request),
     (9, "asset_intelligence_queue", _asset_intelligence_queue),
     (10, "review_internal_schedule", _review_internal_schedule),
+    (11,"production_artifacts",_production_artifacts),
 ]
 
 def apply(engine:Engine)->dict:

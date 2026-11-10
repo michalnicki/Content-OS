@@ -391,11 +391,12 @@ function switchView(name){
   $$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name));
   $$('.view').forEach(v=>v.classList.remove('active'));
   $(`#${name}View`)?.classList.add('active');
-  const titles={command:'Command Center',campaigns:'Campaigns',dashboard:'Review',calendar:'Terminarz',library:'Biblioteka',creative:'Creative Studio',video:'Video Studio',analytics:'Analityka',ads:'Ads / Funnel',settings:'System',content:'Content',chat:'AI Chat'};
+  const titles={command:'Command Center',campaigns:'Campaigns',dashboard:'Review',calendar:'Terminarz',library:'Biblioteka',creative:'Creative Studio',video:'Video Studio',analytics:'Analityka',ads:'Ads / Funnel',settings:'System',content:'Produkcja',chat:'AI Chat'};
   $('#viewTitle').textContent=titles[name]||name;
   $$('.view-actions').forEach(x=>x.classList.toggle('active',x.dataset.forView===name));
   if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');
   if(name==='settings'){loadIntegrations();loadUpdateStatus(true);}
+  if(name==='content')loadProduction();
   if(['analytics','ads'].includes(name))refresh();
   if(name==='calendar'){reconcileMetaCalendar();window.refreshTerminarzCalendar?.().catch(console.warn);}
   if(name==='chat')loadChat();
@@ -425,6 +426,7 @@ async function refresh(){
   renderQueue(review);
   renderContent();
   renderPipelineSessions();
+  if(document.querySelector('#contentView')?.classList.contains('active'))loadProduction();
   if($('#calendarView')?.classList.contains('active')&&window.refreshTerminarzCalendar) await window.refreshTerminarzCalendar();
   else if(window.renderVisualCalendar) window.renderVisualCalendar(); else renderCalendar();
   window.renderScheduleList?.();

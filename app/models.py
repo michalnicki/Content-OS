@@ -724,3 +724,58 @@ class PublicationOperation(Base):
     remote_id: Mapped[str] = mapped_column(String(250), default="")
     detail_json: Mapped[str] = mapped_column(Text, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ContentItem(Base):
+    """Canonical content concept; production is execution history underneath it."""
+    __tablename__ = "content_items"
+    __table_args__ = (UniqueConstraint("profile_id", "item_key", name="uq_content_item_key"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id"), index=True)
+    campaign_id: Mapped[int | None] = mapped_column(ForeignKey("campaigns.id"), nullable=True)
+    session_id: Mapped[int | None] = mapped_column(ForeignKey("content_sessions.id"), nullable=True, index=True)
+    item_key: Mapped[str] = mapped_column(String(120))
+    title: Mapped[str] = mapped_column(String(250))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ProductionArtifact(Base):
+    __tablename__ = "production_artifacts"
+    __table_args__ = (UniqueConstraint("content_item_id", "artifact_key", name="uq_artifact_key"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id"), index=True)
+    content_item_id: Mapped[int] = mapped_column(ForeignKey("content_items.id"), index=True)
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("production_artifacts.id"), nullable=True, index=True)
+    slot_id: Mapped[int | None] = mapped_column(ForeignKey("editorial_slots.id"), nullable=True, unique=True)
+    artifact_key: Mapped[str] = mapped_column(String(120))
+    artifact_type: Mapped[str] = mapped_column(String(40), index=True)
+    title: Mapped[str] = mapped_column(String(250))
+    payload_json: Mapped[str] = mapped_column(Text, default="{}")
+    production_spec_json: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(32), default="DRAFT", index=True)
+    blocker: Mapped[str] = mapped_column(Text, default="")
+    origin: Mapped[str] = mapped_column(String(40), default="operator")
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class ArtifactAsset(Base):
+    __tablename__ = "artifact_assets"
+    artifact_id: Mapped[int] = mapped_column(ForeignKey("production_artifacts.id"), primary_key=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ArtifactEvent(Base):
+    __tablename__ = "artifact_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    artifact_id: Mapped[int] = mapped_column(ForeignKey("production_artifacts.id"), index=True)
+    actor_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    action: Mapped[str] = mapped_column(String(40))
+    revision: Mapped[int] = mapped_column(Integer)
+    detail_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

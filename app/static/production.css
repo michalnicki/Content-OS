@@ -1,0 +1,18 @@
+#contentView .production-intake{display:grid;gap:10px;max-width:900px;margin:18px 0;padding:18px;border:1px solid var(--border,#303844);border-radius:14px;background:var(--panel,#15191e)}
+#contentView .production-intake textarea{min-height:100px;width:100%;resize:vertical}
+#contentView .production-intake label,#contentView .production-artifact label{display:grid;gap:6px;margin:10px 0}
+#contentView .production-controls{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+#contentView #productionBoard{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:16px;align-items:start;margin:20px 0}
+#contentView .production-column{min-width:0;padding:12px;border:1px solid var(--border,#303844);border-radius:14px}
+#contentView .production-column>h3{font-size:15px;margin:4px 0 14px}
+#contentView .production-artifact{padding:14px;margin:12px 0;border:1px solid var(--border,#303844);border-radius:12px;background:var(--panel,#15191e);overflow-wrap:anywhere}
+#contentView .production-artifact h4{margin:0 0 10px}
+#contentView .production-artifact p,#contentView .production-artifact li{font-size:12px;line-height:1.6}
+#contentView .production-artifact button{padding:9px 12px;margin:6px 6px 6px 0;border:1px solid var(--border,#303844);border-radius:8px;background:var(--panel,#20252b);color:inherit;cursor:pointer}
+#contentView .production-artifact textarea,#contentView .production-artifact select,#contentView .production-artifact input{width:100%;min-width:0}
+#contentView .production-text,#contentView #productionRuns{white-space:pre-wrap}
+#contentView .production-blocker{color:var(--danger,#f4a18f)}
+#contentView #productionMessage{padding:10px 0;min-height:30px}
+
+#contentView .production-intake input,#contentView .production-intake textarea,#contentView .production-artifact input,#contentView .production-artifact textarea{padding:10px;border:1px solid var(--border,#303844);border-radius:8px;background:var(--panel,#15191e);color:inherit;font:inherit;box-sizing:border-box}
+#contentView #productionCount{width:80px}

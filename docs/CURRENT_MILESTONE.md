@@ -1,6 +1,7 @@
 # CURRENT MILESTONE — Rolling Autonomy / Content Orchestration
 
-Updated: 2026-11-09  
+Updated: 2026-11-10
+
 Status: **ACTIVE / BINDING**  
 Previous milestone: **Core Daily Workflow v1 — acceptance closed; maintenance-only unless a regression blocks this milestone.**
 
@@ -451,8 +452,27 @@ Rolling Autonomy as a whole remains active and incomplete.
 
 `docs/REVIEW_FEED_SCHEDULING_V1.md` records the single-card decision feed, deterministic
 queue/provenance, atomic approval-to-Post link, internal timing/conflict handling and
-policy-controlled reuse of the existing distribution lifecycle. Slice E/F/G and the
-rest of Rolling Autonomy remain outside this implementation.
+policy-controlled reuse of the existing distribution lifecycle. This Slice D contract
+does not itself implement later slices.
 
 **Slice D automated acceptance complete; real provider scheduling/publishing acceptance remains governed by existing downstream provider acceptance.**
 This does not close Rolling Autonomy as a whole.
+
+
+## Slice E implementation: Production Artifacts / Production Board foundation
+
+`docs/PRODUCTION_ARTIFACTS_V1.md` records the additive ContentItem/artifact domain, explicit
+production lifecycle/history, script/brief Content Runs, human waits, lineage, explicit
+Library Asset reconnection and final-media handoff into existing QA/Copy/Review. The existing
+Content view hosts a practical Production Board. Production approval is separate from
+publication Review; Posts are still materialized only by the existing Review decision.
+
+Identity/renderer/voice/shot metadata is a declarative compatibility hook only. Identity
+Profiles, consent/execution enforcement, avatar/video generation, Drive production workflows,
+Slice F/G and completion of Rolling Autonomy remain follow-up work.
+
+**Slice E Production Artifacts foundation automated acceptance complete; real production/Drive/avatar/video workflows remain follow-up acceptance.**
+
+Local validation: full pytest 244 passed, repository unittest 15 passed, compile/JS,
+repository check, Import/API smoke and rendered desktop/mobile Production Board smoke.
+GitHub CI status is tracked in the Slice E PR. Rolling Autonomy remains incomplete.

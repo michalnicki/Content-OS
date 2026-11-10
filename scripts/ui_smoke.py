@@ -223,6 +223,67 @@ try:
             operator.reload(wait_until='networkidle')
             assert not any(g.get('manual_post_id') in (review_post_id,rejected) for g in operator.request.get(BASE+'/api/review/preview_demo/feed').json()['items'])
 
+        # Slice E: production waits are persisted; no fake Post/Review before final QA.
+        for operator in (page,mobile):
+            operator.evaluate("switchView('dashboard')")
+            operator.locator('#openProductionBoard').click()
+            expect(operator.locator('#contentView')).to_be_visible()
+            operator.locator('#productionBrief').fill('Warm studio ceramic vase — prepare the shoot with close-up and wide shots.')
+            operator.locator('#productionType').select_option('SCRIPT')
+            operator.locator('#productionCreate').click()
+            expect(operator.locator('#productionMessage')).to_contain_text('Zapisano szkic')
+            rows=operator.request.get(BASE+'/api/production/artifacts?profile_id=preview_demo').json()
+            source=next(a for a in rows if a['status']=='DRAFT' and a['artifact_type']=='SCRIPT')
+            draft=operator.locator(f'[data-artifact-id="{source["id"]}"]')
+            draft.locator('summary').click()
+            edited='Record the ceramic vase in warm light, with a close-up of the glaze.'
+            draft.locator('[data-production-text]').fill(edited)
+            operator.evaluate('loadProduction()')
+            expect(draft.locator('[data-production-text]')).to_have_value(edited)
+            draft.locator('[data-production-action="save"]').click()
+            operator.wait_for_function('!productionBusy')
+            assert operator.request.get(BASE+f'/api/production/artifacts/{source["id"]}').json()['payload']['text']==edited
+            def production_transition(artifact_id,status):
+                card=operator.locator(f'[data-artifact-id="{artifact_id}"]')
+                if not card.locator('details').evaluate('el=>el.open'):card.locator('summary').click()
+                card.locator('[data-production-status]').select_option(status)
+                card.locator('[data-production-action="transition"]').click()
+                operator.wait_for_function('!productionBusy')
+                saved=operator.request.get(BASE+f'/api/production/artifacts/{artifact_id}').json()
+                assert saved['status']==status,saved
+            for status in ('READY_FOR_APPROVAL','APPROVED','TO_PRODUCE'):
+                production_transition(source['id'],status)
+            card=operator.locator(f'[data-artifact-id="{source["id"]}"]')
+            card.locator('summary').click()
+            card.locator('[data-production-action="derive"]').click()
+            operator.wait_for_function('!productionBusy')
+            rows=operator.request.get(BASE+'/api/production/artifacts?profile_id=preview_demo').json()
+            final=next(a for a in rows if a.get('parent_id')==source['id'])
+            assert final['artifact_type']=='FINAL_MEDIA'
+            for status in ('READY_FOR_APPROVAL','APPROVED','TO_PRODUCE'):
+                production_transition(final['id'],status)
+            card=operator.locator(f'[data-artifact-id="{final["id"]}"]')
+            card.locator('summary').click()
+            asset_id=operator.request.get(BASE+'/api/assets?profile_id=preview_demo').json()[0]['id']
+            card.locator('[data-production-asset]').select_option(str(asset_id))
+            card.locator('[data-production-action="attach"]').click()
+            operator.wait_for_function('!productionBusy')
+            for status in ('MEDIA_RECEIVED','READY_FOR_REVIEW'):
+                production_transition(final['id'],status)
+            operator.screenshot(path=f"artifacts/production-board-{operator.viewport_size['width']}.png",full_page=True)
+            card=operator.locator(f'[data-artifact-id="{final["id"]}"]')
+            card.locator('summary').click()
+            card.locator('[data-production-action="review"]').click()
+            operator.wait_for_function('!productionBusy')
+            final_state=operator.request.get(BASE+f'/api/production/artifacts/{final["id"]}').json()
+            assert final_state['slot_id'] and final_state['status'] in ('QA_PENDING','BLOCKED','REVIEW')
+            assert final_state['post_id'] is None
+            assert operator.request.post(BASE+f'/api/production/artifacts/{final["id"]}/review',data={}).json()['slot_id']==final_state['slot_id']
+            operator.reload(wait_until='networkidle')
+            operator.locator('#openProductionBoard').click()
+            expect(operator.locator(f'[data-artifact-id="{source["id"]}"]')).to_contain_text('SCRIPT')
+            assert operator.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
         # Daily workflow uses the real local API but never a provider write.
         for operator in (page, mobile):
             operator.evaluate("switchView('dashboard')")
