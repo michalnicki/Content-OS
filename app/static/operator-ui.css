@@ -112,7 +112,6 @@ body:not(.developer-mode) .operator-dev-badge{display:none}
   .profile-switcher{flex:0 0 auto}
   .mobile-nav{grid-template-columns:repeat(6,minmax(0,1fr))!important}
   .mobile-nav .nav[data-view="ads"],.mobile-nav .nav[data-view="settings"]{display:none!important}
-  body.developer-mode .mobile-nav .nav[data-view="settings"]{display:flex!important}
   #commandView .cc-fields{grid-template-columns:1fr}
   #characterLibrary .character-fields{grid-template-columns:1fr}
   .operator-notifications{top:auto;bottom:82px;left:12px;right:12px;width:auto}
