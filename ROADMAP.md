@@ -41,6 +41,7 @@
 - [x] database migration framework
 
 ## V1
+- [x] Slice F multi-profile orchestration foundation (existing pipeline grouping, directional permissions, calendar/reuse evidence; real workload/materialization acceptance pending)
 - [ ] proven multi-profile autonomous publishing
 - [ ] analytics recommendations / closed feedback loop
 - [ ] Telegram mobile pilot

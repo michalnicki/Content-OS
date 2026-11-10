@@ -546,3 +546,23 @@ Import/API smoke passed. GitHub CI is tracked in the implementation PR. Tests us
 model evidence and do not establish real-model artistic judgement or large-library quality.
 
 **Visual Intelligence v2 foundation automated acceptance complete; expert-source ingestion, temporal video analysis, large-library calibration and real-model quality acceptance remain follow-up work.**
+
+## Slice F implementation — Multi-Profile Orchestration v1
+
+`docs/MULTI_PROFILE_ORCHESTRATION_V1.md` records additive migration 14, directional opt-in
+ProfileRelationships, Workspace request identity and minimal grouping of existing profile-owned
+ContentSession execution. Total count is allocated once, not multiplied. Existing Planner
+consumes bounded permitted calendars and preserves approved work. Reuse remains explicit
+planning evidence; foreign Asset materialization and native collaboration are not implemented.
+
+Per-profile progress/errors, workload bounds, calendar warnings and reuse evidence are exposed
+through Content Run APIs for later Slice G. Existing queue/recovery, QA, profile-specific
+Review and publishing policy remain canonical. No Command Center UI is added. Real workload
+calibration and production/provider reuse acceptance remain open; Rolling Autonomy is not complete.
+
+Local automated validation: 40 focused Slice F regressions, 372 full pytest, 15 unittest,
+compile/JS, repository check, existing browser compatibility smoke and Import/API smoke
+passed. GitHub CI is tracked in the implementation PR. No Slice G UI or real multi-profile
+model/workload/provider acceptance is claimed.
+
+**Slice F multi-profile orchestration automated acceptance complete; real multi-profile workload calibration, production-reuse materialization and provider-native collaboration remain follow-up acceptance work.**
