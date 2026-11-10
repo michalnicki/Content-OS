@@ -173,7 +173,7 @@
     const app=window.contentOS;if(!app?.state?.profileId)return;
     editingProfileId=app.state.profileId;
     const profile=app.state.profiles.find(p=>p.id===editingProfileId);
-    if(!editorEl('brandView')?.classList.contains('active'))window.switchView?.('brand');
+    if(!editorEl('brandView')?.classList.contains('active'))(window.ContentOSOperator?.navigate?.('brand')||window.switchView?.('brand'));
     editorEl('profileEditorProfileName').textContent=profile?.name||editingProfileId;
     editorEl('profileEditorProfileType').textContent=profile?.profile_type||'brand';
     editorEl('profileEditorProfileDescription').textContent=profile?.description||'Brak opisu profilu';
@@ -195,7 +195,8 @@
 
   function closeProfileEditor(){
     editingProfileId='';
-    window.switchView?.(localStorage.getItem('contentos.ui.previousNonBrand')||'dashboard');
+    const target=localStorage.getItem('contentos.ui.previousNonBrand')||'dashboard';
+    window.ContentOSOperator?.navigate?.(target)||window.switchView?.(target);
   }
 
   async function saveProfileEditor(){
