@@ -297,3 +297,144 @@ Compliance and precision boundaries:
 - Platform-policy uncertainty/risk requires an explicit audited acknowledgement for the exact content version and Destination; recheck the final assets/copy/metadata/Destination immediately before publish.
 - Precision Image Editing is a separate asset-level module. It does not alter the fixed modelka STILL workflow, the current ComfyUI contract or Commercial Creative Studio's deterministic composition role.
 - Every precision edit creates a new Asset/AssetRevision with parent, instruction, mask/reference inputs, workflow/tool/version, provenance and QA. Named models/tools remain candidates until explicitly approved and license-checked.
+
+
+## Agent execution discipline — binding rules
+
+These rules govern how ChatGPT, Codex and other coding agents execute ordinary Content OS engineering work.
+
+### Model selection
+
+Default for routine implementation/debugging:
+- GPT-5.6 Sol
+- Medium reasoning
+
+This default covers:
+- feature implementation
+- bug fixing
+- UI/API work
+- tests
+- PR cleanup
+- normal refactors
+- integration fixes
+
+Escalate to GPT-5.6 Sol High only when there is a concrete technical reason such as:
+- difficult cross-system race condition
+- complex data migration
+- security/tenancy issue requiring deeper reasoning
+- failure spanning multiple subsystems after normal diagnosis
+- genuinely hard architectural trade-off
+
+Use a higher model family only for a materially different class of problem, such as major new architecture, unusually difficult algorithmic/research work, or broad competing-architecture evaluation.
+
+Do not escalate because:
+- the task is important
+- CI is red
+- a previous agent made mistakes
+- the PR is large
+- a stronger model feels safer
+
+If escalation is recommended, state the concrete blocker first.
+
+### Scope freeze
+
+Once implementation starts, the approved scope is frozen.
+
+Do not automatically:
+- add adjacent improvements
+- refactor unrelated code
+- implement “while we are here” ideas
+- create parallel models/engines/state paths
+
+If a separate issue is discovered:
+- record it as FOUND / follow-up
+- finish the current task first
+
+Implement it immediately only if it:
+- blocks the requested task
+- creates security/data-loss risk
+- is necessary to keep the changed code correct
+
+A later explicit user decision may expand or replace scope.
+
+### Change-size alarm
+
+For normal tasks, trigger a scope review when the diff grows beyond roughly:
+- 500–700 net changed lines, or
+- 8–10 files
+
+Before continuing, verify:
+1. every changed file is necessary for the original task
+2. scope has not silently expanded
+3. the work should not be split into separate PRs
+4. replaced code is being removed instead of duplicated
+
+This is an alarm, not an absolute prohibition.
+
+### CI is validation, not the debugger
+
+Do not use GitHub Actions as the primary debugging loop.
+
+Expected flow:
+1. reproduce locally or with the closest available test
+2. identify root cause
+3. audit the whole affected class of assumptions
+4. make one coherent fix
+5. run the relevant local checks
+6. push
+7. use CI as final validation
+
+After two CI failures from the same class of problem:
+- stop fixing one failure at a time
+- perform a full root-cause sweep of the affected subsystem/test
+- audit all related selectors/routes/contracts before another push
+
+Avoid:
+fix -> push -> wait for CI -> fix next selector -> push again.
+
+### UI/test classification after intentional redesign
+
+For each failure, classify it before changing code.
+
+PRODUCT BUG:
+- runtime exception
+- broken route
+- required feature inaccessible
+- wrong state
+- unintended HTTP failure
+- tenant isolation regression
+- Review/publish safety regression
+
+STALE TEST ASSUMPTION:
+- test clicks a control intentionally removed/hidden
+- unfinished module moved behind Developer View
+- mobile secondary destination moved behind More
+- progressive disclosure replaced permanently visible technical UI
+
+Fix product bugs in product code.
+Fix stale assumptions in tests.
+Do not restore obsolete UI merely to satisfy old smoke tests.
+
+### Completion discipline
+
+A task is not complete because a patch exists.
+
+Before declaring completion:
+- compile passes
+- JS syntax passes where applicable
+- relevant unit tests pass
+- relevant browser/API smoke passes
+- branch is mergeable with its base
+- updater/tenant/Review/publish invariants touched by the task are preserved
+- follow-up findings are separated from current scope
+
+When handing work to another agent, provide only:
+- repo/branch/PR
+- exact goal
+- frozen scope
+- known failures
+- safety invariants
+- required tests
+- explicit completion condition
+
+Do not inflate the prompt with unrelated roadmap context.
