@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/static/ui-shell.css?v=20261109-shell-v1" />
   <link rel="stylesheet" href="/static/ui-interactions.css?v=20261109-interactions-v3" />
   <link rel="stylesheet" href="/static/command-center.css?v=1" />
+  <link rel="stylesheet" href="/static/operator-ui.css?v=1" />
 </head>
 <body>
   <div class="shell">
@@ -26,6 +27,7 @@
         <button class="nav" data-view="calendar"><span class="nav-icon">▦</span><span>Terminarz</span></button>
         <button class="nav" data-view="library"><span class="nav-icon">▧</span><span>Biblioteka</span></button>
         <button class="nav" data-view="analytics"><span class="nav-icon">⌁</span><span>Analityka</span></button>
+        <button class="nav" data-view="brand"><span class="nav-icon">◐</span><span>Brand</span></button>
         <button class="nav" data-view="ads" title="Moduł w budowie, część funkcji wymaga integracji Ads"><span class="nav-icon">◎</span><span>Ads (beta)</span></button>
         <button class="nav" data-view="settings"><span class="nav-icon">⚙</span><span>System</span></button>
         <details class="nav-experimental"><summary>Więcej · w budowie</summary>
@@ -84,25 +86,30 @@
       </header>
 
       <section id="commandView" class="view" aria-labelledby="commandTitle">
-        <div class="cc-heading"><div><h2 id="commandTitle">Command Center</h2><p data-cc-text="scope"></p></div><button type="button" class="button secondary" id="ccRefresh" data-cc-text="refresh"></button></div>
-        <form id="ccForm" class="cc-card">
-          <h3 data-cc-text="newRun"></h3><label for="ccBrief" data-cc-text="brief"></label>
-          <textarea id="ccBrief" required minlength="3" maxlength="4000" rows="3"></textarea>
-          <fieldset><legend data-cc-text="profiles"></legend><div id="ccProfiles" class="cc-targets"></div></fieldset>
-          <div class="cc-fields">
-            <label><span data-cc-text="count"></span><input id="ccCount" type="number" min="1" max="20" value="5" required></label>
-            <label><span data-cc-text="horizon"></span><input id="ccHorizon" type="number" min="1" max="90" value="21" required></label>
-            <label><span data-cc-text="output"></span><select id="ccOutput"></select></label>
-            <label><span data-cc-text="start"></span><input id="ccStart" type="date"></label>
-          </div>
-          <p class="cc-muted" data-cc-text="boundary"></p>
-          <div class="cc-actions"><button id="ccSubmit" type="submit" class="button primary" data-cc-text="create"></button><button id="ccNew" type="button" class="button secondary" data-cc-text="newRequest"></button></div>
+        <div class="cc-heading"><div><span class="eyebrow">CONTENT OS</span><h2 id="commandTitle">Co mam zrobić?</h2><p>Opisz zadanie normalnym językiem. Content OS rozłoży je na istniejący pipeline i pokaże tylko to, co wymaga Twojej uwagi.</p></div><button type="button" class="button secondary developer-only" id="ccRefresh" data-cc-text="refresh"></button></div>
+        <form id="ccForm" class="cc-card cc-composer">
+          <label class="cc-composer-label" for="ccBrief" data-cc-text="brief"></label>
+          <textarea id="ccBrief" required minlength="3" maxlength="4000" rows="4" placeholder="Np. przygotuj 8 postów na najbliższe 3 tygodnie dla profilu Kulinarnego, wykorzystaj świeże materiały z biblioteki i zostaw wszystko w Review."></textarea>
+          <fieldset class="cc-profile-targets"><legend data-cc-text="profiles"></legend><div id="ccProfiles" class="cc-targets"></div></fieldset>
+          <details class="cc-request-options">
+            <summary>Ustawienia zlecenia</summary>
+            <div class="cc-fields">
+              <label><span data-cc-text="count"></span><input id="ccCount" type="number" min="1" max="20" value="5" required></label>
+              <label><span data-cc-text="horizon"></span><input id="ccHorizon" type="number" min="1" max="90" value="21" required></label>
+              <label><span data-cc-text="output"></span><select id="ccOutput"></select></label>
+              <label><span data-cc-text="start"></span><input id="ccStart" type="date"></label>
+            </div>
+            <p class="cc-muted" data-cc-text="boundary"></p>
+          </details>
+          <div class="cc-actions"><button id="ccSubmit" type="submit" class="button primary">Wyślij do Content OS</button><button id="ccNew" type="button" class="button secondary" data-cc-text="newRequest"></button></div>
           <p id="ccReceipt" role="status"></p>
         </form>
         <p id="ccStatus" role="status" aria-live="polite"></p>
-        <div class="cc-grid">
-          <article class="cc-card cc-wide"><h3 data-cc-text="attention"></h3><div id="ccAttention"></div></article>
-          <article class="cc-card cc-wide"><h3 data-cc-text="runs"></h3><div id="ccRuns"></div></article>
+        <section class="cc-conversation">
+          <article class="cc-card cc-wide cc-attention"><h3>Potrzebuję od Ciebie</h3><div id="ccAttention"></div></article>
+          <article class="cc-card cc-wide cc-activity"><h3>Ostatnia praca</h3><div id="ccRuns"></div></article>
+        </section>
+        <div class="cc-grid developer-only">
           <article class="cc-card"><h3>Review</h3><div id="ccReview"></div></article>
           <article class="cc-card"><h3 data-cc-text="production"></h3><div id="ccProduction"></div></article>
           <article class="cc-card"><h3 data-cc-text="calendar"></h3><div id="ccCalendar"></div></article>
@@ -368,8 +375,8 @@
         </div>
         <div class="facebook-history-toolbar">
           <label>Zakres analizy <select id="facebookAnalyticsRange"><option value="7">7 dni</option><option value="30">30 dni</option><option value="90" selected>90 dni</option><option value="180">6 miesięcy</option><option value="365">Rok</option><option value="36500">Cała dostępna historia</option></select></label>
-          <button id="facebookHistorySync" class="button secondary" type="button">Pobierz historię Facebooka</button>
-          <span id="facebookHistoryStatus" role="status" aria-live="polite">Import jest ręczny i wyłącznie do odczytu.</span>
+          <button id="facebookHistorySync" class="button secondary" type="button">Odśwież dane z Facebooka</button>
+          <span id="facebookHistoryStatus" role="status" aria-live="polite">Synchronizacja jest automatyczna i wyłącznie do odczytu. Przycisk służy do ręcznego odświeżenia.</span>
         </div>
         <div id="analyticsKpis" class="stats analytics-kpis"></div>
         <section id="businessAnalyticsPanel" class="analytics-panel business-analytics-panel" hidden>
@@ -632,16 +639,16 @@
         </div>
       </section>
 
-      <section id="profileEditorModal" class="profile-editor-modal" aria-hidden="true">
-        <button id="profileEditorBackdrop" class="profile-editor-backdrop" type="button" aria-label="Zamknij"></button>
-        <div class="profile-editor-card" role="dialog" aria-modal="true" aria-labelledby="profileEditorTitle">
+      <section id="brandView" class="view brand-workspace" aria-labelledby="profileEditorTitle">
+        
+        <div class="profile-editor-card" aria-labelledby="profileEditorTitle">
           <header class="profile-editor-head">
             <div>
-              <span class="eyebrow">PROFILE / BRAND KIT</span>
-              <h2 id="profileEditorTitle">Edytuj profil</h2>
-              <p>Kolory, fonty, logo, tagline i tone of voice aktywnego profilu.</p>
+              <span class="eyebrow">BRAND</span>
+              <h2 id="profileEditorTitle">Tożsamość marki</h2>
+              <p>Logo, kolory, typografia i sposób komunikacji aktywnego profilu.</p>
             </div>
-            <button id="profileEditorClose" class="profile-editor-close" type="button" aria-label="Zamknij">×</button>
+            <button id="profileEditorClose" class="button secondary" type="button">Wróć</button>
           </header>
           <div class="profile-editor-content">
             <div class="profile-editor-form">
@@ -661,7 +668,7 @@
                 <label>Font tekstu<input id="profileEditorBodyFont" type="text" maxlength="120" value="Inter"></label>
               </div>
               <label>Tone of voice<textarea id="profileEditorVoice" rows="5" maxlength="4000" placeholder="Jak marka ma mówić?"></textarea></label>
-              <label>Logo / URL lub ścieżka<input id="profileEditorLogo" type="text" maxlength="1000" placeholder="https://... lub istniejąca ścieżka"></label>
+              <label>Avatar / logo<input id="profileEditorLogo" type="text" maxlength="1000" placeholder="/api/assets/123/preview lub bezpośredni URL obrazu"><small>Najlepiej wybierz asset z Library. Link do strony Facebooka nie jest plikiem obrazu.</small></label>
             </div>
             <aside class="profile-editor-preview">
               <span class="eyebrow">PODGLĄD</span>
@@ -727,5 +734,6 @@
   <script src="/static/ui-shell.js?v=20261109-shell-v1"></script>
   <script src="/static/ui-interactions.js?v=20261109-interactions-v5"></script>
 <script src="/static/command-center.js?v=1"></script>
+  <script src="/static/operator-ui.js?v=1"></script>
 </body>
 </html>
