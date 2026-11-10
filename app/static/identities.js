@@ -7,6 +7,17 @@ let characterEditing=null;
 let characterBusy=false;
 let characterLoadVersion=0;
 const characterRoles=['MASTER_IDENTITY','FACE','BODY','FULL_BODY','STYLE','OUTFIT','REFERENCE'];
+const identityLabels={
+  OWNER:'Właściciel / twórca',EMPLOYEE:'Członek zespołu',LICENSED_TALENT:'Licencjonowana osoba',
+  FICTIONAL_AI:'Postać AI',VIRTUAL_CREATOR:'Wirtualny twórca',BRAND_MASCOT:'Maskotka marki',
+  SYNTHETIC:'Syntetyczna',REAL:'Osoba rzeczywista',
+  NOT_REQUIRED:'Nie wymaga zgody',PENDING:'Do potwierdzenia',AUTHORIZED:'Zgoda aktywna',REVOKED:'Zgoda cofnięta',
+  ALLOWED:'Dozwolone',PROHIBITED:'Zabronione'
+};
+function characterLabel(value){return identityLabels[value]||value||'—';}
+function characterSelectLabeled(name,label,values,value){
+  return '<label>'+label+'<select name="'+name+'">'+values.map(v=>'<option value="'+esc(v)+'" '+(value===v?'selected':'')+'>'+esc(characterLabel(v))+'</option>').join('')+'</select></label>';
+}
 function characterNotice(text){document.querySelector('#characterMessage').textContent=text;}
 function characterProfileName(id){return state.profiles.find(p=>p.id===id)?.name||id;}
 function characterOptions(value='PROFILE_DEFAULT',keep=null){
@@ -58,7 +69,7 @@ function characterExecution(c){const checked=characterImageReadiness[c.id];retur
 function renderCharacters(){
   document.querySelector('#characterCards').innerHTML=characterItems.length?characterItems.map(c=>'<article class="character-card" data-character-id="'+c.id+'">'+
     (c.portrait_url?'<img src="'+esc(c.portrait_url)+'" alt="Referencja: '+esc(c.display_name)+'" loading="lazy">':'<div class="character-portrait-placeholder" aria-label="Brak portretu">'+esc(c.display_name.slice(0,2))+'</div>')+
-    '<div><h3>'+esc(c.display_name)+'</h3><p>'+esc(c.identity_type)+' · '+esc(c.classification)+' · '+(c.active?'Włączona':'Wyłączona')+' · v'+c.revision+'</p><p>Zgoda wizualna: '+esc(c.visual_authorization)+' · Głos: '+esc(c.voice_authorization)+'</p><p>Użycie komercyjne: '+esc(c.commercial_use)+'</p><p>Obraz: '+esc(c.readiness.image)+' · Głos: '+esc(c.readiness.voice)+' · Wideo: '+esc(c.readiness.video)+'</p><p>Referencje: '+c.references.length+' · Weryfikacja wykonania: NOT VALIDATED</p><p>Profile: '+(c.allowed_profile_ids.map(characterProfileName).map(esc).join(', ')||'brak — niedostępna dla produkcji')+'</p>'+
+    '<div><h3>'+esc(c.display_name)+'</h3><p>'+esc(characterLabel(c.identity_type))+' · '+esc(characterLabel(c.classification))+' · '+(c.active?'Aktywna':'Wyłączona')+'</p><p>'+esc(c.description||c.personality_guidance||'Brak opisu postaci')+'</p><details class="character-card-details"><summary>Szczegóły i zgody</summary><p>Zgoda na wizerunek: '+esc(characterLabel(c.visual_authorization))+' · Głos: '+esc(characterLabel(c.voice_authorization))+'</p><p>Użycie komercyjne: '+esc(characterLabel(c.commercial_use))+'</p><p>Gotowość: obraz '+esc(c.readiness.image)+' · głos '+esc(c.readiness.voice)+' · wideo '+esc(c.readiness.video)+'</p><p>Referencje: '+c.references.length+' · rewizja '+c.revision+'</p><p>Profile: '+(c.allowed_profile_ids.map(characterProfileName).map(esc).join(', ')||'brak')+'</p></details>'+
     (c.selection_blockers.length?'<p class="character-blocker">'+esc(c.selection_blockers.join(', '))+'</p>':'')+
     '<p data-character-image-readiness>'+esc(characterExecution(c).status||'Wykonanie obrazu: niesprawdzone')+(characterExecution(c).blockers?.length?' · '+esc(characterExecution(c).blockers.join('; ')):'')+'</p><button type="button" data-character-action="imageReadiness" data-id="'+c.id+'">Sprawdź generowanie obrazu</button><button type="button" data-character-action="edit" data-id="'+c.id+'">Otwórz / edytuj</button>'+(!c.selection_blockers.length&&c.allowed_profile_ids.includes(state.profileId)?'<button type="button" data-character-action="default" data-id="'+c.id+'">Ustaw domyślną dla profilu</button>':'')+'</div></article>').join(''):'<p>Brak postaci. Dodaj postać i jawnie udostępnij ją wybranemu profilowi. Konfiguracja nie uruchamia generowania.</p>';
 }
@@ -73,18 +84,21 @@ function openCharacter(id=null){
   const c=characterEditing||{display_name:'',slug:'',identity_type:'FICTIONAL_AI',classification:'SYNTHETIC',active:true,visual_authorization:'NOT_REQUIRED',voice_authorization:'NOT_REQUIRED',commercial_use:'PENDING',generation_config:{}};
   const editor=document.querySelector('#characterEditor');
   editor.innerHTML='<h3>'+(characterEditing?'Edytuj: '+esc(c.display_name)+' · v'+c.revision:'Nowa postać')+'</h3><p>Zmiany zapisują nową rewizję. Istniejące artefakty zachowują definicję używaną przy utworzeniu.</p><div class="character-fields">'+
-    characterField('display_name','Nazwa',c.display_name)+(!characterEditing?characterField('slug','Stały klucz (a-z, cyfry, -)',c.slug):'')+
-    characterSelect('identity_type','Rodzaj',['OWNER','EMPLOYEE','LICENSED_TALENT','FICTIONAL_AI','VIRTUAL_CREATOR','BRAND_MASCOT'],c.identity_type)+
-    characterSelect('classification','Osoba rzeczywista / syntetyczna',['SYNTHETIC','REAL'],c.classification)+
-    characterSelect('visual_authorization','Zgoda wizualna',['NOT_REQUIRED','PENDING','AUTHORIZED','REVOKED'],c.visual_authorization)+
-    characterSelect('voice_authorization','Zgoda na głos',['NOT_REQUIRED','PENDING','AUTHORIZED','REVOKED'],c.voice_authorization)+
-    characterSelect('commercial_use','Użycie komercyjne',['PENDING','ALLOWED','PROHIBITED'],c.commercial_use)+
-    characterField('default_language','Domyślny język',c.default_language||'')+'</div>'+
+    characterField('display_name','Nazwa',c.display_name)+
+    characterSelectLabeled('identity_type','Kim jest ta postać?',['OWNER','EMPLOYEE','LICENSED_TALENT','FICTIONAL_AI','VIRTUAL_CREATOR','BRAND_MASCOT'],c.identity_type)+
+    characterSelectLabeled('classification','Typ tożsamości',['SYNTHETIC','REAL'],c.classification)+
+    characterField('default_language','Język',c.default_language||'pl')+
+    (!characterEditing?'<div class="developer-only">'+characterField('slug','Techniczny klucz',c.slug)+'</div>':'')+'</div>'+
+    '<details class="character-rights"><summary>Prawa i zgody</summary><div class="character-fields">'+
+    characterSelectLabeled('visual_authorization','Wizerunek',['NOT_REQUIRED','PENDING','AUTHORIZED','REVOKED'],c.visual_authorization)+
+    characterSelectLabeled('voice_authorization','Głos',['NOT_REQUIRED','PENDING','AUTHORIZED','REVOKED'],c.voice_authorization)+
+    characterSelectLabeled('commercial_use','Użycie komercyjne',['PENDING','ALLOWED','PROHIBITED'],c.commercial_use)+'</div></details>'+
     '<label class="character-toggle"><input type="checkbox" name="active" '+(c.active?'checked':'')+'> Postać włączona</label>'+
     (!characterEditing?'<label class="character-toggle"><input type="checkbox" name="initial_profile" checked> Udostępnij profilowi '+esc(characterProfileName(state.profileId))+'</label>':'')+
-    characterField('description','Opis',c.description||'',true)+characterField('personality_guidance','Osobowość i sposób mówienia',c.personality_guidance||'',true)+
-    characterField('appearance_guidance','Wygląd i styl',c.appearance_guidance||'',true)+characterField('notes','Notatki',c.notes||'',true)+characterField('provenance','Pochodzenie / upoważnienie',c.provenance||'operator',true)+
-    '<details><summary>Konfiguracja obrazu / głosu / wideo</summary><p>Wyłącznie metadane. Bez tokenów i sekretów. Dostawcy nie są uruchamiani; konfiguracja nie jest weryfikacją.</p><p>Obraz/wideo: adapter_id, version, provider_type, base_model, trigger_token, workflow_key, model_reference, strength. Głos: voice_reference, provider_type, version, languages.</p>'+['image','voice','video'].map(k=>characterField(k+'Config',k+' — JSON lub null',JSON.stringify(c.generation_config[k]||null,null,2),true)).join('')+'</details><button type="submit" id="characterSave">Zapisz postać</button>';
+    characterField('description','Kim jest ta postać?',c.description||'',true)+characterField('personality_guidance','Osobowość i sposób mówienia',c.personality_guidance||'',true)+
+    characterField('appearance_guidance','Wygląd i styl',c.appearance_guidance||'',true)+characterField('notes','Notatki',c.notes||'',true)+
+    '<div class="developer-only">'+characterField('provenance','Pochodzenie / upoważnienie',c.provenance||'operator',true)+'</div>'+ 
+    '<details class="developer-only"><summary>Konfiguracja obrazu / głosu / wideo</summary><p>Wyłącznie metadane. Bez tokenów i sekretów. Dostawcy nie są uruchamiani; konfiguracja nie jest weryfikacją.</p><p>Obraz/wideo: adapter_id, version, provider_type, base_model, trigger_token, workflow_key, model_reference, strength. Głos: voice_reference, provider_type, version, languages.</p>'+['image','voice','video'].map(k=>characterField(k+'Config',k+' — JSON lub null',JSON.stringify(c.generation_config[k]||null,null,2),true)).join('')+'</details><button type="submit" id="characterSave">Zapisz postać</button>';
   document.querySelector('#characterRelations').innerHTML=characterEditing?
     '<h4>Referencje — istniejące pliki Biblioteki</h4><div id="characterReferences">'+c.references.map(r=>'<p>'+esc(r.filename)+' · '+esc(r.role)+' · priorytet '+r.priority+' <button type="button" data-character-action="detach" data-asset-id="'+r.asset_id+'" data-role="'+r.role+'">Odłącz</button></p>').join('')+'</div><label>Biblioteka profilu<select id="characterAssetProfile">'+state.profiles.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===state.profileId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label><label>Plik<select id="characterAsset"></select></label><label>Rola<select id="characterReferenceRole">'+characterRoles.map(r=>'<option>'+r+'</option>').join('')+'</select></label><label>Priorytet<input type="number" id="characterReferencePriority" min="0" max="1000" value="0"></label><button type="button" data-character-action="attach">Dołącz referencję</button>'+
     '<h4>Dostępność dla Profiles</h4>'+c.allowed_profile_ids.map(id=>'<p>'+esc(characterProfileName(id))+' <button type="button" data-character-action="disallow" data-profile-id="'+esc(id)+'">Odbierz dostęp</button></p>').join('')+
