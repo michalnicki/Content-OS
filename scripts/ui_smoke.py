@@ -284,6 +284,70 @@ try:
             expect(operator.locator(f'[data-artifact-id="{source["id"]}"]')).to_contain_text('SCRIPT')
             assert operator.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
 
+        # E2: real Character Library UI, references/defaults and durable artifact selection.
+        for operator in (page,mobile):
+            operator.evaluate("switchView('dashboard')")
+            operator.locator('#openProductionBoard').click()
+            operator.locator('#openCharacterLibrary').click()
+            expect(operator.locator('#characterLibrary')).to_be_visible()
+            operator.locator('#characterNew').click()
+            form=operator.locator('#characterEditor')
+            width=operator.viewport_size['width']
+            name=f'Kasia AI smoke {width}'
+            form.locator('[name="display_name"]').fill(name)
+            form.locator('[name="slug"]').fill(f'kasia-{width}-{int(time.time()*1000)}')
+            form.locator('[name="commercial_use"]').select_option('ALLOWED')
+            form.locator('[name="personality_guidance"]').fill('Calm, practical cooking demonstrations.')
+            form.locator('[name="appearance_guidance"]').fill('Consistent warm studio wardrobe.')
+            form.locator('details > summary').click()
+            form.locator('[name="imageConfig"]').fill('{"adapter_id":"configured-adapter","version":"v1","base_model":"future-compatible-model"}')
+            form.locator('#characterSave').click()
+            operator.wait_for_function('!characterBusy')
+            expect(operator.locator('#characterMessage')).to_contain_text('Zapisano postać')
+            iid=operator.evaluate('characterEditing.id')
+            asset=operator.request.get(BASE+'/api/assets?profile_id=preview_demo').json()[0]['id']
+            operator.locator('#characterAsset').select_option(str(asset))
+            operator.locator('#characterReferenceRole').select_option('FACE')
+            operator.locator('[data-character-action="attach"]').click()
+            operator.wait_for_function('!characterBusy')
+            detail=operator.request.get(BASE+f'/api/identities/{iid}').json()
+            assert detail['references'][0]['asset_id']==asset
+            assert detail['readiness']['image']=='CONFIGURED' and detail['readiness']['validation']=='NOT_VALIDATED'
+            card=operator.locator(f'[data-character-id="{iid}"]')
+            assert_rendered_image(operator,f'[data-character-id="{iid}"] img')
+            card.locator('[data-character-action="default"]').click()
+            operator.wait_for_function('!characterBusy')
+            expect(operator.locator('#characterDefaultLabel')).to_contain_text(name)
+            operator.locator('#characterLibrary').screenshot(path=f'artifacts/character-library-{width}.png')
+            operator.locator('#openCharacterLibrary').click()
+            operator.locator('#productionIdentity').select_option('PROFILE_DEFAULT')
+            operator.locator('#productionBrief').fill('Record a ceramic vase demonstration using the chosen character.')
+            operator.locator('#productionCreate').click()
+            operator.wait_for_function('!productionBusy')
+            rows=operator.request.get(BASE+'/api/production/artifacts?profile_id=preview_demo').json()
+            created=next(a for a in rows if a['identity_profile_id']==iid)
+            assert created['identity']['display_name']==name
+            revision=created['identity_revision']
+            expect(operator.locator(f'[data-artifact-id="{created["id"]}"]')).to_contain_text(name)
+            # Disable remains editable/auditable, but cannot be selected for new production.
+            operator.locator('#openCharacterLibrary').click()
+            operator.locator(f'[data-character-id="{iid}"] [data-character-action="edit"]').click()
+            form.locator('[name="active"]').uncheck()
+            form.locator('#characterSave').click()
+            operator.wait_for_function('!characterBusy')
+            expect(operator.locator(f'[data-character-id="{iid}"]')).to_contain_text('Wyłączona')
+            historical=operator.request.get(BASE+f'/api/production/artifacts/{created["id"]}').json()
+            assert historical['identity_revision']==revision and historical['identity']['active'] is False
+            blocked=operator.request.post(BASE+'/api/production/artifacts',data={'profile_id':'preview_demo','artifact_key':f'blocked-{iid}','artifact_type':'SCRIPT','title':'Blocked new work','production_spec':{'identity_profile_id':iid}})
+            assert blocked.status==409
+            operator.locator('[data-character-action="clearDefault"]').click()
+            operator.wait_for_function('!characterBusy')
+            operator.locator('#openCharacterLibrary').click()
+            operator.reload(wait_until='networkidle')
+            operator.locator('#openProductionBoard').click()
+            expect(operator.locator(f'[data-artifact-id="{created["id"]}"]')).to_contain_text(name)
+            assert operator.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
         # Daily workflow uses the real local API but never a provider write.
         for operator in (page, mobile):
             operator.evaluate("switchView('dashboard')")

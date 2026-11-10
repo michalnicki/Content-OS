@@ -21,16 +21,17 @@ async function loadProduction(force=false){
     const states=Object.keys(productionLabels).filter(status=>items.some(a=>a.status===status));
     root.innerHTML=states.length?states.map(status=>'<section class="production-column"><h3>'+esc(productionLabels[status]||status)+' <small>'+items.filter(a=>a.status===status).length+'</small></h3>'+items.filter(a=>a.status===status).map(a=>{
       const shots=(a.payload.shots||[]).map(s=>'<li><strong>'+esc(s.subject)+'</strong> '+esc(s.action||'')+' · '+esc(s.duration||'')+' s</li>').join('');
-      const identity=a.production_spec.identity_ref;
+      const identity=a.identity;
+      const legacy=a.production_spec.identity_ref;
       const options=(a.allowed_transitions||[]).map(s=>'<option value="'+s+'">'+esc(productionLabels[s]||s)+'</option>').join('');
       const assets=(state.assets||[]).map(asset=>'<option value="'+asset.id+'">'+esc(asset.filename)+'</option>').join('');
       return '<article class="production-artifact" data-artifact-id="'+a.id+'"><h4>'+esc(a.title)+'</h4><p>'+esc(a.artifact_type)+' · '+esc(a.profile_name)+' · '+(a.session_id?'Content Run #'+a.session_id:'Dodano ręcznie')+(a.campaign_id?' · Kampania #'+a.campaign_id:'')+'</p><p>'+esc(fmtDate(a.updated_at))+' · Media: '+a.assets.length+(a.parent_id?' · Na podstawie #'+a.parent_id:'')+'</p>'+
         (a.post_id?'<p>Przekazano do dystrybucji · Post #'+a.post_id+'</p>':a.review_status==='REJECTED'?'<p>Odrzucono w Review. Historia produkcji pozostaje zachowana.</p>':productionNext[a.status]?'<p>'+esc(productionNext[a.status])+'</p>':'')+
         (a.blocker?'<p class="production-blocker">'+esc(a.blocker)+'</p>':'')+
         '<details><summary>Treść i kolejne działania</summary><p class="production-text">'+esc(a.payload.text||'Media wymagają realizacji i weryfikacji.')+'</p>'+(shots?'<ol>'+shots+'</ol>':'')+
-        (identity?'<p>Tożsamość: '+esc(identity.id||identity.identity_id||'Nierozwiązane odniesienie')+' · konfiguracja przyszłej produkcji, bez uprawnień wykonania</p>':'')+
+        (identity?'<p>Postać: '+esc(identity.display_name||'#'+identity.id)+' · v'+identity.revision+' · '+(identity.selection_blockers.length?esc(identity.selection_blockers.join(', ')):'konfiguracja bez weryfikacji wykonania')+'</p>':legacy?'<p>Historyczne odniesienie: '+esc(legacy.id||legacy.identity_id||'nierozwiązane')+' · nie jest autoryzacją</p>':'')+
         (a.assets.length?'<p>'+a.assets.map(asset=>esc(asset.filename)).join(', ')+'</p>':'')+
-        (['IDEA','DRAFT'].includes(a.status)?'<label>Treść<textarea data-production-text>'+esc(a.payload.text||'')+'</textarea></label><button type="button" data-production-action="save" data-id="'+a.id+'">Zapisz szkic</button>':'')+
+        (['IDEA','DRAFT'].includes(a.status)?'<label>Postać<select data-production-identity>'+characterOptions(identity?'CURRENT':'NONE',identity)+'</select></label><label>Treść<textarea data-production-text>'+esc(a.payload.text||'')+'</textarea></label><button type="button" data-production-action="save" data-id="'+a.id+'">Zapisz szkic</button>':'')+
         (options?'<label>Następny stan<select data-production-status><option value="">Wybierz następny krok</option>'+options+'</select></label><label>Powód blokady (jeśli dotyczy)<input data-production-blocker></label><button type="button" data-production-action="transition" data-id="'+a.id+'">Zmień stan</button>':'')+
         (!a.slot_id&&!['READY_FOR_REVIEW','QA_PENDING','REVIEW','CANCELLED','REJECTED'].includes(a.status)?'<label>Powiąż materiał z Biblioteki<select data-production-asset><option value="">Wybierz plik</option>'+assets+'</select></label><button type="button" data-production-action="attach" data-id="'+a.id+'">Dołącz medium</button>':'')+
         '<button type="button" data-production-action="derive" data-id="'+a.id+'">Przygotuj finalne medium</button>'+
@@ -41,6 +42,7 @@ async function loadProduction(force=false){
 }
 async function productionCreate(mode,parent=null){
   if(productionBusy)return;
+  if(charactersProfile!==state.profileId){productionMessage('Trwa wczytywanie dostępności postaci.');return;}
   const brief=document.querySelector('#productionBrief').value.trim();
   const type=document.querySelector('#productionType').value;
   if(!brief){productionMessage('Opisz materiał lub wpisz treść szkicu.');return;}
@@ -48,10 +50,10 @@ async function productionCreate(mode,parent=null){
   try{
     if(mode==='run'){
       const count=Number(document.querySelector('#productionCount').value);
-      const result=await api('/api/content-runs',{method:'POST',body:JSON.stringify({target_profile_ids:[state.profileId],brief,target_count:count,horizon_days:30,output_type:type,request_key:crypto.randomUUID()})});
+      const result=await api('/api/content-runs',{method:'POST',body:JSON.stringify({target_profile_ids:[state.profileId],brief,target_count:count,horizon_days:30,output_type:type,production_spec:characterSelection(document.querySelector('#productionIdentity').value),request_key:crypto.randomUUID()})});
       productionMessage('Zlecenie #'+result.id+' zapisane. Wynik pojawi się tutaj; zależy od dostępności lokalnego modelu.');
     }else{
-      await api('/api/production/artifacts',{method:'POST',body:JSON.stringify({profile_id:state.profileId,artifact_key:crypto.randomUUID(),artifact_type:parent?'FINAL_MEDIA':type,title:brief.slice(0,90),payload:{text:brief},...(parent?{parent_id:parent.id,content_item_id:parent.content_item_id,production_spec:parent.production_spec}:{})})});
+      await api('/api/production/artifacts',{method:'POST',body:JSON.stringify({profile_id:state.profileId,artifact_key:crypto.randomUUID(),artifact_type:parent?'FINAL_MEDIA':type,title:brief.slice(0,90),payload:{text:brief},production_spec:characterSelection(document.querySelector('#productionIdentity').value),...(parent?{parent_id:parent.id,content_item_id:parent.content_item_id,production_spec:parent.production_spec}:{})})});
       productionMessage(parent?'Dodano pochodny FINAL_MEDIA. Dołącz gotowy plik i przeprowadź go przez realizację oraz QA.':'Zapisano szkic.');
     }
     await loadProduction(true);
@@ -69,7 +71,11 @@ async function productionAction(event){
   productionBusy=true;
   try{
     const base='/api/production/artifacts/'+row.id;
-    if(action==='save')await api(base,{method:'PATCH',body:JSON.stringify({revision:row.revision,title:row.title,payload:{...row.payload,text:card.querySelector('[data-production-text]').value},production_spec:row.production_spec})});
+    if(action==='save'){
+      const choice=card.querySelector('[data-production-identity]').value;
+      const spec=choice==='CURRENT'?row.production_spec:{...row.production_spec,...characterSelection(choice),identity_snapshot:null,identity_revision:null};
+      await api(base,{method:'PATCH',body:JSON.stringify({revision:row.revision,title:row.title,payload:{...row.payload,text:card.querySelector('[data-production-text]').value},production_spec:spec})});
+    }
     if(action==='transition'){
       const status=card.querySelector('[data-production-status]').value;
       if(!status)throw new Error('Wybierz następny krok.');

@@ -44,6 +44,7 @@ jobs:
           node --check app/static/quality-library.js
           node --check app/static/first-use.js
           node --check app/static/production.js
+          node --check app/static/identities.js
       - name: Unit tests
         run: |
           python -m unittest discover -s tests -p "test_*.py"
@@ -82,5 +83,15 @@ jobs:
               assert client.get(f"/api/production/artifacts/{artifact_id}").json()["history"]
               assert client.get(f"/api/production/artifacts?profile_id={profile_id}").status_code == 200
               assert artifact.json()["post_id"] is None
+              character = client.post("/api/identities", json={"slug":"ci-character","display_name":"CI Character","identity_type":"FICTIONAL_AI","classification":"SYNTHETIC","visual_authorization":"NOT_REQUIRED","voice_authorization":"NOT_REQUIRED","commercial_use":"ALLOWED","initial_profile_id":profile_id})
+              assert character.status_code == 200, character.text
+              identity_id = character.json()["id"]
+              assert character.json()["readiness"]["validation"] == "NOT_VALIDATED"
+              assert client.get(f"/api/identities/{identity_id}").json()["history"]
+              assert client.put(f"/api/profiles/{profile_id}/default-identity", json={"identity_profile_id":identity_id}).status_code == 200
+              payload.update(artifact_key="ci-identity-script")
+              selected = client.post("/api/production/artifacts", json=payload)
+              assert selected.status_code == 200, selected.text
+              assert selected.json()["identity_profile_id"] == identity_id
           print("Content OS smoke OK")
           PY

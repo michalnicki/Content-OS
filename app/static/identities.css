@@ -1,0 +1,21 @@
+#characterLibrary{border:1px solid var(--border,#303844);border-radius:14px;padding:18px;margin:16px 0;background:var(--panel,#15191e)}
+#characterLibrary[hidden]{display:none}
+#characterLibrary .character-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px;margin:16px 0}
+#characterLibrary .character-card{border:1px solid var(--border,#303844);border-radius:12px;padding:14px;min-width:0;overflow-wrap:anywhere}
+#characterLibrary .character-card img,#characterLibrary .character-portrait-placeholder{width:100%;height:200px;object-fit:cover;border-radius:8px;background:var(--panel,#20252b)}
+#characterLibrary .character-portrait-placeholder{display:grid;place-items:center;font-size:32px}
+#characterLibrary .character-card h3{margin:12px 0 6px}
+#characterLibrary .character-card p{font-size:12px;line-height:1.6}
+#characterLibrary .character-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+#characterLibrary label{display:grid;gap:6px;margin:12px 0}
+#characterLibrary input:not([type=checkbox]),#characterLibrary textarea,#characterLibrary select{width:100%;min-width:0;box-sizing:border-box;padding:10px;border:1px solid var(--border,#303844);border-radius:8px;background:var(--panel,#15191e);color:inherit;font:inherit}
+#characterLibrary textarea{min-height:80px;resize:vertical}
+#characterLibrary button{padding:9px 12px;margin:5px 6px 5px 0;border:1px solid var(--border,#303844);border-radius:8px;background:var(--panel,#20252b);color:inherit;cursor:pointer}
+#characterLibrary #characterSave{background:var(--accent,#f2a07b);color:#21170f}
+#characterLibrary .character-blocker{color:var(--danger,#f4a18f)}
+#characterLibrary #characterMessage{min-height:25px;white-space:pre-wrap}
+#characterLibrary details{margin:16px 0}
+#characterLibrary #characterRelations{border-top:1px solid var(--border,#303844);margin-top:18px;padding-top:12px}
+
+#characterLibrary label.character-toggle{display:flex;align-items:center;gap:8px}
+#characterLibrary label.character-toggle input{width:auto;margin:0}
