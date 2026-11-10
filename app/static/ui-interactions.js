@@ -228,6 +228,8 @@
     }finally{button.disabled=false;}
   }
 
+  window.openProfileEditor=openProfileEditor;
+
   function bindProfileEditor(){
     $('#editProfileBtn')?.addEventListener('click',openProfileEditor);
     $('#profileEditorClose')?.addEventListener('click',closeProfileEditor);
