@@ -217,7 +217,7 @@
           const res=await fetch('/api/ingest/'+encodeURIComponent(app.state.profileId)+'/upload',{method:'POST',headers,body:fd});
           if(!res.ok)throw new Error(await res.text());
           const result=await res.json();
-          app.toast?.('Dodano '+Number(result.scan?.added||0)+' nowych materiałów');
+          app.toast?.('Dodano '+Number(result.added||0)+' nowych materiałów');
           await loadLibraryPage(1);
         }catch(error){window.showError?.(error,{title:'Nie udało się dodać plików',context:'Library'});}
         finally{button.disabled=false;button.textContent='＋ Dodaj z komputera';input.value='';}
