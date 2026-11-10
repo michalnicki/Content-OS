@@ -706,6 +706,7 @@ def upload_profile_media(
     upload_root = profile_root / "uploads"
     upload_root.mkdir(parents=True, exist_ok=True)
     saved = []
+    saved_paths = []
     rejected = []
     for upload in files[:100]:
         original = Path(upload.filename or "").name
@@ -727,8 +728,18 @@ def upload_profile_media(
                     raise HTTPException(413, "File too large: " + original)
                 out.write(chunk)
         saved.append(original)
+        saved_paths.append(str(target))
     scan = scan_profile_folder(db, profile)
-    return {"saved": saved, "rejected": rejected, "scan": scan}
+    imported = db.scalars(
+        select(Asset).where(Asset.profile_id == profile.id, Asset.path.in_(saved_paths))
+        .order_by(Asset.created_at.desc())
+    ).all() if saved_paths else []
+    return {
+        "saved": saved,
+        "rejected": rejected,
+        "scan": scan,
+        "assets": [{"id": row.id, "filename": row.filename, "preview_url": "/api/assets/" + str(row.id) + "/preview"} for row in imported],
+    }
 
 @app.get("/api/assets", response_model=list[AssetOut])
 def list_assets(profile_id: str | None = None, limit: int = Query(200, ge=1, le=1000), db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant)):
