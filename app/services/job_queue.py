@@ -118,9 +118,14 @@ def retryable(job:PipelineJob)->bool:
 def refresh_session_status(db:Session,session:ContentSession):
     if session.status in {"PAUSED", "CANCELLED"}:
         return session
+    from . import production_artifacts
+    production_artifacts.sync_review(db,session.id)
     jobs=db.scalars(select(PipelineJob).where(PipelineJob.session_id==session.id)).all()
     if not jobs:return session
     statuses={j.status for j in jobs}
+    if session.kind=="content_run" and json.loads(session.context_json).get("output_type") not in {None,"SOCIAL_POST_CANDIDATE"}:
+        session.status="ERROR" if "FAILED" in statuses else "WAITING_FOR_HUMAN" if statuses=={"DONE"} else "RUNNING" if "RUNNING" in statuses else "QUEUED"
+        db.commit();return session
     if session.kind=="content_run" and all(s in TERMINAL for s in statuses):
         slots=db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session.id)).all()
         has_gaps=any(j.status=="FAILED" for j in jobs) or any(s.status.endswith("_GAP") for s in slots) or len(slots)<json.loads(session.context_json)["target_count"]

@@ -1,0 +1,337 @@
+import json
+from unittest.mock import Mock
+
+import pytest
+from sqlalchemy import select
+
+from app.models import ArtifactAsset, ArtifactEvent, ContentItem, ContentSession, EditorialSlot, PipelineJob, Post, ProductionArtifact, ReviewOption, SlotAsset
+from app.services import content_runs, production_artifacts as production, review_service
+from app.services.tenancy import TenantAccessDenied, TenantContext
+from test_content_runs import setup, drain
+
+
+def generated_request(kind='SCRIPT',count=5,key='scripts'):
+    return content_runs.RunRequest(target_profile_ids=['p'],brief='Prepare 5 Reel scripts for next month',target_count=count,horizon_days=30,output_type=kind,request_key=key)
+
+
+def model(monkeypatch):
+    original=production.httpx.post
+    def complete(url,**kwargs):
+        user=json.loads(kwargs['json']['messages'][-1]['content'])
+        if 'indices' not in user:return original(url,**kwargs)
+        response=Mock()
+        response.json.return_value={'choices':[{'message':{'content':json.dumps({'items':[{'index':i,'title':f'food {i}','payload':{'text':f'Introduce dish {i}; show ingredients, demonstrate preparation, finish with serving suggestion.','shots':[{'shot_number':1,'subject':'food','action':'prepare and serve','duration':15}]}} for i in user['indices']]})}}]}
+        return response
+    mocked=Mock(side_effect=complete)
+    monkeypatch.setattr(production.httpx,'post',mocked)
+    return mocked
+
+
+def make(db,ctx,**kwargs):
+    return production.create(db,ctx,production.ArtifactCreate(profile_id='p',artifact_key=kwargs.pop('artifact_key','manual'),artifact_type=kwargs.pop('artifact_type','SCRIPT'),title='food',payload={'text':'Show the food preparation and final serving.'},**kwargs))
+
+
+def move(db,ctx,row,status,blocker=''):
+    return production.transition(db,ctx,row,production.ArtifactTransition(status=status,revision=row.revision,blocker=blocker))
+
+
+def final_artifact(db,ctx):
+    script=make(db,ctx)
+    for status in ('READY_FOR_APPROVAL','APPROVED','TO_PRODUCE'):move(db,ctx,script,status)
+    row=make(db,ctx,artifact_key='final',artifact_type='FINAL_MEDIA',parent_id=script.id)
+    for status in ('READY_FOR_APPROVAL','APPROVED','TO_PRODUCE'):move(db,ctx,row,status)
+    production.attach(db,ctx,row,1)
+    for status in ('MEDIA_RECEIVED','READY_FOR_REVIEW'):move(db,ctx,row,status)
+    return script,row
+
+
+def test_run_produces_five_scripts_without_posts_or_calendar_slots(setup,monkeypatch):
+    db,factory,ctx=setup
+    lm=model(monkeypatch)
+    req=generated_request()
+    run=content_runs.create(db,ctx,req);drain(db)
+    result=content_runs.describe(db,run)
+    assert result['artifact_count']==5 and result['review_ready']==0
+    assert run.status=='WAITING_FOR_HUMAN'
+    assert db.scalar(select(Post)) is None
+    assert db.scalar(select(EditorialSlot)) is None
+    assert db.scalar(select(ReviewOption)) is None
+    rows=db.scalars(select(ProductionArtifact)).all()
+    assert all(r.artifact_type=='SCRIPT' and r.status=='READY_FOR_APPROVAL' for r in rows)
+    assert all(json.loads(r.payload_json)['shots'][0]['subject']=='food' for r in rows)
+    ids=[r.id for r in rows];rid=run.id
+    assert content_runs.create(db,ctx,req).id==rid
+    # Simulate interruption after outputs commit, before the worker receipt.
+    job=db.scalar(select(PipelineJob).where(PipelineJob.job_type=='ARTIFACT_PLAN'))
+    job.status='RUNNING';db.commit();db.close();db=factory()
+    content_runs.recover(db);drain(db)
+    assert [r.id for r in db.scalars(select(ProductionArtifact)).all()]==ids
+    assert len(db.scalars(select(ContentItem)).all())==5
+    assert lm.call_count==1
+    db.close()
+
+
+@pytest.mark.parametrize('kind',['PHOTO_BRIEF','VIDEO_BRIEF'])
+def test_run_creates_three_shoot_briefs(setup,monkeypatch,kind):
+    db,_,ctx=setup;model(monkeypatch)
+    run=content_runs.create(db,ctx,generated_request(kind,3,kind));drain(db)
+    assert content_runs.describe(db,run)['artifact_count']==3
+    assert all(a.artifact_type==kind for a in db.scalars(select(ProductionArtifact)).all())
+    assert db.scalar(select(Post)) is None
+
+
+def test_lifecycle_idempotent_attachment_and_lineage_survive_restart(setup):
+    db,factory,ctx=setup
+    script,row=final_artifact(db,ctx)
+    before=db.scalar(select(ArtifactEvent.id).where(ArtifactEvent.artifact_id==row.id).order_by(ArtifactEvent.id.desc()))
+    production.attach(db,ctx,row,1) # Existing link is a no-op even after freezing.
+    move(db,ctx,row,'READY_FOR_REVIEW')
+    assert db.scalar(select(ArtifactEvent.id).where(ArtifactEvent.artifact_id==row.id).order_by(ArtifactEvent.id.desc()))==before
+    with pytest.raises(ValueError):move(db,ctx,row,'APPROVED')
+    assert len(db.scalars(select(ArtifactAsset)).all())==1
+    sid,rid=script.id,row.id;db.close();db=factory()
+    assert db.get(ProductionArtifact,rid).parent_id==sid
+    assert db.get(ProductionArtifact,sid).status=='TO_PRODUCE'
+    assert db.get(ProductionArtifact,rid).status=='READY_FOR_REVIEW'
+    db.close()
+
+
+def test_final_media_handoff_uses_existing_qa_copy_review_idempotently(setup):
+    db,factory,ctx=setup
+    source,row=final_artifact(db,ctx)
+    production.handoff(db,ctx,row,production.ReviewHandoff(platform='instagram'))
+    sid=row.slot_id
+    assert row.status=='QA_PENDING'
+    assert db.scalar(select(ReviewOption)) is None
+    assert db.scalar(select(Post)) is None
+    drain(db)
+    assert row.status=='REVIEW'
+    groups=review_service.feed(db,'p')['items']
+    assert any(g.get('slot_id')==sid for g in groups)
+    options=db.scalars(select(ReviewOption.id)).all()
+    production.handoff(db,ctx,row,production.ReviewHandoff(platform='instagram'));drain(db)
+    assert db.scalars(select(ReviewOption.id)).all()==options
+    assert len(db.scalars(select(SlotAsset)).all())==1
+    assert db.scalar(select(Post)) is None
+    assert source.status=='TO_PRODUCE'
+
+
+def test_foreign_artifacts_references_assets_and_lineage_are_rejected(setup):
+    from app.models import Asset
+    db,_,ctx=setup
+    row=make(db,ctx)
+    other=TenantContext(user_id='other-user',workspace_id='other',role='owner')
+    with pytest.raises(TenantAccessDenied):production.get(db,other,row.id)
+    foreign=Asset(profile_id='other',source='local_folder',path='/tmp/foreign.jpg',filename='foreign.jpg',content_hash='foreign',media_type='image')
+    db.add(foreign);db.commit()
+    with pytest.raises(TenantAccessDenied):production.attach(db,ctx,row,foreign.id)
+    with pytest.raises(TenantAccessDenied):production.create(db,other,production.ArtifactCreate(profile_id='other',artifact_key='child',artifact_type='SHOT_LIST',title='Foreign',parent_id=row.id))
+    with pytest.raises(ValueError):content_runs.create(db,ctx,generated_request().model_copy(update={'production_spec':production.ProductionSpec(identity_ref={'id':'avatar','workspace_id':'other'})}))
+    assert db.scalar(select(ArtifactAsset)) is None
+
+
+def test_rejected_or_unfinished_artifact_cannot_enter_review(setup):
+    db,_,ctx=setup
+    row=make(db,ctx)
+    with pytest.raises(ValueError):production.handoff(db,ctx,row,production.ReviewHandoff())
+    move(db,ctx,row,'READY_FOR_APPROVAL');move(db,ctx,row,'REJECTED')
+    with pytest.raises(ValueError):move(db,ctx,row,'APPROVED')
+    with pytest.raises(ValueError):production.handoff(db,ctx,row,production.ReviewHandoff())
+    assert db.scalar(select(Post)) is None
+    assert db.scalar(select(ReviewOption)) is None
+
+
+def test_qa_failure_preserves_source_and_requires_new_media_revision(setup,monkeypatch):
+    from app.models import Asset
+    db,_,ctx=setup
+    source,row=final_artifact(db,ctx)
+    db.get(Asset,1).path='/tmp/missing-final-file.png';db.commit()
+    production.handoff(db,ctx,row,production.ReviewHandoff());drain(db)
+    assert row.status=='BLOCKED' and row.blocker
+    assert source.status=='TO_PRODUCE' and json.loads(source.payload_json)['text']
+    assert db.scalar(select(Post)) is None
+    with pytest.raises(ValueError):production.attach(db,ctx,row,2)
+
+
+def test_model_failure_does_not_fabricate_scripts(setup,monkeypatch):
+    db,_,ctx=setup
+    monkeypatch.delenv('CONTENT_OS_PLANNER_MODEL',raising=False)
+    run=content_runs.create(db,ctx,generated_request());drain(db)
+    assert run.status=='ERROR'
+    assert content_runs.describe(db,run)['gap_count']==5
+    assert db.scalar(select(ProductionArtifact)) is None
+
+
+def test_identity_renderer_and_structured_shot_metadata_are_declarative(setup):
+    db,_,ctx=setup
+    spec=production.ProductionSpec(identity_ref={'id':'owner-avatar','version':2,'workspace_id':'w'},production_mode='CHARACTER_REPLACEMENT',renderer='future-renderer',renderer_version='candidate',voice_ref='authorized-voice-ref',reference_asset_ids=[1],character_replacement=True)
+    req=production.ArtifactCreate(profile_id='p',artifact_key='identity',artifact_type='VIDEO_BRIEF',title='Owner video',production_spec=spec,payload={'text':'Record the performance','shots':[{'shot_number':1,'subject':'Owner','action':'Demonstrate recipe','camera_motion':'static','start_state':'ingredients','end_state':'dish','duration':15,'audio':'voice','reference_asset_ids':[1]}]})
+    row=production.create(db,ctx,req)
+    assert production.serialize(db,row)['production_spec']['identity_ref']['id']=='owner-avatar'
+    assert row.status=='DRAFT' and db.scalar(select(PipelineJob)) is None
+
+
+def test_api_tenancy_for_listing_detail_mutation_attachment_and_handoff(setup,monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main
+    from app.models import User, Workspace, WorkspaceMember
+    db,factory,ctx=setup
+    model(monkeypatch)
+    db.add_all([User(id='u',email='u@example.invalid',display_name='U'),User(id='v',email='v@example.invalid',display_name='V'),
+        Workspace(id='w',name='W',slug='w'),Workspace(id='other',name='Other',slug='other')]);db.flush()
+    db.add(WorkspaceMember(user_id='u',workspace_id='w',role='owner'));db.commit()
+    other=TenantContext(user_id='v',workspace_id='other',role='owner')
+    foreign=production.create(db,other,production.ArtifactCreate(profile_id='other',artifact_key='foreign',artifact_type='SCRIPT',title='Secret',payload={'text':'Private'}))
+    fid=foreign.id
+    own=make(db,ctx)
+    monkeypatch.setenv('CONTENT_OS_PIPELINE_WORKER_ENABLED','false');monkeypatch.setenv('CONTENT_OS_META_RECONCILE_ENABLED','false')
+    monkeypatch.setattr(main,'SessionLocal',factory);monkeypatch.setattr(main,'configured_fake_identity',lambda:('u','w'))
+    def dependency():
+        with factory() as session:yield session
+    main.app.dependency_overrides[main.get_db]=dependency
+    try:
+        with TestClient(main.app,raise_server_exceptions=False) as client:
+            rows=client.get('/api/production/artifacts').json()
+            assert all(row['workspace_id']=='w' for row in rows) and len(rows)==1
+            assert client.get('/api/production/artifacts?profile_id=other').status_code==404
+            assert client.get(f'/api/production/artifacts/{fid}').status_code==404
+            assert client.patch(f'/api/production/artifacts/{fid}',json={'revision':1,'title':'Hijack','payload':{}}).status_code==404
+            assert client.post(f'/api/production/artifacts/{fid}/transition',json={'revision':1,'status':'READY_FOR_APPROVAL'}).status_code==404
+            assert client.post(f'/api/production/artifacts/{fid}/assets/1').status_code==404
+            assert client.post(f'/api/production/artifacts/{fid}/review',json={}).status_code==404
+            assert client.post('/api/content-runs',json={'target_profile_ids':['other'],'brief':'Scripts','target_count':5,'output_type':'SCRIPT','request_key':'forbidden'}).status_code==404
+            assert client.post('/api/production/artifacts',json={'profile_id':'other','artifact_key':'bad','artifact_type':'SCRIPT','title':'Bad'}).status_code==404
+            # Healthy operator API path and idempotent explicit Asset association.
+            detail=client.get(f'/api/production/artifacts/{own.id}').json()
+            assert detail['history'][0]['action']=='CREATE'
+            response=client.post(f'/api/production/artifacts/{own.id}/assets/1')
+            assert response.status_code==200,response.text
+            repeat=client.post(f'/api/production/artifacts/{own.id}/assets/1').json()
+            assert len(repeat['assets'])==1
+            request=generated_request(key='api-scripts').model_dump(mode='json')
+            created=client.post('/api/content-runs',json=request)
+            assert created.status_code==200,created.text
+            run_id=created.json()['id'];drain(db)
+            result=client.get(f'/api/content-runs/{run_id}').json()
+            assert result['artifact_count']==5 and result['review_ready']==0
+            assert client.post('/api/content-runs',json=request).json()['id']==run_id
+            assert db.scalar(select(Post)) is None
+    finally:main.app.dependency_overrides.clear()
+
+
+def test_partial_model_batch_retains_completed_artifacts_on_retry(setup,monkeypatch):
+    db,_,ctx=setup
+    original=model(monkeypatch)
+    complete=production.httpx.post
+    calls=0
+    def partial(url,**kwargs):
+        nonlocal calls
+        user=json.loads(kwargs['json']['messages'][-1]['content'])
+        if 'indices' in user:
+            calls+=1
+            response=complete(url,**kwargs)
+            if calls==1:
+                data=json.loads(response.json()['choices'][0]['message']['content'])
+                data['items']=data['items'][:3]
+                response.json.return_value={'choices':[{'message':{'content':json.dumps(data)}}]}
+            else:assert user['indices']==[4,5]
+            return response
+        return complete(url,**kwargs)
+    monkeypatch.setattr(production.httpx,'post',partial)
+    run=content_runs.create(db,ctx,generated_request());drain(db)
+    assert content_runs.describe(db,run)['artifact_count']==5
+    job=db.scalar(select(PipelineJob).where(PipelineJob.job_type=='ARTIFACT_PLAN'))
+    assert job.attempts==2
+    assert len(db.scalars(select(ArtifactEvent).where(ArtifactEvent.action=='GENERATE')).all())==5
+
+
+def test_migration_is_additive_preserves_existing_rows_and_replays(tmp_path):
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.orm import Session
+    from app.database import Base
+    from app.models import Profile
+    from app.services import db_migrations
+    engine=create_engine(f"sqlite:///{tmp_path / 'legacy.db'}")
+    new={'content_items','production_artifacts','artifact_assets','artifact_events'}
+    Base.metadata.create_all(engine,tables=[t for t in Base.metadata.sorted_tables if t.name not in new])
+    with Session(engine) as db:
+        db.add(Profile(id='legacy',name='Legacy',workspace_id='w'))
+        db.add(Post(profile_id='legacy',caption='Keep accepted work',status='DRAFT'));db.commit()
+    with engine.begin() as conn:
+        conn.execute(text('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY,name TEXT,applied_at TEXT)'))
+        for n in range(1,11):
+            conn.execute(text("INSERT INTO schema_migrations VALUES (:n,'existing','now')"),{'n':n})
+    assert db_migrations.apply(engine)['applied']==[11]
+    assert db_migrations.apply(engine)['applied']==[]
+    with Session(engine) as db:
+        assert db.scalar(select(Post)).caption=='Keep accepted work'
+        assert db.get(Profile,'legacy').name=='Legacy'
+        assert db.scalar(select(ProductionArtifact)) is None
+    engine.dispose()
+
+
+def test_restart_between_handoff_qa_and_artifact_receipt_reuses_durable_work(setup,monkeypatch):
+    db,factory,ctx=setup
+    _,row=final_artifact(db,ctx)
+    production.handoff(db,ctx,row,production.ReviewHandoff(platform='instagram'))
+    aid,sid=row.id,row.slot_id;db.close();db=factory()
+    content_runs.recover(db)
+    row=production.get(db,ctx,aid)
+    assert production.handoff(db,ctx,row,production.ReviewHandoff()).slot_id==sid
+    # QA/Copy/Review commit successfully, then process exits before artifact receipt sync.
+    with monkeypatch.context() as patch:
+        patch.setattr(production,'sync_review',lambda *a:None)
+        drain(db)
+    options=db.scalars(select(ReviewOption.id)).all()
+    assert options and row.status=='QA_PENDING'
+    db.close();db=factory()
+    content_runs.recover(db);drain(db)
+    row=production.get(db,ctx,aid)
+    assert row.status=='REVIEW' and row.slot_id==sid
+    assert db.scalars(select(ReviewOption.id)).all()==options
+    assert len(db.scalars(select(EditorialSlot)).all())==1
+    assert len(db.scalars(select(SlotAsset)).all())==1
+    assert db.scalar(select(Post)) is None
+    from app.services import meta_api
+    meta_api._request.assert_not_called()
+    db.close()
+
+
+def test_derivation_does_not_inflate_content_run_completed_outputs(setup,monkeypatch):
+    db,_,ctx=setup;model(monkeypatch)
+    run=content_runs.create(db,ctx,generated_request());drain(db)
+    initial=content_runs.describe(db,run)['production_artifact_ids']
+    production.create(db,ctx,production.ArtifactCreate(profile_id='p',artifact_key='derived',artifact_type='SHOT_LIST',title='Production follow-up',parent_id=initial[0]))
+    result=content_runs.describe(db,run)
+    assert result['artifact_count']==5 and result['production_artifact_ids']==initial
+    assert production.generate_run(db,run)=={'artifacts':5,'reused':True}
+
+
+def test_revision_conflicts_and_malformed_shots_are_rejected(setup):
+    db,_,ctx=setup
+    row=make(db,ctx)
+    edited=production.ArtifactEdit(revision=row.revision,title='Edited recipe',payload={'text':'Record the revised recipe.'})
+    production.edit(db,ctx,row,edited)
+    count=len(db.scalars(select(ArtifactEvent)).all())
+    production.edit(db,ctx,row,edited)
+    assert len(db.scalars(select(ArtifactEvent)).all())==count
+    with pytest.raises(ValueError):production.edit(db,ctx,row,edited.model_copy(update={'title':'Stale edit'}))
+    with pytest.raises(ValueError):production.create(db,ctx,production.ArtifactCreate(profile_id='p',artifact_key='bad-shots',artifact_type='VIDEO_BRIEF',title='Invalid shots',payload={'shots':'prose'}))
+    assert production.get(db,ctx,row.id).title=='Edited recipe'
+
+
+def test_review_approval_after_final_qa_materializes_one_post_with_policy_off(setup):
+    from app.models import ProfilePolicy
+    from app.services import meta_api
+    db,_,ctx=setup
+    db.get(ProfilePolicy,'p').publishing_enabled=False;db.commit()
+    _,row=final_artifact(db,ctx)
+    production.handoff(db,ctx,row,production.ReviewHandoff(platform='instagram'));drain(db)
+    assert db.scalar(select(Post)) is None
+    option=db.scalar(select(ReviewOption).where(ReviewOption.slot_id==row.slot_id))
+    accepted=review_service.approve_option(db,option.id)
+    assert review_service.approve_option(db,option.id)['post_id']==accepted['post_id']
+    assert production.serialize(db,row)['post_id']==accepted['post_id']
+    production.handoff(db,ctx,row,production.ReviewHandoff());drain(db)
+    assert len(db.scalars(select(Post)).all())==1
+    meta_api._request.assert_not_called()
