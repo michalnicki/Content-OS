@@ -236,7 +236,7 @@
     $('#profileEditorClose')?.addEventListener('click',closeProfileEditor);
     $('#profileEditorCancel')?.addEventListener('click',closeProfileEditor);
     $('#profileEditorSave')?.addEventListener('click',saveProfileEditor);
-    $('#brandView input,#brandView textarea').forEach(el=>el.addEventListener('input',syncBrandPreview));
+    $$('#brandView input,#brandView textarea').forEach(el=>el.addEventListener('input',syncBrandPreview));
     window.addEventListener('keydown',event=>{
       if(event.key!=='Escape')return;
       if($('#brandView')?.classList.contains('active'))closeProfileEditor();
