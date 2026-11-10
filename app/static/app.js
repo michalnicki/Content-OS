@@ -1488,7 +1488,7 @@ function renderSystemHealth(){
   if(!h||!root)return;
   const runtime=h.runtime||{},pipe=h.pipeline||{};
   const cards=[
-    ['Autonomia',runtime.autonomy_enabled?'ON':'OFF',runtime.autonomy_enabled?'ok':''],
+    ['Runtime autonomii',runtime.autonomy_enabled?'ON':'OFF',runtime.autonomy_enabled?'ok':''],
     ['Scheduler',runtime.scheduler_enabled?'ON':'OFF',runtime.scheduler_enabled?'ok':''],
     ['Planner',runtime.planner_model?'gotowy':'brak modelu',runtime.planner_model?'ok':'warn'],
     ['Vision',runtime.vision_model?'gotowy':'brak modelu',runtime.vision_model?'ok':'warn'],
@@ -1519,7 +1519,7 @@ function renderSystemOverview(){
     : (errors?errors+' problemów operacyjnych':blockers.length+' wymaganych elementów niegotowych');
   root.innerHTML='<div class="system-overview-main '+overall+'"><div class="system-overview-icon">'+(overall==='healthy'?'✓':'!')+'</div><div><span class="eyebrow">CONTENT OS STATUS</span><h2>'+esc(title)+'</h2><p>'+esc(detail)+'</p></div></div>'+
     '<div class="system-overview-metrics">'+
-      '<article><span>Autonomia</span><strong>'+(runtime.autonomy_enabled?'ON':'OFF')+'</strong></article>'+
+      '<article><span>Runtime autonomii</span><strong>'+(runtime.autonomy_enabled?'ON':'OFF')+'</strong><small>'+((state.policy?.autonomy_enabled&&!runtime.autonomy_enabled)?'Profil ma autonomię ON, ale globalny runtime jest OFF':'Stan globalny')+'</small></article>'+
       '<article><span>Scheduler</span><strong>'+(runtime.scheduler_enabled?'ON':'OFF')+'</strong></article>'+
       '<article><span>Sesje</span><strong>'+active+'</strong></article>'+
       '<article><span>Problemy</span><strong>'+errors+'</strong></article>'+
