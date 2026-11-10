@@ -33,7 +33,7 @@ from .schemas import (
 )
 from .seed import seed
 from .services.tenancy import TenantAccessDenied, TenantContext, configured_fake_identity, resolve_context
-from .services import workspace_scope, production_artifacts, content_runs, library_indexer, identities, identity_stills
+from .services import workspace_scope, production_artifacts, content_runs, library_indexer, identities, identity_stills, visual_intelligence, visual_rubrics
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
@@ -1649,6 +1649,21 @@ def download_drive_asset(asset_id: int, db: Session = Depends(get_db)):
         raise HTTPException(502, str(exc))
 
 
+@app.get('/api/visual-intelligence/rubrics')
+def visual_rubric_definitions(db:Session=Depends(get_db)):
+    return visual_intelligence.definitions(db)
+
+
+@app.get('/api/assets/{asset_id}/visual-evaluation')
+def asset_visual_evaluation(asset_id:int,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:visual_intelligence.detail(db,context,asset_id))
+
+
+@app.post('/api/assets/{asset_id}/visual-evaluation',status_code=202)
+def request_visual_evaluation(asset_id:int,rubric_id:str='GENERAL_PHOTO',db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return production_call(db,lambda:visual_intelligence.request(db,context,asset_id,rubric_id))
+
+
 @app.post("/api/quality/{asset_id}")
 def assess_asset_quality(asset_id: int, use_vision: bool = True, force: bool = False,
                          db: Session = Depends(get_db)):
@@ -1657,11 +1672,11 @@ def assess_asset_quality(asset_id: int, use_vision: bool = True, force: bool = F
         raise HTTPException(404, "Asset not found")
     try:
         cached = json.loads(asset.tags or "[]")
-        if not force and isinstance(cached, dict) and cached.get("quality_version") == 1:
+        profile = db.get(Profile, asset.profile_id)
+        if not force and isinstance(cached, dict) and cached.get("quality_version") == 1 and (not asset.visual_rubric_id or visual_intelligence.current(db,asset)):
             if not use_vision or cached.get("vision") is not None:
                 return {"asset_id": asset_id, "cached": True, **cached}
-        profile = db.get(Profile, asset.profile_id)
-        result = ai_quality.assess(asset, profile.description if profile else "", use_vision)
+        result = visual_intelligence.assess(db, asset, profile.description if profile else "", use_vision)
         stored = {"quality_version": 1, **result}
         asset.tags = ai_quality.merge_quality_tags(asset, result)
         asset.ai_score = result["overall_score"]
@@ -1702,13 +1717,14 @@ def retry_library_intelligence(
 
 
 @app.get("/api/quality/{asset_id}")
-def get_asset_quality(asset_id: int, db: Session = Depends(get_db)):
+def get_asset_quality(asset_id: int, db: Session = Depends(get_db), context:TenantContext=Depends(current_tenant)):
     asset = db.get(Asset, asset_id)
     if not asset:
         raise HTTPException(404, "Asset not found")
     data = json.loads(asset.tags or "[]")
     return {"asset_id": asset_id, "analyzed": isinstance(data, dict) and data.get("quality_version") == 1,
-            "quality": data if isinstance(data, dict) else None}
+            "quality": data if isinstance(data, dict) else None,
+            "visual_intelligence":visual_intelligence.detail(db,context,asset_id)}
 
 @app.post("/api/quality/profile/{profile_id}/batch")
 def quality_batch(profile_id: str, limit: int = Query(10, ge=1, le=50),
@@ -1725,12 +1741,12 @@ def quality_batch(profile_id: str, limit: int = Query(10, ge=1, le=50),
         if attempted >= limit:
             break
         cached = json.loads(asset.tags or "[]")
-        if isinstance(cached, dict) and cached.get("quality_version") == 1 and (not use_vision or cached.get("vision") is not None):
+        if isinstance(cached, dict) and cached.get("quality_version") == 1 and (not use_vision or cached.get("vision") is not None) and (not asset.visual_rubric_id or visual_intelligence.current(db,asset)):
             skipped += 1
             continue
         attempted += 1
         try:
-            result = ai_quality.assess(asset, profile.description, use_vision)
+            result = visual_intelligence.assess(db,asset, profile.description, use_vision)
             asset.tags = ai_quality.merge_quality_tags(asset, result)
             asset.ai_score = result["overall_score"]
             if use_vision:
@@ -1768,10 +1784,10 @@ def quality_selected_assets(profile_id:str, asset_ids:list[int], use_vision:bool
             continue
         try:
             cached=json.loads(asset.tags or "[]")
-            if isinstance(cached,dict) and cached.get("quality_version")==1 and (not use_vision or cached.get("vision") is not None):
+            if isinstance(cached,dict) and cached.get("quality_version")==1 and (not use_vision or cached.get("vision") is not None) and (not asset.visual_rubric_id or visual_intelligence.current(db,asset)):
                 skipped+=1
                 continue
-            result=ai_quality.assess(asset,profile.description,use_vision)
+            result=visual_intelligence.assess(db,asset,profile.description,use_vision)
             asset.tags=ai_quality.merge_quality_tags(asset,result)
             asset.ai_score=result["overall_score"]
             if use_vision:

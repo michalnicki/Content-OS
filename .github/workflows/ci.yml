@@ -45,6 +45,7 @@ jobs:
           node --check app/static/first-use.js
           node --check app/static/production.js
           node --check app/static/identities.js
+          node --check app/static/ui-interactions.js
       - name: Unit tests
         run: |
           python -m unittest discover -s tests -p "test_*.py"
@@ -65,6 +66,9 @@ jobs:
           from app.main import app
           with TestClient(app) as client:
               assert client.get("/api/health").status_code == 200
+              rubrics = client.get("/api/visual-intelligence/rubrics")
+              assert rubrics.status_code == 200 and len(rubrics.json()) == 3
+              assert {r["rubric_id"] for r in rubrics.json()} == {"GENERAL_PHOTO", "SOCIAL_COVER", "AD_CREATIVE"}
               profiles = client.get("/api/profiles")
               assert profiles.status_code == 200 and len(profiles.json()) >= 1
               profile_id = profiles.json()[0]["id"]

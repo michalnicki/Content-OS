@@ -39,6 +39,8 @@ env.update({
     "CONTENT_OS_MASTER_ARCHIVE_ENABLED":"false",
     "CONTENT_OS_DEMO_FIXTURES_ENABLED":"true",
     "CONTENT_OS_FAKE_PROVIDER_ENABLED":"true",
+    "CONTENT_OS_VISION_MODEL":"ui-fixture-vision",
+    "CONTENT_OS_VISION_MODEL_VERSION":"ui-fixture-v1",
     "CONTENT_OS_IDENTITY_STILL_TEMPLATE_ID":"",
     "CONTENT_OS_IDENTITY_IMAGE_ADAPTERS_FILE":"",
     "CONTENT_OS_FAKE_USER_ID":"preview_user",
@@ -52,6 +54,26 @@ proc=subprocess.Popen(
 )
 try:
     wait_for_server()
+    # Render real persisted v2 receipts with controlled evidence; never call a workstation model.
+    visual_asset_id=int(subprocess.check_output([sys.executable,'-c', '''
+import json
+from pathlib import Path
+from unittest.mock import patch
+from sqlalchemy import select
+from app import main  # Apply the same .env/bootstrap path as the preview server.
+from app.database import SessionLocal
+from app.models import Asset
+from app.services import ai_quality, visual_intelligence
+fixture=json.loads(Path('tests/fixtures/visual_intelligence_v2.json').read_text())
+vision=dict(subject='UI fixture: editorial media',tags=['editorial'],composition_score=88.,aesthetic_score=88.,publishability_score=88.,issues=[],suggested_formats=['photo'],visual_evaluation=fixture)
+with SessionLocal() as db:
+    assets=db.scalars(select(Asset).where(Asset.profile_id=='preview_demo',Asset.media_type=='image').order_by(Asset.id)).all()
+    for asset in assets:
+        with patch.object(ai_quality,'vision_quality',return_value=dict(vision)):
+            result=visual_intelligence.assess(db,asset)
+        visual_intelligence.apply_result(asset,result);db.commit()
+    print(assets[-1].id)
+'''],env=env,text=True).strip())
     with sync_playwright() as p:
         browser=p.chromium.launch()
 
@@ -59,6 +81,7 @@ try:
         page=browser.new_page(viewport={"width":1440,"height":1000})
         console_errors=[]
         page.on("console",lambda msg: console_errors.append(msg.text) if msg.type=="error" else None)
+        page.on('pageerror',lambda error:console_errors.append(str(error)))
         page.goto(BASE,wait_until="networkidle")
         page.locator(".sidebar").wait_for(state="visible")
         assert page.locator(".mobile-nav").evaluate("el => getComputedStyle(el).display")=="none"
@@ -96,6 +119,12 @@ try:
         assert_rendered_image(page, "#assetGrid img")
         assert page.locator("#libraryGenerateBtn").is_visible()
         page.locator("#assetGrid .library-media-open").first.click()
+        expect(page.locator('#libraryVisualEvaluation')).to_contain_text('GENERAL_PHOTO v1')
+        expect(page.locator('#libraryVisualEvaluation')).to_contain_text('aktualna')
+        expect(page.locator('#libraryVisualEvaluation')).to_contain_text('NOT_VALIDATED')
+        page.locator('#libraryVisualEvaluation details').first.locator('summary').click()
+        expect(page.locator('#libraryVisualEvaluation')).to_contain_text('Obserwacja nie jest automatycznie wadą.')
+        page.screenshot(path='artifacts/visual-intelligence-1440.png',full_page=True)
         page.locator("#assetCreatePostBtn").wait_for(state="visible")
         page.locator("#assetCreatePostBtn").click()
         page.locator("#postComposerDialog").wait_for(state="visible")
@@ -111,7 +140,9 @@ try:
         page.locator("#postComposerDialog").wait_for(state="visible")
         assert page.locator("#postComposerDate").input_value() != ""
         assert page.locator("#postComposerPublish").is_hidden()
+        page.wait_for_load_state('networkidle')
         page.locator("#postComposerClose").click()
+        expect(page.locator('#postComposerDialog')).to_be_hidden()
         page.locator("[data-view='analytics']").first.click()
         page.locator("#analyticsView").wait_for(state="visible")
         expect(page.locator("#analyticsView")).to_contain_text("12")
@@ -139,6 +170,7 @@ try:
         demo=browser.new_page(viewport={"width":1536,"height":960})
         demo_errors=[]
         demo.on("console",lambda msg: demo_errors.append(msg.text) if msg.type=="error" else None)
+        demo.on('pageerror',lambda error:demo_errors.append(str(error)))
         demo.goto(BASE+"/demo",wait_until="networkidle")
         demo.locator("#commandView").wait_for(state="visible")
         assert "Command Center" in demo.locator("body").inner_text()
@@ -160,6 +192,7 @@ try:
         mobile=browser.new_page(viewport={"width":390,"height":844})
         mobile_errors=[]
         mobile.on("console",lambda msg: mobile_errors.append(msg.text) if msg.type=="error" else None)
+        mobile.on('pageerror',lambda error:mobile_errors.append(str(error)))
         mobile.goto(BASE,wait_until="networkidle")
         assert mobile.locator(".sidebar").evaluate("el => getComputedStyle(el).display")=="none"
         assert mobile.locator(".mobile-nav").evaluate("el => getComputedStyle(el).display")!="none"
@@ -407,6 +440,19 @@ try:
             operator.wait_for_function("!document.getElementById('calendarModal').classList.contains('open')")
             assert operator.request.get(BASE+f"/api/posts/{post_id}").json()["review_state"] == "ARCHIVED"
             operator.evaluate("switchView('library')")
+            operator.evaluate('(id)=>openAssetDetail(id)',visual_asset_id)
+            expect(operator.locator('#libraryVisualEvaluation')).to_contain_text('GENERAL_PHOTO v1')
+            operator.locator('#libraryVisualEvaluation details').first.locator('summary').click()
+            expect(operator.locator('#libraryVisualEvaluation')).to_contain_text('LIKELY_INTENTIONAL')
+            # The production handoff above linked a new brief: old context is now historical.
+            expect(operator.locator('#libraryVisualEvaluation')).to_contain_text('historyczna')
+            operator.locator('#libraryEvaluateBtn').click()
+            expect(operator.locator('#libraryVisualStatus')).to_contain_text('w kolejce')
+            receipt=operator.request.get(BASE+f'/api/assets/{visual_asset_id}/visual-evaluation').json()
+            assert receipt['index_status']=='PENDING' and not receipt['evaluation']['current']
+            operator.locator('#libraryVisualEvaluation').scroll_into_view_if_needed()
+            operator.screenshot(path=f'artifacts/visual-intelligence-{width}.png',full_page=True)
+            operator.evaluate('closeAssetDetail()')
             operator.locator("#libraryGenerateBtn").click()
             expect(operator.locator("#quickImagePrompt")).to_be_visible()
             assert operator.locator("#quickImageModel").count() == 0

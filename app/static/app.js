@@ -913,6 +913,7 @@ async function openAssetDetail(id){
       <div class="library-detail-title"><h3>${esc(a.filename)}</h3><span class="asset-state ${st.cls}">${esc(st.label)}</span></div>
       <div class="library-detail-meta"><span>${esc(a.media_type.toUpperCase())}</span><span>Q ${score}</span><span>${usage} użyć</span></div>
       <section><span class="library-detail-label">Media Intelligence</span><strong id="libraryDetailSubject">${esc(vision.subject||'Brak pełnej analizy AI')}</strong><div id="libraryDetailTags" class="asset-ai-tags">${localTags.map(x=>'<span>'+esc(x)+'</span>').join('')}</div></section>
+      <section id="libraryVisualEvaluation" class="library-visual-evaluation"><span class="library-detail-label">Ocena wizualna v2</span><p>Wczytywanie oceny…</p></section>
       <section><span class="library-detail-label">Źródło</span><div class="library-source-line"><strong>${sourceLabel}</strong><small>${esc(a.source||'local_folder')}</small></div></section>
       <section><span class="library-detail-label">Wykorzystanie</span><div class="library-usage-box">${usage?('<strong>'+usage+'</strong><span>powiązań z postami</span>'):'<span>Asset nie był jeszcze użyty w poście.</span>'}</div></section>
       <div id="assetPostActions" class="asset-detail-actions"></div>
@@ -929,12 +930,36 @@ async function openAssetDetail(id){
   }
   try{
     const detail=await api('/api/quality/'+a.id);
+    if(activeLibraryAssetId!==a.id)return;
+    renderVisualEvaluation(a.id,detail.visual_intelligence);
     const q=detail?.quality||{},fullVision=q.vision||{};
     if(detail?.analyzed&&fullVision&&typeof fullVision==='object'){
       const subject=$('#libraryDetailSubject');if(subject)subject.textContent=fullVision.subject||'Brak opisu';
       const tags=$('#libraryDetailTags');if(tags)tags.innerHTML=(fullVision.tags||[]).slice(0,12).map(x=>'<span>'+esc(x)+'</span>').join('');
     }
-  }catch(_){}
+  }catch(_){if(activeLibraryAssetId===a.id){const target=$('#libraryVisualEvaluation');if(target)target.textContent='Nie udało się wczytać oceny wizualnej.';}}
+}
+function renderVisualEvaluation(assetId,data){
+  const target=$('#libraryVisualEvaluation');if(!target)return;
+  const evaluation=data?.evaluation,result=evaluation?.result;
+  const list=values=>values?.length?'<ul>'+values.map(value=>'<li>'+esc(value)+'</li>').join('')+'</ul>':'<p>Brak wskazanych.</p>';
+  target.innerHTML='<span class="library-detail-label">Ocena wizualna v2</span>'+(result?
+    '<p>'+esc(result.rationale)+'</p><small>'+esc(evaluation.rubric_id)+' v'+evaluation.rubric_version+' · '+esc(evaluation.model_id)+' / '+esc(evaluation.model_version)+' · '+(evaluation.current?'aktualna':'historyczna — kontekst lub konfiguracja uległy zmianie')+'</small>'+
+    '<dl><dt>Wykonanie artystyczne</dt><dd>'+result.artistic_execution+'</dd><dt>Spójność</dt><dd>'+result.artistic_coherence+'</dd><dt>Skuteczność komunikacji</dt><dd>'+result.communication_effectiveness+'</dd></dl>'+
+    '<p>Intencja: '+esc(result.artistic_intent.status)+' · pewność '+Math.round(result.artistic_intent.confidence*100)+'%. '+esc(result.artistic_intent.evidence)+'</p>'+
+    '<details><summary>Obserwacje techniczne</summary>'+list(result.technical_observations.map(o=>o.property+': '+o.observation+' · '+o.intentionality.status+' ('+Math.round(o.intentionality.confidence*100)+'%)'))+'<p>Obserwacja nie jest automatycznie wadą.</p></details>'+
+    '<details><summary>Przydatność, zalety i problemy</summary><h4>Polecane zastosowania</h4>'+list(result.recommended_uses)+'<h4>Przydatność według kontekstu</h4>'+list(Object.entries(result.suitability).map(([key,value])=>key+': '+value))+'<h4>Unikaj dla</h4>'+list(result.avoid_for)+'<h4>Mocne strony</h4>'+list(result.strengths)+'<h4>Problemy</h4>'+list(result.issues)+'<h4>Istotne niespełnione wymagania / uszkodzenia</h4>'+list(result.hard_failures.map(f=>f.code+': '+f.evidence))+(result.crop_notes?'<p>Kadr: '+esc(result.crop_notes)+'</p>':'')+'</details>':
+    '<p>'+(data?.supported===false?'Analiza czasowa wideo nie jest wdrożona.':'Brak oceny v2. Dotychczasowe metadane i wynik pozostają dostępne.')+'</p>')+
+    (data?.supported!==false?'<label>Rubryka<select id="libraryVisualRubric">'+['GENERAL_PHOTO','SOCIAL_COVER','AD_CREATIVE'].map(key=>'<option '+(key===data?.selected_rubric_id?'selected':'')+'>'+key+'</option>').join('')+'</select></label><button type="button" class="button secondary" id="libraryEvaluateBtn">Zleć ocenę wizualną</button>':'')+
+    '<p id="libraryVisualStatus">'+esc(data?.index_error||({PENDING:'Indeksowanie w kolejce.',INDEXING:'Analiza w toku.',RETRY:'Oczekiwanie na ponowną analizę.',ERROR:'Analiza wymaga uwagi.'}[data?.index_status]||''))+'</p><small>QA i Review pozostają bramkami. Podobieństwo tożsamości: NOT_VALIDATED.</small>';
+  $('#libraryEvaluateBtn')?.addEventListener('click',async()=>{
+    const button=$('#libraryEvaluateBtn'),status=$('#libraryVisualStatus'),rubric=$('#libraryVisualRubric').value;button.disabled=true;
+    try{const receipt=await api('/api/assets/'+assetId+'/visual-evaluation?rubric_id='+encodeURIComponent(rubric),{method:'POST'});
+      if(activeLibraryAssetId!==assetId)return;
+      if(receipt.cached){const detail=await api('/api/assets/'+assetId+'/visual-evaluation');if(activeLibraryAssetId===assetId)renderVisualEvaluation(assetId,detail);}
+      else status.textContent='Ocena w kolejce indeksowania. Zadania produkcyjne mają pierwszeństwo. Otwórz ponownie szczegóły, aby sprawdzić wynik.';
+    }catch(error){status.textContent=error.message||String(error);}finally{button.disabled=false;}
+  });
 }
 async function deleteLibraryAsset(id,deleteSourceFile=false){
   const asset=state.assets.find(x=>x.id===id);

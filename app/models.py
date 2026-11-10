@@ -1,7 +1,7 @@
 from __future__ import annotations
 from datetime import datetime
 from enum import Enum
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, ForeignKeyConstraint, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
 
@@ -217,6 +217,7 @@ class Asset(Base):
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default=PipelineStatus.NEW.value, index=True)
     ai_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    visual_rubric_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     tags: Mapped[str] = mapped_column(Text, default="[]")
     index_status: Mapped[str] = mapped_column(String(32), default="PENDING", index=True)
     index_attempts: Mapped[int] = mapped_column(Integer, default=0)
@@ -226,6 +227,41 @@ class Asset(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     profile: Mapped[Profile] = relationship(back_populates="assets")
     post_links: Mapped[list[PostAsset]] = relationship(back_populates="asset", cascade="all, delete-orphan")
+
+class VisualRubric(Base):
+    __tablename__ = "visual_rubrics"
+    rubric_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    definition_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    definition_json: Mapped[str] = mapped_column(Text, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class AssetVisualEvaluation(Base):
+    __tablename__ = "asset_visual_evaluations"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "asset_id", "fingerprint", name="uq_asset_visual_evaluation"),
+        ForeignKeyConstraint(["rubric_id", "rubric_version"], ["visual_rubrics.rubric_id", "visual_rubrics.version"]),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"), index=True)
+    asset_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    rubric_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    rubric_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    evaluation_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    model_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    model_version: Mapped[str] = mapped_column(String(120), nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    context_json: Mapped[str] = mapped_column(Text, nullable=False)
+    result_json: Mapped[str] = mapped_column(Text, nullable=False)
+    compatibility_json: Mapped[str] = mapped_column(Text, nullable=False)
+    compatibility_score: Mapped[float] = mapped_column(Float, nullable=False)
+    provenance_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
 
 class Post(Base):
     __tablename__ = "posts"

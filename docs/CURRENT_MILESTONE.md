@@ -527,3 +527,22 @@ Import/API smoke passed. GitHub CI is tracked in the E3 PR. No real GPU/Comfy ex
 identity-similarity validation was performed.
 
 **E3 identity-controlled still-generation automated acceptance complete; real workstation GPU/Comfy identity quality and identity-similarity validation remain acceptance work.**
+
+## Visual Intelligence v2 Foundation — Slice B refinement
+
+`docs/VISUAL_INTELLIGENCE_V2.md` records additive migration 13, three versioned internal
+rubrics and durable contextual evaluations through existing indexing/Quality. Technical
+observations, artistic intent, execution/coherence, communication and use suitability remain
+separate. Library exposes this evidence inside its detail pane. Legacy ai_score consumers
+remain compatible; generated-media QA, human Review and publishing policies remain canonical.
+
+This refines Asset Intelligence inside the active milestone. It does not start Expert
+Knowledge ingestion, temporal video analysis, model/workflow discovery, Slice F/G or a new QA
+pipeline. Real-model quality and large-library calibration remain manual acceptance.
+
+Local validation: 31 focused regressions, 332 full pytest, 15 unittest, compile/JS,
+repository check, desktop/mobile browser smoke and port-8000 rendered inspection, and
+Import/API smoke passed. GitHub CI is tracked in the implementation PR. Tests use controlled
+model evidence and do not establish real-model artistic judgement or large-library quality.
+
+**Visual Intelligence v2 foundation automated acceptance complete; expert-source ingestion, temporal video analysis, large-library calibration and real-model quality acceptance remain follow-up work.**

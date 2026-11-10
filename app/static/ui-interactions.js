@@ -36,7 +36,7 @@
 
   function animateLibraryLoad(){
     setTimeout(()=>{
-      const cards=$('#assetGrid .library-media-card');
+      const cards=$$('#assetGrid .library-media-card');
       cards.forEach((card,index)=>{
         card.classList.remove('ui-library-load-in');
         void card.offsetWidth;

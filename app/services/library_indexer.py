@@ -5,7 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..models import Asset, AssetFingerprint, Profile
-from . import ai_quality, embedding_service, fingerprint_service, video_intelligence
+from . import ai_quality, embedding_service, fingerprint_service, video_intelligence, visual_intelligence
 
 PENDING={"PENDING","RETRY"}
 ACTIVE={"INDEXING"}
@@ -109,7 +109,7 @@ def process_batch(db:Session,profile_id:str,limit:int=16)->dict:
 
     done=[];errors=[]
     for asset in pending:
-        if asset.ai_score is not None and not _needs_vision(asset):
+        if asset.ai_score is not None and not _needs_vision(asset) and (asset.media_type!='image' or visual_intelligence.has_current_or_legacy(db,asset,profile.description or '')):
             mark_done(asset)
             db.commit()
             done.append(asset.id)
@@ -121,7 +121,7 @@ def process_batch(db:Session,profile_id:str,limit:int=16)->dict:
             if asset.media_type=="video":
                 result=video_intelligence.assess(asset,profile.description or "")
             else:
-                result=ai_quality.assess(asset,profile.description or "",use_vision=True)
+                result=visual_intelligence.assess(db,asset,profile.description or "",use_vision=True)
             asset.tags=ai_quality.merge_quality_tags(asset,result)
             asset.ai_score=result["overall_score"]
             asset.status="AI_REVIEWED"

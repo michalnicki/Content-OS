@@ -7,7 +7,7 @@ from pathlib import Path
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from ..models import AdCreative, AssetEmbedding, AssetFingerprint, PostAsset, ReviewOption, SlotAsset
+from ..models import AdCreative, AssetEmbedding, AssetFingerprint, AssetVisualEvaluation, PostAsset, ReviewOption, SlotAsset
 from . import comfy_engine, workspace_scope
 from .tenancy import TenantContext
 
@@ -107,6 +107,7 @@ def delete_from_library(
     db.execute(delete(SlotAsset).where(SlotAsset.asset_id == asset_id))
     db.execute(delete(AssetEmbedding).where(AssetEmbedding.asset_id == asset_id))
     db.execute(delete(AssetFingerprint).where(AssetFingerprint.asset_id == asset_id))
+    db.execute(delete(AssetVisualEvaluation).where(AssetVisualEvaluation.asset_id == asset_id))
     workspace_scope.record_audit(
         db,
         context,
