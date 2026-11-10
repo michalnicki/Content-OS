@@ -13,6 +13,7 @@
   function applyPrefs(){
     document.body.classList.toggle('developer-mode',prefs.dev);
     document.documentElement.dataset.uiScale=prefs.scale;
+    document.documentElement.classList.toggle('operator-bg-no-ambient',['gradient','none','image'].includes(prefs.bgMode));
     document.documentElement.style.setProperty('--operator-bg-overlay',`rgba(8,10,13,${Math.min(.96,Math.max(.35,prefs.bgDim/100))})`);
     document.documentElement.style.setProperty('--operator-bg-image',prefs.bgMode==='image'&&prefs.bgImage?`url("${prefs.bgImage.replace(/"/g,'')}" )`:'none');
     if(prefs.bgMode==='none')document.documentElement.classList.remove('profile-ambient-ready');
@@ -266,6 +267,6 @@
     markDeveloperOnly();installSettings();installSidebarDev();installBell();installRouting();simplifySystem();installBrandEnhancements();installLibraryScale();polishLibrary();applyPrefs();
     setInterval(()=>{if(!document.hidden)refreshNotifications();},30000);
   }
-  window.ContentOSOperator={choosePickContext,loadLibraryPage};
+  window.ContentOSOperator={choosePickContext,loadLibraryPage,navigate};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
