@@ -342,6 +342,12 @@ Pipeline should autonomously produce valid Review candidates and expose explicit
 
 See `docs/IDENTITY_AVATAR_ENGINE.md` for the planned domain, consent/provenance rules and provider boundaries.
 
+### E2 — Identity Foundation / Character Library (after Production Artifacts v1)
+
+- durable Workspace IdentityProfile, consent and reference packs;
+- explicit profile availability/defaults and versioned artifact/run selection;
+- declarative image/voice/video configuration only; execution remains future work.
+
 ### Slice F — multi-profile orchestration
 
 - workspace-level context;
@@ -467,12 +473,32 @@ Library Asset reconnection and final-media handoff into existing QA/Copy/Review.
 Content view hosts a practical Production Board. Production approval is separate from
 publication Review; Posts are still materialized only by the existing Review decision.
 
-Identity/renderer/voice/shot metadata is a declarative compatibility hook only. Identity
-Profiles, consent/execution enforcement, avatar/video generation, Drive production workflows,
-Slice F/G and completion of Rolling Autonomy remain follow-up work.
+At Slice E delivery, identity metadata was a declarative compatibility hook only. E2 below
+implements the durable identity/selection domain. Generation execution, avatar/video, Drive
+production workflows, Slice F/G and completion of Rolling Autonomy remain follow-up work.
 
 **Slice E Production Artifacts foundation automated acceptance complete; real production/Drive/avatar/video workflows remain follow-up acceptance.**
 
 Local validation: full pytest 244 passed, repository unittest 15 passed, compile/JS,
 repository check, Import/API smoke and rendered desktop/mobile Production Board smoke.
 GitHub CI status is tracked in the Slice E PR. Rolling Autonomy remains incomplete.
+
+
+## E2 implementation: Identity Foundation / Character Library
+
+`docs/IDENTITY_CHARACTER_LIBRARY_V1.md` records IdentityProfile, explicit visual/voice consent,
+commercial-use state, reference packs, allowed Profiles, optional defaults and frozen
+ProductionArtifact/Content Run selection. Character Library lives in Production. Migration 12
+is additive and preserves unresolved legacy identity_ref history. Configurations and shot/
+identity metadata do not execute generation or establish visual/provider validation.
+
+This is E2 after Production Artifacts v1, called E1 in the original Identity roadmap. Future
+identity-controlled still generation is E3; voice/avatar/video execution remains planned.
+Rolling Autonomy as a whole remains active and incomplete.
+
+**Identity Foundation / Character Library automated acceptance complete; identity-controlled generation, voice and avatar/video execution remain follow-up work.**
+
+E2 local validation: 21 focused regressions, 265 full pytest, 15 unittest, compile/JS,
+repository check, desktop/mobile Character Library render/smoke and Import/API smoke passed.
+GitHub CI is tracked in the E2 PR. Neither the full Identity & Avatar Engine nor Rolling
+Autonomy is complete.
