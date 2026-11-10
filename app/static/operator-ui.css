@@ -161,3 +161,11 @@ body:not(.developer-mode) .operator-dev-badge{display:none}
   .brand-palette{grid-template-columns:18px 18px 18px 1fr}
   .library-pager{flex-wrap:wrap}
 }
+
+.operator-media-card{width:min(860px,100%);max-height:min(82vh,900px);overflow:auto}
+.operator-media-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin:14px 0 18px}
+.operator-media-grid button{min-width:0;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text);overflow:hidden;cursor:pointer;text-align:left}
+.operator-media-grid button:hover{border-color:var(--accent);box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.operator-media-grid img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:#0b0e11}
+.operator-media-grid span{display:block;padding:8px 9px;font-size:var(--ui-small);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:560px){.operator-media-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.operator-media-grid span{display:none}}
