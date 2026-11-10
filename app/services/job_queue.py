@@ -42,7 +42,13 @@ def claim_next(db:Session,workspace_id:str|None=None,operator_only:bool=False)->
     for job in candidates:
         candidate_mode=mode_of(job) if job.job_type=='MEDIA_SELECT_OR_GENERATE' else None
         # E3 shares the existing single local GPU, including across production sessions.
-        if 'identity_still' in waiting_modes or (candidate_mode=='identity_still' and any(m in {'fixed_comfy_session','fixed_comfy_workflow'} for m in waiting_modes)):
+        # Only GPU-producing media jobs are serialized here. An identity still waiting
+        # on Comfy must not stall unrelated Strategy/Quality/Copy/background work.
+        local_gpu_modes={'identity_still','fixed_comfy_session','fixed_comfy_workflow'}
+        if job.job_type=='MEDIA_SELECT_OR_GENERATE' and (
+            (candidate_mode in local_gpu_modes and 'identity_still' in waiting_modes)
+            or (candidate_mode=='identity_still' and any(m in {'fixed_comfy_session','fixed_comfy_workflow'} for m in waiting_modes))
+        ):
             continue
         session=db.get(ContentSession,job.session_id)
         if session.status in {"PAUSED", "CANCELLED"}:
