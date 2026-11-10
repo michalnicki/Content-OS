@@ -3,6 +3,7 @@
   const $=s=>document.querySelector(s);
   let appliedProfile='';
   let token=0;
+  const kitCache=new Map();
 
   function initials(name=''){
     const parts=String(name).trim().split(/\s+/).filter(Boolean);
@@ -27,6 +28,7 @@
     const profileId=app?.state?.profileId||$('#profileSelect')?.value||'';
     if(!profileId)return;
     if(!force&&profileId===appliedProfile)return;
+    const profileChanged=profileId!==appliedProfile;
     appliedProfile=profileId;
     const run=++token;
 
@@ -36,27 +38,25 @@
     const avatar=$('#profileAvatar');
     if(nameEl)nameEl.textContent=name;
     if(avatar){
-      avatar.textContent=initials(name);
       const profileLabel=window.ContentOSI18n?.t?.('shell.profile')||'Profil';
       avatar.setAttribute('aria-label',profileLabel+': '+name);
+      if(profileChanged&&!avatar.querySelector('img'))avatar.textContent=initials(name);
     }
 
-    let kit=null;
-    try{ kit=await app?.api?.('/api/profiles/'+encodeURIComponent(profileId)+'/brand-kit'); }catch(_){}
+    let kit=kitCache.get(profileId)||null;
+    if(!kit||force){
+      try{kit=await app?.api?.('/api/profiles/'+encodeURIComponent(profileId)+'/brand-kit');if(kit)kitCache.set(profileId,kit);}catch(_){}
+    }
     if(run!==token)return;
 
     const logo=safeVisualUrl(kit?.logo_path);
     if(avatar){
-      avatar.innerHTML='';
-      if(logo){
-        const img=document.createElement('img');
-        img.alt='';
-        img.src=logo;
-        img.onerror=()=>{avatar.textContent=initials(name);};
-        avatar.appendChild(img);
-      }else{
-        avatar.textContent=initials(name);
-      }
+      const current=avatar.querySelector('img')?.getAttribute('src')||'';
+      if(logo&&current!==logo){
+        const img=document.createElement('img');img.alt='';img.src=logo;
+        img.onload=()=>{if(run===token)avatar.replaceChildren(img);};
+        img.onerror=()=>{if(run===token&&!avatar.querySelector('img'))avatar.textContent=initials(name);};
+      }else if(!logo&&!avatar.querySelector('img'))avatar.textContent=initials(name);
     }
 
     const assets=app?.state?.assets||[];
@@ -74,10 +74,7 @@
 
   function bind(){
     $('#profileSelect')?.addEventListener('change',()=>setTimeout(()=>syncPremiumShell(true),220));
-    document.querySelectorAll('.nav').forEach(n=>n.addEventListener('click',()=>setTimeout(()=>syncPremiumShell(true),80)));
-    setTimeout(()=>syncPremiumShell(true),500);
-    setTimeout(()=>syncPremiumShell(true),1500);
-    setTimeout(()=>syncPremiumShell(true),3200);
+    setTimeout(()=>syncPremiumShell(false),300);
   }
 
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});
