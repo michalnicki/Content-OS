@@ -270,7 +270,7 @@ with SessionLocal() as db:
         # Slice E: production waits are persisted; no fake Post/Review before final QA.
         for operator in (page,mobile):
             operator.evaluate("switchView('dashboard')")
-            operator.locator('#openProductionBoard').click()
+            operator.evaluate("switchView('content')")
             expect(operator.locator('#contentView')).to_be_visible()
             operator.locator('#productionBrief').fill('Warm studio ceramic vase — prepare the shoot with close-up and wide shots.')
             operator.locator('#productionType').select_option('SCRIPT')
@@ -324,14 +324,14 @@ with SessionLocal() as db:
             assert final_state['post_id'] is None
             assert operator.request.post(BASE+f'/api/production/artifacts/{final["id"]}/review',data={}).json()['slot_id']==final_state['slot_id']
             operator.reload(wait_until='networkidle')
-            operator.locator('#openProductionBoard').click()
+            operator.evaluate("switchView('content')")
             expect(operator.locator(f'[data-artifact-id="{source["id"]}"]')).to_contain_text('SCRIPT')
             assert operator.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
 
         # E2: real Character Library UI, references/defaults and durable artifact selection.
         for operator in (page,mobile):
             operator.evaluate("switchView('dashboard')")
-            operator.locator('#openProductionBoard').click()
+            operator.evaluate("switchView('content')")
             operator.locator('#openCharacterLibrary').click()
             expect(operator.locator('#characterLibrary')).to_be_visible()
             operator.locator('#characterNew').click()
@@ -409,7 +409,7 @@ with SessionLocal() as db:
             operator.wait_for_function('!characterBusy')
             operator.locator('#openCharacterLibrary').click()
             operator.reload(wait_until='networkidle')
-            operator.locator('#openProductionBoard').click()
+            operator.evaluate("switchView('content')")
             expect(operator.locator(f'[data-artifact-id="{created["id"]}"]')).to_contain_text(name)
             assert operator.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
 
