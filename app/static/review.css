@@ -220,3 +220,11 @@ body.copy-chat-open{overflow:hidden}
   .copy-chat-foot{align-items:stretch;flex-direction:column}
   .copy-chat-foot .button{width:100%}
 }
+
+/* Slice D: secondary decision receipt, scoped to Review. */
+#dashboardView .review-decision-notice{max-width:1100px;margin:10px auto;padding:12px 16px;border:1px solid var(--border,#303844);border-radius:12px;color:var(--text,#e4e8ef);font-size:13px}
+#dashboardView .review-provenance{font-size:12px;color:var(--muted,#9aa6b5);margin:4px 0 10px}
+#dashboardView .review-action:disabled{opacity:.55;cursor:wait}
+@media(max-width:900px){
+  #dashboardView .review-card-layout{grid-template-columns:minmax(0,1fr)}
+}

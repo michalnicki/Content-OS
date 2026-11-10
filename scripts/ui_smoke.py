@@ -183,6 +183,45 @@ try:
         assert not mobile_errors, mobile_errors
         mobile.screenshot(path="artifacts/ui-mobile.png",full_page=True)
 
+        # Slice D: real feed, inline editing, carousel and durable manual decisions.
+        for index,operator in enumerate((page,mobile)):
+            operator.evaluate("switchView('dashboard')")
+            images=[a['id'] for a in operator.request.get(BASE+'/api/assets?profile_id=preview_demo').json() if a['media_type']=='image'][:2]
+            assert len(images)==2
+            created=operator.request.post(BASE+'/api/posts',data={
+                'profile_id':'preview_demo','title':'Review feed smoke','caption':'Before edit',
+                'format':'carousel','platforms':['instagram'],'asset_ids':images,
+                'publish_at':(datetime.now()+timedelta(days=4+index)).isoformat(),
+            })
+            assert created.ok,created.text()
+            review_post_id=created.json()['id']
+            operator.evaluate("refresh()")
+            operator.evaluate("id => { reviewPosition=reviewItems.findIndex(g => g.manual_post_id===id);renderCurrentReview(); }",review_post_id)
+            expect(operator.locator('#activeReviewCard')).to_have_count(1)
+            expect(operator.locator('#activeReviewCard')).to_contain_text('Utworzono ręcznie')
+            operator.locator('#activeReviewCard .review-media-nav.next').click()
+            expect(operator.locator('#activeReviewCard .review-counter')).to_have_text('2 / 2')
+            operator.locator('#activeReviewCard .review-action.edit').click()
+            operator.locator('#reviewCopyEditor').fill('Accepted edited caption')
+            operator.locator('#activeReviewCard .review-action.save').click()
+            expect(operator.locator('#activeReviewCard .review-copy')).to_have_text('Accepted edited caption')
+            operator.screenshot(path=f"artifacts/review-feed-{operator.viewport_size['width']}.png",full_page=True)
+            operator.locator('#activeReviewCard .review-action.approve').click()
+            operator.wait_for_function("!reviewBusy")
+            saved=operator.request.get(BASE+f'/api/posts/{review_post_id}').json()
+            assert saved['caption']=='Accepted edited caption' and saved['review_state']=='APPROVED'
+            assert saved['publish_at']
+            assert operator.request.post(BASE+f'/api/review/posts/{review_post_id}/approve').json()['post_id']==review_post_id
+            assert not any(g.get('manual_post_id')==review_post_id for g in operator.request.get(BASE+'/api/review/preview_demo/feed').json()['items'])
+            rejected=operator.request.post(BASE+'/api/posts',data={'profile_id':'preview_demo','title':'Reject feed smoke','caption':'Reject me','format':'text','platforms':['facebook']}).json()['id']
+            operator.evaluate("refresh()")
+            operator.evaluate("id => { reviewPosition=reviewItems.findIndex(g => g.manual_post_id===id);renderCurrentReview(); }",rejected)
+            operator.locator('#activeReviewCard .review-action.decline').click()
+            operator.wait_for_function("!reviewBusy")
+            assert operator.request.get(BASE+f'/api/posts/{rejected}').json()['status']=='REJECTED'
+            operator.reload(wait_until='networkidle')
+            assert not any(g.get('manual_post_id') in (review_post_id,rejected) for g in operator.request.get(BASE+'/api/review/preview_demo/feed').json()['items'])
+
         # Daily workflow uses the real local API but never a provider write.
         for operator in (page, mobile):
             operator.evaluate("switchView('dashboard')")
