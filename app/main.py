@@ -2614,6 +2614,16 @@ def record_business_event(profile_id:str, payload:BusinessEventCreate, db:Sessio
             "post_id":row.post_id,"content_tier":row.content_tier,"amount":row.amount,
             "currency":row.currency,"occurred_at":row.occurred_at}
 
+@app.get("/api/facebook/{profile_id}/history/status")
+def facebook_history_status(
+    profile_id: str,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(current_tenant),
+):
+    workspace_scope.require_profile(db, context, profile_id)
+    return facebook_history.readiness(profile_id)
+
+
 @app.post("/api/facebook/{profile_id}/history/sync")
 def sync_facebook_history(profile_id: str, after: str = Query("", max_length=2048),
                           limit: int = Query(100, ge=1, le=100),
