@@ -14,13 +14,16 @@ For substantial work, use this order:
 
 Historical or superseded documents may provide context but must not override newer canonical contracts.
 
-Required reading:
-- substantial work: `docs/CURRENT_MILESTONE.md`, `docs/PRODUCT_CONTRACT.md`, `docs/EXECUTION_PLAN.md`;
+Read only the canonical material needed for the task:
+- always inspect the relevant active-scope section of `docs/CURRENT_MILESTONE.md`;
+- product/architecture changes: consult `docs/PRODUCT_CONTRACT.md` and/or `docs/EXECUTION_PLAN.md` only when they materially govern the change;
 - campaign/marketing architecture: `docs/MARKETING_OS_NORTH_STAR.md`;
 - commercial auth/providers/tenancy: `docs/COMMERCIAL_ARCHITECTURE.md`;
 - paid acquisition: `docs/ADS_CONTROL_PLANE.md`;
-- UI rewrite: `docs/ui/UI_REWRITE_SPEC_V2.md`, `docs/ui/UI_REWRITE_AGENT_CONTRACT.md`, `docs/ui/UI_IMPLEMENTATION_PLAN.md`, `docs/ui/UI_ACCEPTANCE_CHECKLIST.md`, plus the relevant screen reference;
-- Codex execution: `docs/CODEX_WORKFLOW.md`.
+- UI rewrite implementation: the relevant section of `docs/ui/UI_REWRITE_SPEC_V2.md` plus the relevant screen reference are mandatory; use Agent Contract / Implementation Plan / Acceptance Checklist only when the task or ambiguity requires them;
+- Codex execution: consult `docs/CODEX_WORKFLOW.md` for branching/checkpoint/validation rules.
+
+Do not bulk-read unrelated project documentation "for completeness".
 
 ## Branching and durable coordination
 
