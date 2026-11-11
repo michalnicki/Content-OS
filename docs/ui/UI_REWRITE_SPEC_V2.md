@@ -44,6 +44,25 @@ The old “Tinder/swipe” Review interaction is superseded. Review remains the 
 
 ## 2. Theme and visual-system contract
 
+### Current implementation is transitional
+
+Phase 1 (foundations/AppShell) and Phase 2 (Command Center) establish the new UI architecture, hierarchy, responsive behavior, semantic tokens and screen ownership. They are **not the final visual finish of Content OS**.
+
+A migrated screen may be structurally accepted before the entire product reaches the final art direction. This does not mean the current typography, iconography, control styling, surface treatment, shell refinement or overall visual polish is frozen.
+
+The previously approved visual concepts remain normative for the target level of:
+- composition and hierarchy;
+- spacing and visual calm;
+- product-grade typography;
+- coherent iconography;
+- premium control/surface treatment;
+- density and visual rhythm;
+- overall commercial-product finish.
+
+The white/purple reference palette itself is **not** frozen. The final product does not need to literally copy those colors. However, the final application must converge toward the same level of visual coherence and product quality rather than stopping at a functional developer-tool appearance.
+
+The final visual convergence round is therefore a substantive product phase, not a cosmetic recolor. It must reconcile migrated screens and AppShell into one finished visual language after structural migration is complete.
+
 The palette is **not frozen** in this rewrite round. The generated references contain light, dark and purple-accent examples only to communicate structure.
 
 Implementation requirements:
