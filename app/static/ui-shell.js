@@ -34,6 +34,9 @@
 
     const profile=app?.state?.profiles?.find(p=>p.id===profileId);
     const name=profile?.name||$('#profileSelect option:checked')?.textContent||profileId;
+    const workspace=app?.state?.workspaces?.find(w=>w.id===(profile?.workspace_id||app?.state?.workspaceId));
+    const workspaceEl=$('#workspaceContextName');
+    if(workspaceEl)workspaceEl.textContent=workspace?.name||workspace?.slug||'Workspace';
     const nameEl=$('#profileHeadName');
     const avatar=$('#profileAvatar');
     if(nameEl)nameEl.textContent=name;

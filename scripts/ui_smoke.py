@@ -84,10 +84,10 @@ with SessionLocal() as db:
         page.on("console",lambda msg: console_errors.append(msg.text) if msg.type=="error" else None)
         page.on('pageerror',lambda error:console_errors.append(str(error)))
         page.goto(BASE,wait_until="networkidle")
-        page.locator(".sidebar").wait_for(state="visible")
-        assert page.locator(".mobile-nav").evaluate("el => getComputedStyle(el).display")=="none"
-        main_box=page.locator(".shell > main").bounding_box()
-        sidebar_box=page.locator(".sidebar").bounding_box()
+        page.locator(".app-sidebar").wait_for(state="visible")
+        assert page.locator(".app-mobile-nav").evaluate("el => getComputedStyle(el).display")=="none"
+        main_box=page.locator(".app-main").bounding_box()
+        sidebar_box=page.locator(".app-sidebar").bounding_box()
         assert main_box and sidebar_box
         assert main_box["width"]>900, main_box
         assert main_box["x"]>=sidebar_box["width"]-2, (main_box,sidebar_box)
@@ -97,11 +97,13 @@ with SessionLocal() as db:
         assert_rendered_image(page, "#activeReviewCard img")
         page.screenshot(path="artifacts/ui-desktop-review.png",full_page=True)
         assert page.locator("#createPostBtn").is_visible()
-        # Unfinished modules stay out of the normal product UI until Developer View is enabled.
-        assert not page.locator(".nav-experimental > summary").is_visible()
-        page.locator("#operatorDevQuick input").check()
-        expect(page.locator(".nav-experimental > summary")).to_be_visible()
-        page.locator(".nav-experimental > summary").click()
+        # Existing out-of-round modules remain reachable; unfinished modules require Developer View.
+        expect(page.locator(".app-nav-more > summary")).to_be_visible()
+        page.locator(".app-nav-more > summary").click()
+        assert not page.locator(".app-nav-developer [data-view='campaigns']").is_visible()
+        page.locator("[data-view='settings'][data-system-entry='overview']").click()
+        page.locator("#operatorUiSettings [data-operator-dev-toggle]").check()
+        expect(page.locator(".app-nav-developer [data-view='campaigns']")).to_be_visible()
         page.locator("[data-view='command']").first.click()
         page.locator("#commandView").wait_for(state="visible")
         expect(page.locator("#ccRuns")).to_contain_text("Brak Content Runs")
@@ -159,7 +161,7 @@ with SessionLocal() as db:
         page.locator("[data-view='ads']").first.click()
         page.locator("#adsView").wait_for(state="visible")
         expect(page.locator("#adsView")).to_contain_text("TEST_CREATIVE")
-        page.locator("[data-view='settings']").first.click()
+        page.locator("[data-view='settings'][data-system-entry='connections']").click()
         page.locator("#settingsView").wait_for(state="visible")
         page.locator("[data-system-target='connections']").click()
         provider_grid=page.locator("#providerConnectionsGrid")
@@ -204,35 +206,36 @@ with SessionLocal() as db:
         mobile.on("console",lambda msg: mobile_errors.append(msg.text) if msg.type=="error" else None)
         mobile.on('pageerror',lambda error:mobile_errors.append(str(error)))
         mobile.goto(BASE,wait_until="networkidle")
-        assert mobile.locator(".sidebar").evaluate("el => getComputedStyle(el).display")=="none"
-        assert mobile.locator(".mobile-nav").evaluate("el => getComputedStyle(el).display")!="none"
-        assert mobile.locator(".mobile-nav [data-view='dashboard']").is_visible()
-        mobile.locator(".mobile-nav [data-view='dashboard']").click()
+        assert mobile.locator(".app-sidebar").evaluate("el => getComputedStyle(el).display")=="none"
+        assert mobile.locator(".app-mobile-nav").evaluate("el => getComputedStyle(el).display")!="none"
+        assert mobile.locator(".app-mobile-nav [data-view='dashboard']").is_visible()
+        mobile.locator(".app-mobile-nav [data-view='dashboard']").click()
         mobile.locator("#dashboardView").wait_for(state="visible")
         mobile_review_image=mobile.locator("#activeReviewCard img").first
         assert mobile_review_image.count() == 1
         assert mobile_review_image.evaluate("el => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0")
         mobile.screenshot(path="artifacts/ui-mobile-review.png",full_page=True)
-        mobile.locator(".mobile-nav [data-view='command']").click()
+        mobile.locator(".app-mobile-nav [data-view='command']").click()
         mobile.locator("#commandView").wait_for(state="visible")
         expect(mobile.locator("#ccRuns")).to_contain_text("Brak Content Runs")
-        mobile.locator(".mobile-nav [data-view='analytics']").click()
+        mobile.locator("#mobileMoreBtn").click()
+        mobile.locator("#mobileMorePanel [data-mobile-view='analytics']").click()
         mobile.locator("#analyticsView").wait_for(state="visible")
         expect(mobile.locator("#analyticsView")).to_contain_text("12")
-        mobile.locator(".mobile-nav [data-view='library']").click()
+        mobile.locator(".app-mobile-nav [data-view='library']").click()
         mobile.locator("#libraryView").wait_for(state="visible")
         assert_rendered_image(mobile,"#assetGrid img")
-        main_mobile=mobile.locator(".shell > main").bounding_box()
+        main_mobile=mobile.locator(".app-main").bounding_box()
         assert main_mobile and main_mobile["width"]>=350, main_mobile
-        assert mobile.locator(".mobile-nav [data-view='settings']").is_hidden()
+        assert mobile.locator(".app-mobile-nav [data-view='settings']").count()==0
         mobile.locator("#mobileMoreBtn").click()
         expect(mobile.locator("#mobileMorePanel [data-mobile-view='brand']")).to_be_visible()
-        expect(mobile.locator("#mobileMorePanel [data-mobile-view='settings']")).to_be_visible()
+        expect(mobile.locator("#mobileMorePanel [data-system-entry='connections']")).to_be_visible()
         mobile.locator("#mobileMorePanel [data-mobile-view='brand']").click()
         mobile.locator("#brandView").wait_for(state="visible")
         expect(mobile.locator("#profileEditorTitle")).to_have_text("Tożsamość marki")
         mobile.locator("#mobileMoreBtn").click()
-        mobile.locator("#mobileMorePanel [data-mobile-view='settings']").click()
+        mobile.locator("#mobileMorePanel [data-system-entry='connections']").click()
         mobile.locator("#settingsView").wait_for(state="visible")
         mobile.locator("[data-system-target='connections']").click()
         mobile_provider_grid=mobile.locator("#providerConnectionsGrid")
@@ -241,11 +244,15 @@ with SessionLocal() as db:
         assert "Połączone" in mobile_provider_grid.inner_text()
         assert mobile.locator("#comfyEngineCard").count() == 0
         mobile.locator("#mobileMoreBtn").click()
-        mobile.locator("#mobileMorePanel [data-operator-dev-toggle]").check()
+        mobile.locator("#mobileMorePanel [data-system-entry='overview']").click()
+        mobile.locator("#operatorUiSettings [data-operator-dev-toggle]").check()
         assert "developer-mode" in (mobile.locator("body").get_attribute("class") or "").split()
-        expect(mobile.locator("#mobileMorePanel .mobile-more-dev [data-mobile-view='ads']")).to_be_visible()
+        mobile.locator("#mobileMoreBtn").click()
+        expect(mobile.locator("#mobileMorePanel .app-mobile-more-dev [data-mobile-view='campaigns']")).to_be_visible()
         mobile.locator("#mobileMorePanel [data-mobile-close]").click()
         assert not mobile_errors, mobile_errors
+        mobile.locator(".app-mobile-nav [data-view='dashboard']").click()
+        mobile.locator("#dashboardView").wait_for(state="visible")
         mobile.screenshot(path="artifacts/ui-mobile.png",full_page=True)
 
         # Slice D: real feed, inline editing, carousel and durable manual decisions.

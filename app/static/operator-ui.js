@@ -30,7 +30,7 @@
     applyPrefs();
   }
   function markDeveloperOnly(){
-    ['ads','campaigns','creative','video'].forEach(v=>$$('.nav[data-view="'+v+'"]').forEach(el=>el.classList.add('developer-only')));
+    ['campaigns','creative','video'].forEach(v=>$$('.nav[data-view="'+v+'"]').forEach(el=>el.classList.add('developer-only')));
     document.querySelectorAll('.showcase-badge,.showcase-sub').forEach(el=>el.closest('.view')?.classList.add('developer-surface'));
   }
   async function pickLibraryImage(title='Wybierz obraz z Library'){
@@ -97,42 +97,36 @@
     $('#operatorBgDim')?.addEventListener('input',e=>{prefs.bgDim=Number(e.target.value||82);savePrefs();});
     box.querySelector('[data-operator-dev-toggle]')?.addEventListener('change',e=>{prefs.dev=!!e.target.checked;savePrefs();});
   }
-  function installSidebarDev(){
-    const footer=$('.sidebar-footer');if(!footer||$('#operatorDevQuick'))return;
-    const label=document.createElement('label');label.id='operatorDevQuick';label.className='developer-toggle';
-    label.innerHTML='<input type="checkbox" data-operator-dev-toggle> <span>Widok dewelopera</span>';
-    footer.prepend(label);
-    label.querySelector('input').addEventListener('change',e=>{prefs.dev=!!e.target.checked;savePrefs();});
-  }
   function installMobileMore(){
-    const nav=$('.mobile-nav');if(!nav||$('#mobileMoreBtn'))return;
-    const button=document.createElement('button');button.id='mobileMoreBtn';button.className='nav mobile-more-button';button.type='button';
+    const nav=$('.app-mobile-nav');if(!nav||$('#mobileMoreBtn'))return;
+    const button=document.createElement('button');button.id='mobileMoreBtn';button.className='nav';button.type='button';
     button.innerHTML='<span>•••</span><small>Więcej</small>';
     nav.appendChild(button);
-    const panel=document.createElement('div');panel.id='mobileMorePanel';panel.className='mobile-more-panel';panel.hidden=true;
-    panel.innerHTML='<div class="mobile-more-sheet"><div class="mobile-more-head"><strong>Więcej</strong><button type="button" class="button secondary" data-mobile-close>×</button></div>'+
+    const panel=document.createElement('div');panel.id='mobileMorePanel';panel.className='app-mobile-more-panel';panel.hidden=true;
+    panel.innerHTML='<div class="app-mobile-more-sheet"><div class="mobile-more-head"><strong>Więcej</strong><button type="button" class="button secondary" data-mobile-close aria-label="Zamknij">×</button></div>'+
+      '<button type="button" data-mobile-view="analytics"><span>⌁</span><strong>Analityka</strong><small>Wyniki i wnioski</small></button>'+
       '<button type="button" data-mobile-view="brand"><span>◐</span><strong>Brand</strong><small>Tożsamość i wygląd profilu</small></button>'+
-      '<button type="button" data-mobile-view="settings"><span>⚙</span><strong>System</strong><small>Połączenia, wygląd i ustawienia</small></button>'+
-      '<div class="developer-only mobile-more-dev">'+
-        '<button type="button" data-mobile-view="ads"><span>◎</span><strong>Ads (beta)</strong></button>'+
+      '<button type="button" data-mobile-view="settings" data-system-entry="connections"><span>↗</span><strong>Integracje</strong><small>Połączenia i konta</small></button>'+
+      '<button type="button" data-mobile-view="settings" data-system-entry="overview"><span>⚙</span><strong>Ustawienia</strong><small>Wygląd i konfiguracja</small></button>'+
+      '<button type="button" data-mobile-view="ads"><span>◎</span><strong>Ads</strong><small>Istniejący moduł poza tą rundą</small></button>'+
+      '<button type="button" data-mobile-view="content"><span>◇</span><strong>Produkcja</strong><small>Artefakty i media</small></button>'+
+      '<div class="developer-only app-mobile-more-dev">'+
         '<button type="button" data-mobile-view="campaigns"><span>◆</span><strong>Kampanie (beta)</strong></button>'+
         '<button type="button" data-mobile-view="creative"><span>✦</span><strong>Creative Studio</strong></button>'+
         '<button type="button" data-mobile-view="video"><span>▶</span><strong>Video Studio</strong></button>'+
-      '</div>'+
-      '<label class="developer-toggle"><input type="checkbox" data-operator-dev-toggle> <span>Widok dewelopera</span></label></div>';
+      '</div></div>';
     document.body.appendChild(panel);
     const close=()=>{panel.hidden=true;document.body.classList.remove('mobile-more-open');};
     button.addEventListener('click',()=>{panel.hidden=!panel.hidden;document.body.classList.toggle('mobile-more-open',!panel.hidden);applyPrefs();});
     panel.querySelector('[data-mobile-close]')?.addEventListener('click',close);
     panel.addEventListener('click',e=>{
       if(e.target===panel){close();return;}
-      const target=e.target.closest('[data-mobile-view]');if(target){navigate(target.dataset.mobileView);close();}
+      const target=e.target.closest('[data-mobile-view]');if(target){navigate(target.dataset.mobileView,true,target.dataset.systemEntry||null);close();}
     });
-    panel.querySelector('[data-operator-dev-toggle]')?.addEventListener('change',e=>{prefs.dev=!!e.target.checked;savePrefs();});
   }
 
   function installBell(){
-    const actions=$('.topbar .actions');if(!actions||$('#operatorBell'))return;
+    const actions=$('.app-context-bar .actions');if(!actions||$('#operatorBell'))return;
     const wrap=document.createElement('div');wrap.className='operator-toolbar';
     wrap.innerHTML='<button id="operatorBell" class="button secondary operator-bell" type="button" aria-label="Powiadomienia">🔔<span class="count" hidden>0</span></button><div id="operatorNotifications" class="operator-notifications" hidden></div>';
     actions.prepend(wrap);
@@ -152,15 +146,21 @@
     panel.querySelectorAll('[data-notification-view]').forEach(b=>b.addEventListener('click',()=>{navigate(b.dataset.notificationView);panel.hidden=true;}));
   }
   function escapeHtml(v=''){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-  function navigate(view,push=true){
+  function selectSystemEntry(target='overview'){
+    document.body.dataset.systemEntry=target;
+    window.setSystemTab?.(target);
+    $$('.nav[data-view="settings"]').forEach(node=>node.classList.toggle('active',node.dataset.systemEntry===target));
+  }
+  function navigate(view,push=true,systemTarget=null){
     if(!routeMap[view]||!window.switchView)return;
     window.switchView(view);
+    if(view==='settings')selectSystemEntry(systemTarget||'overview');
     document.body.dataset.operatorView=view;
     const hash='#/'+routeMap[view];
     if(push&&location.hash!==hash)history.pushState({view},'',hash);
   }
   function installRouting(){
-    document.addEventListener('click',e=>{const n=e.target.closest('.nav[data-view]');if(!n)return;const v=n.dataset.view;if(routeMap[v]){requestAnimationFrame(()=>{document.body.dataset.operatorView=v;const hash='#/'+routeMap[v];if(location.hash!==hash)history.pushState({view:v},'',hash);});}},true);
+    document.addEventListener('click',e=>{const n=e.target.closest('.nav[data-view]');if(!n)return;const v=n.dataset.view;if(routeMap[v]){requestAnimationFrame(()=>{document.body.dataset.operatorView=v;if(v==='settings')selectSystemEntry(n.dataset.systemEntry||'overview');const hash='#/'+routeMap[v];if(location.hash!==hash)history.pushState({view:v},'',hash);});}},true);
     window.addEventListener('popstate',()=>{const v=viewMap[(location.hash||'').replace(/^#\//,'')];if(v&&window.switchView){window.switchView(v);document.body.dataset.operatorView=v;}});
     const initial=viewMap[(location.hash||'').replace(/^#\//,'')]||localStorage.getItem('contentos.ui.lastView')||'dashboard';
     setTimeout(()=>{if(routeMap[initial]&&window.switchView){window.switchView(initial);document.body.dataset.operatorView=initial;}},50);
@@ -291,7 +291,7 @@
     const sourceCard=$('.library-source-card');if(sourceCard)sourceCard.classList.add('developer-only');
   }
   function init(){
-    markDeveloperOnly();installSettings();installSidebarDev();installBell();installMobileMore();installRouting();simplifySystem();installBrandEnhancements();installLibraryScale();polishLibrary();applyPrefs();
+    markDeveloperOnly();installSettings();installBell();installMobileMore();installRouting();simplifySystem();installBrandEnhancements();installLibraryScale();polishLibrary();applyPrefs();
     setInterval(()=>{if(!document.hidden)refreshNotifications();},30000);
   }
   window.ContentOSOperator={choosePickContext,loadLibraryPage,navigate};

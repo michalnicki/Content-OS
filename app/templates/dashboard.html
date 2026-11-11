@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Content OS</title>
   <link rel="stylesheet" href="/static/styles.css?v=20261109-library-density-v1" />
+  <link rel="stylesheet" href="/static/ui-foundations.css?v=20261111-phase1" />
+  <link rel="stylesheet" href="/static/app-shell.css?v=20261111-phase1" />
   <link rel="stylesheet" href="/static/facebook-history.css?v=1" />
   <link rel="stylesheet" href="/static/production.css?v=1" />
   <link rel="stylesheet" href="/static/identities.css?v=1" />
@@ -12,66 +14,59 @@
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
   <link rel="stylesheet" href="/static/showcase.css?v=20261102-v2demo" />
   <link rel="stylesheet" href="/static/first-use.css?v=1" />
-  <link rel="stylesheet" href="/static/ui-shell.css?v=20261109-shell-v1" />
   <link rel="stylesheet" href="/static/ui-interactions.css?v=20261109-interactions-v3" />
   <link rel="stylesheet" href="/static/command-center.css?v=1" />
   <link rel="stylesheet" href="/static/operator-ui.css?v=1" />
 </head>
 <body>
-  <div class="shell">
-    <aside class="sidebar">
-      <div class="brand">CONTENT <span>OS</span></div>
-      <nav>
-        <button class="nav active" data-view="dashboard"><span class="nav-icon">◈</span><span>Review</span></button>
+  <div class="app-shell">
+    <aside class="app-sidebar" aria-label="Główna nawigacja">
+      <div class="app-brand">CONTENT <span>OS</span></div>
+      <nav class="app-nav" aria-label="Główne obszary">
         <button class="nav" data-view="command"><span class="nav-icon">⌂</span><span>Command Center</span></button>
+        <button class="nav active" data-view="dashboard"><span class="nav-icon">◈</span><span>Review</span></button>
         <button class="nav" data-view="calendar"><span class="nav-icon">▦</span><span>Terminarz</span></button>
         <button class="nav" data-view="library"><span class="nav-icon">▧</span><span>Biblioteka</span></button>
         <button class="nav" data-view="analytics"><span class="nav-icon">⌁</span><span>Analityka</span></button>
         <button class="nav" data-view="brand"><span class="nav-icon">◐</span><span>Brand</span></button>
-        <button class="nav" data-view="ads" title="Moduł w budowie, część funkcji wymaga integracji Ads"><span class="nav-icon">◎</span><span>Ads (beta)</span></button>
-        <button class="nav" data-view="settings"><span class="nav-icon">⚙</span><span>System</span></button>
-        <details class="nav-experimental"><summary>Więcej · w budowie</summary>
+        <div class="app-nav-divider" role="separator"></div>
+        <span class="app-nav-label">Ustawienia</span>
+        <button class="nav" data-view="settings" data-system-entry="connections"><span class="nav-icon">↗</span><span>Integracje</span></button>
+        <button class="nav" data-view="settings" data-system-entry="overview"><span class="nav-icon">⚙</span><span>Ustawienia</span></button>
+        <details class="app-nav-more"><summary>Więcej</summary>
+          <button class="nav" data-view="ads" title="Moduł poza bieżącą rundą wizualną"><span class="nav-icon">◎</span><span>Ads</span></button>
+          <button class="nav" data-view="content"><span class="nav-icon">◇</span><span>Produkcja</span></button>
+          <div class="developer-only app-nav-developer">
           <button class="nav" data-view="campaigns"><span class="nav-icon">◆</span><span>Kampanie (beta)</span></button>
           <button class="nav" data-view="creative"><span class="nav-icon">✦</span><span>Creative Studio (demo)</span></button>
           <button class="nav" data-view="video"><span class="nav-icon">▶</span><span>Video Studio (demo)</span></button>
+          </div>
         </details>
       </nav>
-      <div class="sidebar-footer">
-        <div class="sidebar-themes" id="sidebarThemePicker" aria-label="Motyw interfejsu">
-          <button data-theme-choice="soft-ember" title="Soft Ember"><span class="theme-swatch ember"></span></button>
-          <button data-theme-choice="sage-berry" title="Sage Berry"><span class="theme-swatch sage"></span></button>
-          <button data-theme-choice="terracotta-calm" title="Terracotta Calm"><span class="theme-swatch terracotta"></span></button>
-          <button data-theme-choice="indigo-mist" title="Indigo Mist"><span class="theme-swatch indigo"></span></button>
-        </div>
+      <div class="app-sidebar-footer">
         <div class="system-pill"><span class="dot"></span><div><strong id="sidebarSystemLabel">System online</strong><small id="sidebarSystemDetail">Sprawdzam stan…</small></div></div>
       </div>
     </aside>
-    <div class="mobile-nav">
+    <div class="app-mobile-nav" aria-label="Nawigacja mobilna">
       <button class="nav" data-view="command"><span>⌂</span><small>Command</small></button>
       <button class="nav active" data-view="dashboard"><span>◈</span><small>Review</small></button>
       <button class="nav" data-view="calendar"><span>▦</span><small>Terminarz</small></button>
       <button class="nav" data-view="library"><span>▧</span><small>Biblioteka</small></button>
-      <button class="nav" data-view="analytics"><span>⌁</span><small>Analityka</small></button>
-      <button class="nav" data-view="ads"><span>◎</span><small>Ads</small></button>
-      <button class="nav" data-view="settings"><span>⚙</span><small>System</small></button>
     </div>
 
-    <main>
-      <header class="topbar">
+    <main class="app-main">
+      <header class="app-context-bar">
         <div class="topbar-title-wrap">
           <div id="profileAvatar" class="profile-avatar" aria-label="Profil">CO</div>
           <div class="profile-head-copy">
+            <div class="app-context-path"><span id="workspaceContextName">Workspace</span><span aria-hidden="true">/</span><span id="profileHeadName" class="profile-head-name">Content OS</span></div>
             <h1 id="viewTitle">Review</h1>
-            <div class="profile-head-meta">
-              <span id="profileHeadName" class="profile-head-name">Content OS</span>
-              <span class="profile-head-dot" aria-hidden="true"></span>
-              <p id="profileDescription">Ładowanie profilu…</p>
-            </div>
+            <p id="profileDescription">Ładowanie profilu…</p>
           </div>
         </div>
-        <div class="actions">
+        <div class="actions app-context-actions">
           <button id="createPostBtn" class="button primary" type="button">＋ Utwórz post</button>
-          <div class="profile-switcher"><select id="profileSelect" class="profile-select"></select><button id="editProfileBtn" class="button secondary profile-edit-btn" type="button" title="Edytuj profil i Brand Kit" aria-label="Edytuj profil i Brand Kit">✎</button><button id="newProfileBtn" class="button secondary" type="button">＋ Nowy profil</button></div>
+          <div class="profile-switcher"><label for="profileSelect">Profil</label><select id="profileSelect" class="profile-select"></select><button id="editProfileBtn" class="button secondary profile-edit-btn" type="button" title="Edytuj profil i Brand Kit" aria-label="Edytuj profil i Brand Kit">✎</button><button id="newProfileBtn" class="button secondary" type="button">＋ Nowy profil</button></div>
           <div class="view-actions" data-for-view="dashboard">
             <button id="buildCalendarBtn" class="button primary">Uzupełnij kalendarz</button>
           </div>
