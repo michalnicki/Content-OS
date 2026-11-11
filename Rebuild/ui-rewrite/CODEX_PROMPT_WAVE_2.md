@@ -20,7 +20,7 @@ Implement in this exact order:
 
 Each screen remains a separate implementation checkpoint inside one branch/session.
 
-Do not start Calendar or any later screen in this wave unless explicitly instructed after all three checkpoints are accepted and there is still budget.
+Do not start Calendar or any later screen in this wave. The goal of this session is to spend the available Codex budget on finishing these three critical screens cleanly rather than broadening scope.
 
 ## Read first
 
@@ -33,8 +33,11 @@ Read and obey:
 5. `docs/ui/UI_IMPLEMENTATION_PLAN.md`
 6. `docs/ui/UI_ACCEPTANCE_CHECKLIST.md`
 7. `docs/ui/UI_REFERENCE_MANIFEST.md`
+8. `Rebuild/ui-rewrite/CONTENT_RUN_WAVE2_REFERENCE.md`
+9. `Rebuild/ui-rewrite/REVIEW_WAVE2_REFERENCE.md`
+10. `Rebuild/ui-rewrite/LIBRARY_WAVE2_REFERENCE.md`
 
-Also inspect the canonical backend/product docs for each affected surface before changing UI.
+Also inspect the canonical backend/product docs for each affected surface before changing UI, especially `docs/CONTENT_RUN_V1.md`, `docs/REVIEW_FEED_SCHEDULING_V1.md` and `docs/VISUAL_INTELLIGENCE_V2.md`.
 
 ## Global Wave rules
 
@@ -42,7 +45,8 @@ Also inspect the canonical backend/product docs for each affected surface before
 - One screen at a time.
 - Commit after each completed screen.
 - Run targeted checks after each screen.
-- Do not continue to the next screen if the current screen has a real product/correctness blocker.
+- Do **not** stop to ask the user for permission between healthy checkpoints. After a checkpoint passes its targeted validation and is committed, continue directly to the next checkpoint in the same session.
+- Stop before the next checkpoint only if the current screen has a real product/correctness blocker, would require violating a product invariant, or cumulative scope has clearly escaped the Wave.
 - Do not redesign adjacent modules.
 - Do not create parallel state models, engines, or APIs.
 - Do not use CI as the debugger.
@@ -228,7 +232,7 @@ After each checkpoint, report:
 - rendered desktop/mobile result;
 - any blocker/follow-up.
 
-Then continue to the next checkpoint only if the current one is healthy.
+Then continue to the next checkpoint automatically if the current one is healthy. Do not wait for a user reply merely because a checkpoint commit was created.
 
 If cumulative implementation starts to sprawl into unrelated systems, stop and keep the remaining screen(s) for the next session.
 
