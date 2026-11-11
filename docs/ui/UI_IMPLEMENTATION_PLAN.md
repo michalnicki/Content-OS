@@ -94,12 +94,27 @@ After all migrated surfaces no longer consume legacy layers:
 - update stale UI tests;
 - verify no legacy selector changes new screens.
 
-## Phase 12 — Theme round
+## Phase 12 — Final visual convergence + theme round
 
-Only after layout/system is stable:
-- prepare multiple coherent theme directions;
+Only after the structural screen migrations and legacy retirement are stable, perform a full-product visual convergence pass.
+
+This is **not** a cosmetic recolor. Phase 1–11 may leave the product in an intentionally transitional visual state while architecture, hierarchy and screen ownership are migrated.
+
+Required Phase 12 work:
+- reconcile AppShell and all migrated screens into one coherent visual language;
+- refine typography hierarchy and font roles;
+- replace temporary/utility iconography with a coherent icon system;
+- refine spacing, radii, borders, surfaces, shadows and control states;
+- remove remaining visual traces of the old developer-tool UI where they are not product requirements;
+- align density and whitespace with the approved visual concepts;
+- prepare multiple coherent theme directions using the semantic token system;
 - choose final default/theme set;
-- implement theme tokens without changing screen layouts.
+- implement final tokens without re-architecting screen layouts;
+- compare real desktop/mobile screenshots against the approved concept quality bar.
+
+The approved white/purple concepts are normative for composition, hierarchy, calmness and product-quality level, but not a mandatory literal palette.
+
+Do not consider the UI rewrite visually complete merely because all screens have been structurally migrated and tests are green.
 
 ## PR workflow
 
