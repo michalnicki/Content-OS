@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.database import Base, SessionLocal
 from app.main import app
-from app.models import AuditEvent, BrandKit, Profile
+from app.models import AuditEvent, BrandKit, Profile, ProfilePolicy
 from app.services import comfy_engine, prompt_agent
 
 
@@ -135,7 +135,32 @@ def test_prompt_agent_error_keeps_real_cause(db, monkeypatch):
 
 def test_normal_api_rejects_raw_prompt_bypass_and_stores_metadata(monkeypatch):
     monkeypatch.setenv('CONTENT_OS_PLANNER_MODEL','local')
+    profile_id = "manual-prompt-test"
     with TestClient(app) as client:
+        with SessionLocal() as session:
+            profile = session.get(Profile, profile_id)
+            if not profile:
+                session.add(Profile(
+                    id=profile_id,
+                    workspace_id="default_workspace",
+                    name="Manual Prompt Test",
+                    profile_type="brand",
+                    description="Test profile",
+                    tone_prompt="Natural",
+                    media_folder="",
+                    active=True,
+                ))
+            policy = session.get(ProfilePolicy, profile_id)
+            if not policy:
+                session.add(ProfilePolicy(
+                    profile_id=profile_id,
+                    generation_mode="existing_media",
+                ))
+            else:
+                policy.generation_mode = "existing_media"
+            session.commit()
+
+        endpoint = f"/api/profiles/{profile_id}/comfy/generate"
         with patch.object(comfy_engine,'submit') as submit:
             for payload in [
                 {'positive_prompt':'raw brief','template_id':'modelka'},
@@ -143,11 +168,11 @@ def test_normal_api_rejects_raw_prompt_bypass_and_stores_metadata(monkeypatch):
                 {'user_brief':'brief','inputs':{'CFG':20}},
                 {'user_brief':'brief','seed':5},
             ]:
-                assert client.post('/api/profiles/michal/comfy/generate',json=payload).status_code==422
+                assert client.post(endpoint,json=payload).status_code==422
             submit.assert_not_called()
         with patch.object(prompt_agent.httpx,'post',return_value=response('final restaurant image')), \
              patch.object(comfy_engine.comfyui_api,'queue_prompt',return_value={'prompt_id':'daily-prompt-test'}):
-            result=client.post('/api/profiles/michal/comfy/generate',json={'user_brief':'Pasta at dinner','format':'square'})
+            result=client.post(endpoint,json={'user_brief':'Pasta at dinner','format':'square'})
         assert result.status_code==200,result.text
         with SessionLocal() as session:
             rows=session.scalars(select(AuditEvent).where(AuditEvent.entity_id=='daily-prompt-test')).all()
@@ -156,5 +181,12 @@ def test_normal_api_rejects_raw_prompt_bypass_and_stores_metadata(monkeypatch):
             assert detail['final_positive_prompt']=='final restaurant image'
             assert detail['prompt_agent_model']=='local'
             assert detail['context_sources']==['user_brief']
-            for row in rows: session.delete(row)
+            for row in rows:
+                session.delete(row)
+            policy = session.get(ProfilePolicy, profile_id)
+            if policy:
+                session.delete(policy)
+            profile = session.get(Profile, profile_id)
+            if profile:
+                session.delete(profile)
             session.commit()
