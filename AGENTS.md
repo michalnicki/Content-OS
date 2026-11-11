@@ -113,6 +113,21 @@ Future video pipelines may use one separately approved fixed workflow per produc
 
 ## UI rules
 
+### UI Rewrite V2 — precedence rule
+
+For UI rewrite work, read these files before modifying frontend presentation:
+- `docs/ui/UI_REWRITE_SPEC_V2.md`
+- `docs/ui/UI_REWRITE_AGENT_CONTRACT.md`
+- `docs/ui/UI_REFERENCE_MANIFEST.md`
+- `docs/ui/UI_IMPLEMENTATION_PLAN.md`
+- `docs/ui/UI_ACCEPTANCE_CHECKLIST.md`
+
+These documents contain later explicit product decisions and supersede older UI-only guidance where they conflict, including the previous Tinder/swipe Review interaction and older navigation/visual-layout assumptions.
+
+They do NOT supersede Human Review as the approval boundary, publishing safety, tenant/profile isolation, provider write restrictions, provenance/identity rules, or canonical backend architecture.
+
+During this rewrite Codex is an implementer, not a product designer. Approved screen direction is frozen. Do not substitute layouts, reintroduce rejected variants, hardcode the mockup palette, add adjacent dashboards/cards, or create another CSS override layer.
+
 Review is the primary human touchpoint.
 Main navigation:
 - Review

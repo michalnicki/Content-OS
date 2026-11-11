@@ -1,0 +1,73 @@
+/* UI Rewrite V2 foundations. Semantic tokens bridge current themes to the new shell. */
+:root{
+  --surface-app:var(--bg,#0d0e10);
+  --surface-panel:var(--panel,#15171a);
+  --surface-raised:var(--panel2,#1b1d21);
+  --surface-hover:color-mix(in srgb,var(--surface-raised) 82%,var(--text-primary) 18%);
+  --surface-selected:var(--accent-faint,color-mix(in srgb,var(--action-primary) 8%,transparent));
+  --text-primary:var(--text,#f4f1ee);
+  --text-secondary:color-mix(in srgb,var(--text-primary) 74%,var(--surface-app));
+  --text-muted:var(--muted,#96918d);
+  --border-default:var(--line,#2b2e33);
+  --border-strong:color-mix(in srgb,var(--border-default) 58%,var(--text-primary));
+  --action-primary:var(--accent,#f2a06f);
+  --action-primary-hover:var(--accent-strong,var(--accent,#f2a06f));
+  --action-on-primary:var(--accent-ink,#21120b);
+  --state-success:var(--ok,#78d6a3);
+  --state-warning:#d6b46a;
+  --state-danger:var(--danger,#e88282);
+  --state-info:var(--secondary-accent,#9caed0);
+  --focus-ring:color-mix(in srgb,var(--action-primary) 72%,white);
+  --space-1:.25rem;
+  --space-2:.5rem;
+  --space-3:.75rem;
+  --space-4:1rem;
+  --space-5:1.25rem;
+  --space-6:1.5rem;
+  --space-8:2rem;
+  --radius-sm:.5rem;
+  --radius-md:.75rem;
+  --radius-lg:1rem;
+  --font-meta:.75rem;
+  --font-control:.875rem;
+  --font-body:.9375rem;
+  --font-title:1.5rem;
+  --shadow-raised:0 1rem 3rem color-mix(in srgb,var(--surface-app) 72%,transparent);
+}
+
+.app-shell{
+  color:var(--text-primary);
+  font:400 var(--font-body)/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+
+.app-shell :where(button,input,select,textarea){font:inherit}
+.app-shell :where(button,a,input,select,textarea,summary):focus-visible{
+  outline:2px solid var(--focus-ring);
+  outline-offset:2px;
+}
+.app-shell :where(button,select,input,textarea){min-height:2.25rem}
+.app-shell :where(button,[role="button"],summary){touch-action:manipulation}
+
+.ui-surface{
+  background:var(--surface-panel);
+  border:1px solid var(--border-default);
+  border-radius:var(--radius-lg);
+}
+.ui-label{
+  color:var(--text-muted);
+  font-size:var(--font-meta);
+  font-weight:650;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+}
+.ui-icon-button{
+  display:grid;
+  width:2.25rem;
+  min-width:2.25rem;
+  place-items:center;
+  padding:0;
+}
+
+@media(max-width:850px){
+  .app-shell :where(button,select,input){min-height:2.75rem}
+}

@@ -172,6 +172,8 @@ But Drive is **not** the source of truth for workflow state. Content OS owns lif
 
 ## 6. Review becomes a continuously fed decision queue
 
+> UI amendment (2026-11-11): the Human Review boundary remains binding, but the previously described Tinder/swipe interaction is superseded by the approved focused-preview + persistent-queue Review design in `docs/ui/UI_REWRITE_SPEC_V2.md`.
+
 Review should evolve into the “Tinder” model already agreed:
 
 - one large content candidate at a time;

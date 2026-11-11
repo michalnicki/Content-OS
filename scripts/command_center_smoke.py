@@ -33,11 +33,12 @@ with SessionLocal() as db:
         page.on('console',lambda message:errors.append(message.text) if message.type=='error' and not expected_failure[0] else None)
         page.goto(base,wait_until='networkidle')
         if width==1440:
-            page.locator('#operatorDevQuick input').check()
+            page.locator('[data-view="settings"][data-system-entry="overview"]').click()
+            page.locator('#operatorUiSettings [data-operator-dev-toggle]').check()
         else:
             page.locator('#mobileMoreBtn').click()
-            page.locator('#mobileMorePanel [data-operator-dev-toggle]').check()
-            page.locator('#mobileMorePanel [data-mobile-close]').click()
+            page.locator('#mobileMorePanel [data-system-entry="overview"]').click()
+            page.locator('#operatorUiSettings [data-operator-dev-toggle]').check()
         pending=[]
         page.route('**/command-center',lambda route:pending.append(route))
         page.locator('.nav[data-view="command"]:visible').click()
