@@ -211,6 +211,30 @@ Local Windows remains the production environment for:
 - large media archive
 - final GPU E2E tests
 
+## Codex checkpoint persistence — binding rule
+
+Codex usage is limited and a session can stop immediately when the usage limit is reached. Therefore GitHub is the durable checkpoint boundary for substantial multi-step work.
+
+For any task with multiple implementation checkpoints:
+1. finish one checkpoint;
+2. run the smallest relevant local validation for that checkpoint;
+3. commit the coherent checkpoint;
+4. **push the branch immediately**;
+5. verify the pushed branch contains the checkpoint;
+6. only then continue to the next checkpoint.
+
+Do not wait until the end of a long Codex session to push all work.
+
+If the next checkpoint begins, the previous checkpoint must already exist on GitHub unless a concrete connectivity/tool failure prevents pushing. In that case stop and report the persistence blocker instead of continuing to accumulate unpushed work.
+
+If the usage limit interrupts work:
+- do not reset/discard/regenerate the workspace;
+- inspect local commits and working tree first;
+- push all completed coherent commits immediately when access resumes;
+- preserve interrupted work with a clearly labelled WIP commit when necessary before continuing.
+
+This rule applies to UI waves, backend milestones, integrations, migrations and other substantial Content OS tasks.
+
 ## Required validation before finishing
 
 Run:
