@@ -1,0 +1,117 @@
+# Content OS UI Rewrite — Implementation Plan
+
+Status: approved implementation sequence
+
+## Strategy
+
+Replace the presentation system incrementally while preserving current backend/domain behavior.
+
+Do **not** attempt a one-PR rewrite and do **not** delete all legacy CSS before replacement surfaces exist.
+
+Each PR should remain cohesive. If a normal slice exceeds roughly 500–700 changed lines or 8–10 files, verify scope before continuing.
+
+## Phase 0 — Contract landing
+
+Docs/reference-only commit:
+- add `UI_REWRITE_SPEC_V2.md`;
+- add Agent Contract;
+- add selected references;
+- add manifest/acceptance plan;
+- update `AGENTS.md` with the UI rewrite precedence block;
+- mark older UI guidance as superseded where it conflicts.
+
+No product code.
+
+## Phase 1 — UI foundations + App Shell
+
+Scope:
+- semantic tokens;
+- base typography/spacing/focus rules;
+- minimal primitive set needed by shell;
+- AppShell/nav/workspace/profile hierarchy;
+- responsive desktop/mobile shell;
+- theme-token wiring.
+
+Do not redesign feature bodies yet.
+Do not add another override stylesheet on top of legacy CSS.
+Do not migrate frontend frameworks.
+
+Acceptance: shell works with existing views, desktop/mobile, theme switcher, no duplicate nav.
+
+## Phase 2 — Command Center
+
+Implement A + D direction over real Content Run APIs/state.
+
+No fake KPI cards. No new orchestration engine.
+
+## Phase 3 — Content Run
+
+Implement B + D direction:
+- pipeline/progress;
+- outputs/results;
+- parameters/logs/files/diagnostics tabs.
+
+Strictly no scheduling/publishing/post editor.
+
+## Phase 4 — Review
+
+Implement A + B focused preview + queue.
+
+This phase explicitly replaces the older swipe/Tinder interaction while preserving Review as approval boundary.
+
+## Phase 5 — Library
+
+Implement A + B visual grid + dense browser, then retire Library-specific legacy styling.
+
+## Phase 6 — Calendar / Planner
+
+Implement B + D visual calendar + backlog planning.
+
+## Phase 7 — Brand
+
+Implement B only. No stats/KPIs/activity analytics.
+
+## Phase 8 — Integrations
+
+Implement A hub, then C detail surface.
+Preserve OAuth/provider safety and tenant isolation.
+
+## Phase 9 — Settings
+
+Implement A + D category settings + Basic/Advanced separation.
+Move diagnostics/developer controls out of normal feature surfaces where possible without changing backend contracts.
+
+## Phase 10 — Analytics
+
+Implement A + B overview + content-performance drilldown.
+
+## Phase 11 — Legacy retirement
+
+After all migrated surfaces no longer consume legacy layers:
+- remove dead styles/components;
+- remove obsolete override sheets;
+- reduce/retire `!important` debt rather than replacing it;
+- update stale UI tests;
+- verify no legacy selector changes new screens.
+
+## Phase 12 — Theme round
+
+Only after layout/system is stable:
+- prepare multiple coherent theme directions;
+- choose final default/theme set;
+- implement theme tokens without changing screen layouts.
+
+## PR workflow
+
+For every phase:
+1. branch from `dev`;
+2. inspect current repo state and relevant docs;
+3. implement only the phase;
+4. run targeted checks locally/preview;
+5. run `bash scripts/codex_check.sh`;
+6. for UI run `bash scripts/codex_preview.sh` and `python scripts/ui_smoke.py`;
+7. inspect 1440px+ desktop and ~390px mobile;
+8. capture screenshots;
+9. compare against selected reference hierarchy;
+10. push and use CI as final validation;
+11. do not merge red CI unless user explicitly accepts an unrelated failure.
