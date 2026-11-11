@@ -16,7 +16,7 @@ from typing import Any
 import httpx
 from PIL import Image, ImageOps, ImageStat, ImageFilter, UnidentifiedImageError, __version__ as PILLOW_VERSION
 
-from . import google_drive_api
+from . import google_drive_api, lmstudio_chat
 
 
 def resolve_image(asset) -> Path:
@@ -126,9 +126,9 @@ def vision_quality(path: Path, profile_description: str = "", *, evaluation_cont
         "store": False,
     }
     try:
-        response = httpx.post(
+        response = lmstudio_chat.post_native_chat(
             native_base + "/api/v1/chat",
-            json=payload,
+            payload=payload,
             headers=headers,
             timeout=90,
         )
