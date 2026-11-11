@@ -128,23 +128,16 @@ They do NOT supersede Human Review as the approval boundary, publishing safety, 
 
 During this rewrite Codex is an implementer, not a product designer. Approved screen direction is frozen. Do not substitute layouts, reintroduce rejected variants, hardcode the mockup palette, add adjacent dashboards/cards, or create another CSS override layer.
 
-Review is the primary human touchpoint.
-Main navigation:
-- Review
-- Calendar
-- Library
-- Analytics
-- Ads
-- System
+Review remains the primary human approval boundary.
 
-UI direction:
-- dark graphite base
-- pastel accents
-- Soft Ember default
-- modern creative-production tool, not cyberpunk / neon / glassmorphism AI slop
-- media-first layouts
-- persistent loading / waiting / error / ready states
-- no blank screens that leave the operator guessing
+Current UI information architecture, screen composition, theme direction and migration rules are canonical in `docs/ui/UI_REWRITE_SPEC_V2.md` and related screen reference files. Do not duplicate or reinterpret those details here.
+
+General UI invariants:
+- modern commercial creative-production product;
+- media-first where the task is media-heavy;
+- persistent loading / waiting / blocked / error / ready states;
+- no blank screens that leave the operator guessing;
+- normal operators see product decisions and outcomes, while raw diagnostics stay in Advanced/Developer surfaces.
 
 When modifying UI:
 1. Start the app.
