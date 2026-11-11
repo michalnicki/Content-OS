@@ -3,7 +3,7 @@
 > Superseded for current UI rewrite layout/interaction decisions by `docs/ui/UI_REWRITE_SPEC_V2.md` (2026-11-11). Retained as historical product context.
 
 Updated: 2026-10-31
-Status: active implementation plan
+Status: historical product context; not canonical for current UI implementation
 Branch: ui-v1-product-foundation
 
 ## Product principle
