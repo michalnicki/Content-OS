@@ -20,10 +20,10 @@ The prompt instructs Codex to read this package, copy the canonical documentatio
 - `docs/ui/UI_IMPLEMENTATION_PLAN.md` — phased migration/PR plan.
 - `docs/ui/UI_ACCEPTANCE_CHECKLIST.md` — desktop/mobile rendered acceptance criteria.
 - `docs/ui/AGENTS_UI_REWRITE_PATCH.md` — precedence section to add to root `AGENTS.md` when implementation begins.
-- `docs/ui/references/selected/` — **only approved visual references**.
+- `docs/ui/UI_REFERENCE_MANIFEST.md` — freezes the exact approved visual selections (A/B/C/D). Raster boards remain handoff artifacts and are not required for Phase 1.
 
 ## Important
 
-The selected reference images contain only the directions explicitly approved by the product owner. Do not infer layout ideas from older generated alternatives.
+The manifest contains only directions explicitly approved by the product owner. Do not infer layout ideas from older generated alternatives.
 
 The palette shown in references is not frozen. Theme/palette selection remains a separate decision. Structure, hierarchy and interaction direction are normative.
