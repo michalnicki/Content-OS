@@ -42,11 +42,14 @@ function renderReviewDeck(feed){
   const notice=document.querySelector('#reviewDecisionNotice');
   if(notice&&notice.dataset.profile!==state.profileId){notice.hidden=true;notice.textContent='';}
   reviewPublishing=!!feed.publishing_enabled;
+  const current=activeGroup(),currentKey=current?(current.manual_post_id?'post-'+current.manual_post_id:'slot-'+current.slot_id):null;
   const groups=Array.isArray(feed)?feed:feed.items||[];
   reviewItems=groups.filter(g=>g.options?.length);
   reviewRemaining=Array.isArray(feed)?groups.length:feed.remaining;
   if(feed.last_decision)decisionNotice(feed.last_decision);
-  reviewPosition=0;optionPosition=0;mediaPosition=0;reviewEditing=false;renderCurrentReview();
+  const preserved=currentKey?reviewItems.findIndex(g=>(g.manual_post_id?'post-'+g.manual_post_id:'slot-'+g.slot_id)===currentKey):-1;
+  if(preserved>=0)reviewPosition=preserved;else{reviewPosition=0;optionPosition=0;mediaPosition=0;reviewEditing=false;}
+  renderCurrentReview();
 }
 function setReviewBusy(value){
   reviewBusy=value;
@@ -62,7 +65,11 @@ function renderCurrentReview(){
   if(reviewPosition>=reviewItems.length)reviewPosition=0;
   const group=activeGroup(),option=activeOption();
   if(!group||!option){root.innerHTML='<div class="review-empty">Brak poprawnej opcji Review.</div>';return;}
-  const progress=((reviewPosition+1)/reviewItems.length)*100;
+  const queue=reviewItems.map((item,index)=>{
+    const selected=index===reviewPosition,first=item.options?.[0]?.assets?.[0],thumb=first?'<img src="'+first.preview_url+'" alt="">':'<span class="review-queue-empty">'+(index+1)+'</span>';
+    return '<button type="button" class="review-queue-item '+(selected?'active':'')+'" onclick="selectReviewGroup('+index+')" aria-current="'+selected+'">'+
+      '<span class="review-queue-thumb">'+thumb+'</span><span class="review-queue-copy"><strong>'+esc(item.theme||item.options?.[0]?.caption||'Bez tematu')+'</strong><small>'+esc(item.profile_name||item.profile_id||state.profileId)+' · '+esc(item.format||'post')+'</small></span></button>';
+  }).join('');
   const variants=group.options.length>1?group.options.map((x,i)=>{
     const first=(x.assets||[])[0];
     const visual=first?'<img src="'+first.preview_url+'" alt="">':'<span class="variant-empty">'+(i+1)+'</span>';
@@ -74,42 +81,18 @@ function renderCurrentReview(){
   }).join(''):'';
   const when=fmtDate(group.scheduled_for);
   const optionRationale=option.rationale?'<div class="review-ai-note"><span>Dlaczego ten wariant</span><p>'+esc(option.rationale)+'</p></div>':'';
-  root.innerHTML=
-    '<div class="review-deck">'+
-      '<article class="review-card '+(reviewEditing?'review-editing':'')+'" id="activeReviewCard">'+
-        '<div class="review-progress"><span style="width:'+progress+'%"></span></div>'+
-        '<div class="review-card-layout">'+
-          '<div class="review-visual-column">'+reviewMedia(option)+'</div>'+
-          '<div class="review-info-column">'+
-            '<div class="review-card-body">'+
-              '<div class="review-card-head"><div class="review-card-title">'+
-                '<span class="eyebrow">PROPOZYCJA '+(reviewPosition+1)+' / '+reviewRemaining+'</span>'+
-                '<p class="review-provenance">'+esc(group.profile_name||group.profile_id||state.profileId)+' · '+esc(group.origin==='content_run'?'Content Run #'+group.session_id:group.origin==='manual'?'Utworzono ręcznie':'Sesja #'+group.session_id)+'</p>'+
-                '<h3>'+esc(group.theme||"Bez tematu")+'</h3>'+
-                '<span>'+esc(group.platform||"instagram")+' · '+esc(group.format||"photo")+' · '+esc(group.content_tier||"STANDARD")+' · '+esc(when)+'</span>'+
-              '</div><span class="pill">'+(option.score==null?'Ocena ręczna':'QA '+Math.round(option.score*100)+'/100')+'</span></div>'+
-              (group.options.length>1?'<div class="review-variants"><div class="review-subhead"><span>Warianty</span><small>'+group.options.length+' propozycje</small></div>'+variants+'</div>':'')+
-              '<div class="review-subhead"><span>Copy</span><button type="button" class="review-copy-assist" onclick="openCopyChat()">Warianty AI</button></div>'+
-              '<div class="review-copy">'+esc(option.caption||"Brak copy")+'</div>'+
-              '<textarea id="reviewCopyEditor" class="review-copy-editor" maxlength="20000">'+esc(option.caption||"")+'</textarea>'+
-              optionRationale+
-              '<div class="review-context"><span>'+esc(group.objective||"")+'</span><span>'+esc(group.rationale||"")+'</span></div>'+
-            '</div>'+
-          '</div>'+
-        '</div>'+
-        '<div class="review-actions-bar">'+
-          '<button class="review-action decline" onclick="declineCurrent()">✕ Odrzuć</button>'+
-          '<button class="review-action edit" onclick="editCurrentCopy()">✎ Edytuj copy</button>'+
-          '<button class="review-action cancel" onclick="cancelCurrentEdit()">Anuluj</button>'+
-          '<button class="review-action save" onclick="saveCurrentCopy()">Zapisz copy</button>'+
-          '<button class="review-action approve" onclick="approveCurrent()">✓ Akceptuj</button>'+
-        '</div>'+
-      '</article>'+
-      '<p class="review-shortcuts">Akceptacja zapisuje post i termin. Publikacja zależy od uprawnień profilu.</p>'+
-      '<div class="review-shortcuts">← odrzuć · E edytuj · → akceptuj · przesuń materiał strzałkami na karuzeli</div>'+
-    '</div>';
+  root.innerHTML='<div class="review-workspace">'+
+    '<aside class="review-queue-panel"><header><div><span class="ui-label">KOLEJKA</span><h3>'+reviewRemaining+' do decyzji</h3></div><span>'+(reviewPosition+1)+' / '+reviewItems.length+'</span></header><div class="review-queue-list">'+queue+'</div></aside>'+
+    '<article class="review-card '+(reviewEditing?'review-editing':'')+'" id="activeReviewCard">'+
+      '<div class="review-visual-column">'+reviewMedia(option)+'</div>'+
+      '<aside class="review-inspector"><div class="review-card-body">'+
+        '<div class="review-card-head"><div class="review-card-title"><span class="eyebrow">WYBRANA PROPOZYCJA</span><p class="review-provenance">'+esc(group.profile_name||group.profile_id||state.profileId)+' · '+esc(group.origin==='content_run'?'Content Run #'+group.session_id:group.origin==='manual'?'Utworzono ręcznie':'Sesja #'+group.session_id)+'</p><h3>'+esc(group.theme||"Bez tematu")+'</h3><span>'+esc(group.platform||"instagram")+' · '+esc(group.format||"photo")+' · '+esc(group.content_tier||"STANDARD")+' · '+esc(when)+'</span></div><span class="pill">'+(option.score==null?'Ocena ręczna':'QA '+Math.round(option.score*100)+'/100')+'</span></div>'+
+        (group.options.length>1?'<div class="review-variants"><div class="review-subhead"><span>Warianty</span><small>'+group.options.length+' propozycje</small></div>'+variants+'</div>':'')+
+        '<div class="review-subhead"><span>Copy</span><button type="button" class="review-copy-assist" onclick="openCopyChat()">Warianty AI</button></div><div class="review-copy">'+esc(option.caption||"Brak copy")+'</div><textarea id="reviewCopyEditor" class="review-copy-editor" maxlength="20000">'+esc(option.caption||"")+'</textarea>'+optionRationale+'<div class="review-context"><span>'+esc(group.objective||"")+'</span><span>'+esc(group.rationale||"")+'</span></div></div>'+
+        '<div class="review-actions-bar"><button class="review-action decline" onclick="declineCurrent()">Odrzuć</button><button class="review-action edit" onclick="editCurrentCopy()">Poproś o zmiany / edytuj</button><button class="review-action cancel" onclick="cancelCurrentEdit()">Anuluj</button><button class="review-action save" onclick="saveCurrentCopy()">Zapisz zmiany</button><button class="review-action approve" onclick="approveCurrent()">Akceptuj</button></div><p class="review-decision-boundary">Akceptacja tworzy trwały obiekt wewnętrzny. Publikacja nadal zależy od polityki profilu.</p>'+
+      '</aside></article></div>';
   if(reviewEditing){
-    requestAnimationFrame(()=>{const editor=document.querySelector('#reviewCopyEditor');if(editor){editor.focus();editor.setSelectionRange(editor.value.length,editor.value.length);}});
+    requestAnimationFrame(()=>setTimeout(()=>{const editor=document.querySelector('#reviewCopyEditor');if(editor){editor.focus();editor.setSelectionRange(editor.value.length,editor.value.length);}},0));
   }
 }
 function renderReviewSystemState(){
@@ -138,9 +121,10 @@ function renderReviewSystemState(){
   if(coverage>=21){
     return '<div class="review-deck"><article class="review-state-card covered"><div class="state-orbit ok">✓</div><span class="eyebrow">WSZYSTKO POD KONTROLĄ</span><h3>Nic nie czeka na decyzję</h3><p>Kalendarz ma obecnie około '+coverage+' dni pokrycia. Gdy pojawią się nowe propozycje, zobaczysz je dokładnie tutaj.</p><div class="review-state-foot">'+assets.length+' materiałów w bibliotece</div></article></div>';
   }
-  return '<div class="review-deck"><article class="review-state-card idle"><div class="state-orbit muted">···</div><span class="eyebrow">KOLEJKA REVIEW</span><h3>Brak kandydatów do decyzji</h3><p>W tej chwili nie ma gotowej propozycji do swipe’a. Produkcja kandydatów i docelowy endless Review będą działały niezależnie od samego pokrycia kalendarza.</p><button class="button primary" onclick="buildCalendarNow()">Uruchom produkcję kandydatów</button></article></div>';
+  return '<div class="review-deck"><article class="review-state-card idle"><div class="state-orbit muted">···</div><span class="eyebrow">KOLEJKA REVIEW</span><h3>Brak kandydatów do decyzji</h3><p>W tej chwili żaden gotowy materiał nie czeka na kontrolę. Nowe propozycje pojawią się tutaj po przejściu produkcji i QA.</p><button class="button primary" onclick="buildCalendarNow()">Uruchom produkcję kandydatów</button></article></div>';
 }
 
+function selectReviewGroup(index){reviewPosition=index;optionPosition=0;mediaPosition=0;reviewEditing=false;renderCurrentReview();}
 function selectReviewOption(index){
   optionPosition=index;mediaPosition=0;reviewEditing=false;renderCurrentReview();
 }
@@ -400,8 +384,6 @@ document.addEventListener('keydown',e=>{
     if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&reviewEditing){e.preventDefault();saveCurrentCopy();}
     return;
   }
-  if(e.key==='ArrowLeft'){e.preventDefault();declineCurrent();}
-  if(e.key==='ArrowRight'){e.preventDefault();approveCurrent();}
   if(e.key.toLowerCase()==='e'){e.preventDefault();editCurrentCopy();}
   if(['1','2','3'].includes(e.key)){
     const i=Number(e.key)-1;
