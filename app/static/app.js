@@ -395,7 +395,7 @@ function switchView(name){
   $$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name&&(name!=='settings'||!n.dataset.systemEntry||n.dataset.systemEntry===systemEntry)));
   $$('.view').forEach(v=>v.classList.remove('active'));
   $(`#${name}View`)?.classList.add('active');
-  const titles={command:'Command Center',campaigns:'Campaigns',dashboard:'Review',calendar:'Terminarz',library:'Biblioteka',creative:'Creative Studio',video:'Video Studio',analytics:'Analityka',brand:'Brand',ads:'Ads / Funnel',settings:'System',content:'Produkcja',chat:'AI Chat'};
+  const titles={command:'Command Center',campaigns:'Campaigns',dashboard:'Review',calendar:'Terminarz',library:'Biblioteka',creative:'Creative Studio',video:'Video Studio',analytics:'Analityka',brand:'Brand',ads:'Ads / Funnel',settings:'System',content:'Content Run',chat:'AI Chat'};
   $('#viewTitle').textContent=titles[name]||name;
   $$('.view-actions').forEach(x=>x.classList.toggle('active',x.dataset.forView===name));
   if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');
@@ -684,9 +684,11 @@ function renderPipelineSessions(){
 }
 
 function renderContent(){
+  const root=$('#contentTable');
+  if(!root)return;
   const humanStatus=s=>({PUBLISH_UNKNOWN:'Wymaga synchronizacji',UNKNOWN:'Wymaga synchronizacji',PUBLISHED:'Opublikowany',SCHEDULED:'Zaplanowany',APPROVED:'Zatwierdzony',REJECTED:'Odrzucony',DRAFT:'Szkic'}[String(s||'').toUpperCase()]||s||'—');
   const rows=state.posts.map(p=>`<tr><td>${p.id}</td><td>${esc(p.title)}</td><td>${p.format}</td><td>${esc(p.category)}</td><td data-raw-status="${esc(p.status)}">${esc(humanStatus(p.status))}</td><td>${fmtDate(p.publish_at)}</td><td>${p.platforms.join(', ')}</td></tr>`).join('');
-  $('#contentTable').innerHTML=`<table><thead><tr><th>ID</th><th>Treść</th><th>Format</th><th>Kategoria</th><th>Status</th><th>Publikacja</th><th>Platformy</th></tr></thead><tbody>${rows||'<tr><td colspan="7">Brak postów</td></tr>'}</tbody></table>`;
+  root.innerHTML=`<table><thead><tr><th>ID</th><th>Treść</th><th>Format</th><th>Kategoria</th><th>Status</th><th>Publikacja</th><th>Platformy</th></tr></thead><tbody>${rows||'<tr><td colspan="7">Brak postów</td></tr>'}</tbody></table>`;
 }
 function renderCalendar(){
   const list=[...state.posts].filter(p=>p.publish_at).sort((a,b)=>new Date(a.publish_at)-new Date(b.publish_at));

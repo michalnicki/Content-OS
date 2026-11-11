@@ -4,6 +4,232 @@ const productionNext={DRAFT:'Dopracuj treść i przekaż do akceptacji.',READY_F
 let productionItems=[];
 let productionBusy=false;
 let productionLoadVersion=0;
+
+let contentRunItems=[];
+let selectedContentRunId=null;
+let selectedContentRunTab='outputs';
+
+const contentRunStatusLabels={
+  NEW:'Nowe',
+  QUEUED:'W kolejce',
+  RUNNING:'W toku',
+  PAUSED:'Wstrzymane',
+  DONE:'Zako\u0144czone',
+  ERROR:'B\u0142\u0105d',
+  WAITING_FOR_HUMAN:'Czeka na cz\u0142owieka',
+  CANCELLED:'Anulowane'
+};
+
+function contentRunStatus(status){
+  return contentRunStatusLabels[String(status||'').toUpperCase()]||status||'?';
+}
+
+function contentRunStage(stage){
+  return {
+    STRATEGY:'Strategia',
+    ARTIFACT_PLAN:'Planowanie artefakt\u00f3w',
+    HUMAN_PRODUCTION:'Produkcja',
+    BLOCKED:'Zablokowane',
+    CANCELLED:'Anulowane',
+    REVIEW:'Review'
+  }[String(stage||'').toUpperCase()]||stage||'\u2014';
+}
+
+function contentRunProgressValue(run){
+  const jobs=run.jobs||[];
+  if(String(run.status||'').toUpperCase()==='DONE')return 100;
+
+  if(!jobs.length){
+    return run.artifact_count&&run.requested_count
+      ? Math.min(100,Math.round((run.artifact_count/run.requested_count)*100))
+      : 0;
+  }
+
+  const terminal=jobs.filter(job=>
+    ['DONE','FAILED','CANCELLED'].includes(String(job.status||'').toUpperCase())
+  ).length;
+
+  return Math.round((terminal/jobs.length)*100);
+}
+
+function contentRunArtifacts(run){
+  const ids=new Set(run.production_artifact_ids||[]);
+  return productionItems.filter(item=>ids.has(item.id));
+}
+
+function renderContentRunList(){
+  const root=document.querySelector('#productionRuns');
+  if(!root)return;
+
+  if(!contentRunItems.length){
+    selectedContentRunId=null;
+    root.innerHTML='<div class="content-run-empty">Brak Content Run\u00f3w dla tego profilu.</div>';
+    renderContentRunDetail(null);
+    return;
+  }
+
+  if(!contentRunItems.some(run=>run.id===selectedContentRunId)){
+    selectedContentRunId=contentRunItems[0].id;
+  }
+
+  root.innerHTML=contentRunItems.map(run=>{
+    const selected=run.id===selectedContentRunId?' selected':'';
+    const progress=contentRunProgressValue(run);
+
+    return '<button type="button" class="content-run-list-item'+selected+'" data-content-run-id="'+run.id+'">'+
+      '<span class="content-run-list-top"><strong>Run #'+run.id+'</strong><span>'+esc(contentRunStatus(run.status))+'</span></span>'+
+      '<span class="content-run-list-brief">'+esc(run.brief||'Bez opisu')+'</span>'+
+      '<span class="content-run-list-meta">'+
+        esc(contentRunStage(run.current_stage))+' ? '+progress+'% ? '+
+        (run.artifact_count||0)+'/'+(run.requested_count||0)+' wynik\u00f3w'+
+      '</span>'+
+    '</button>';
+  }).join('');
+
+  renderContentRunDetail(
+    contentRunItems.find(run=>run.id===selectedContentRunId)
+  );
+}
+
+function renderContentRunTab(run){
+  const root=document.querySelector('#contentRunTabContent');
+  if(!root||!run)return;
+
+  const artifacts=contentRunArtifacts(run);
+
+  if(selectedContentRunTab==='outputs'){
+    root.innerHTML=artifacts.length
+      ? '<div class="content-run-output-grid">'+artifacts.map(a=>
+          '<article class="content-run-output-card">'+
+            '<span>'+esc(a.artifact_type)+'</span>'+
+            '<h4>'+esc(a.title)+'</h4>'+
+            '<p>'+esc(productionLabels[a.status]||a.status)+' ? '+(a.assets||[]).length+' plik\u00f3w</p>'+
+          '</article>'
+        ).join('')+'</div>'
+      : '<div class="content-run-empty">Ten run nie ma jeszcze gotowych artefakt\u00f3w.</div>';
+    return;
+  }
+
+  if(selectedContentRunTab==='files'){
+    const files=[];
+
+    artifacts.forEach(a=>(a.assets||[]).forEach(asset=>{
+      if(!files.some(row=>row.id===asset.id))files.push(asset);
+    }));
+
+    root.innerHTML=files.length
+      ? '<div class="content-run-file-grid">'+files.map(asset=>
+          '<article class="content-run-file-card">'+
+            (asset.media_type==='image'
+              ? '<img src="/api/assets/'+asset.id+'/preview" alt="">'
+              : '')+
+            '<div><strong>'+esc(asset.filename)+'</strong><span>'+esc(asset.media_type||'plik')+'</span></div>'+
+          '</article>'
+        ).join('')+'</div>'
+      : '<div class="content-run-empty">Brak plik\u00f3w przypisanych do wynik\u00f3w tego runa.</div>';
+    return;
+  }
+
+  if(selectedContentRunTab==='parameters'){
+    const identity=run.identity_selection;
+
+    root.innerHTML=
+      '<dl class="content-run-parameters">'+
+        '<div><dt>Brief</dt><dd>'+esc(run.brief||'?')+'</dd></div>'+
+        '<div><dt>Typ wyniku</dt><dd>'+esc(run.output_type||'?')+'</dd></div>'+
+        '<div><dt>Profil</dt><dd>'+esc((run.target_profile_ids||[]).join(', ')||'?')+'</dd></div>'+
+        '<div><dt>Oczekiwana liczba</dt><dd>'+esc(run.requested_count??'?')+'</dd></div>'+
+        '<div><dt>Utworzono</dt><dd>'+esc(fmtDate(run.created_at))+'</dd></div>'+
+        '<div><dt>Ostatnia zmiana</dt><dd>'+esc(fmtDate(run.updated_at))+'</dd></div>'+
+        '<div><dt>Identity</dt><dd>'+(identity?'Przypi\u0119ta do runa':'Brak')+'</dd></div>'+
+      '</dl>';
+    return;
+  }
+
+  const errors=run.errors||[];
+  const jobs=run.jobs||[];
+
+  root.innerHTML=
+    '<div class="content-run-diagnostics">'+
+      '<section><h4>Etapy wykonania</h4>'+
+        (jobs.length
+          ? '<div class="content-run-job-list">'+jobs.map(job=>
+              '<div><span>'+esc(contentRunStage(job.type))+'</span>'+
+              '<strong>'+esc(job.status)+'</strong>'+
+              '<small class="developer-only">Job #'+job.id+'</small></div>'
+            ).join('')+'</div>'
+          : '<p>Brak danych o jobach.</p>')+
+      '</section>'+
+      '<section><h4>B\u0142\u0119dy</h4>'+
+        (errors.length
+          ? errors.map(error=>
+              '<p class="production-blocker">'+
+              esc(error.error||error.detail||'Nieznany b??d')+
+              '</p>'
+            ).join('')
+          : '<p>Brak zg\u0142oszonych b\u0142\u0119d\u00f3w.</p>')+
+      '</section>'+
+    '</div>';
+}
+
+function renderContentRunDetail(run){
+  const detail=document.querySelector('#contentRunDetail');
+  const progress=document.querySelector('#contentRunProgress');
+  const tabs=document.querySelector('#contentRunTabs');
+  const tabContent=document.querySelector('#contentRunTabContent');
+
+  if(!detail||!progress||!tabs||!tabContent)return;
+
+  if(!run){
+    detail.className='content-run-detail-empty';
+    detail.innerHTML=
+      '<span class="eyebrow">EXECUTION DETAIL</span>'+
+      '<h3>Brak Content Run</h3>'+
+      '<p>Utw\u00f3rz nowe zlecenie, aby zobaczy\u0107 jego przebieg.</p>';
+
+    progress.hidden=true;
+    tabs.hidden=true;
+    tabContent.hidden=true;
+    return;
+  }
+
+  const value=contentRunProgressValue(run);
+
+  detail.className='content-run-detail-head';
+  detail.innerHTML=
+    '<div>'+
+      '<span class="eyebrow">CONTENT RUN #'+run.id+'</span>'+
+      '<h3>'+esc(run.brief||'Content Run')+'</h3>'+
+      '<p>'+esc(contentRunStatus(run.status))+
+      ' · aktualny etap: '+esc(contentRunStage(run.current_stage))+'</p>'+
+    '</div>'+
+    '<span class="content-run-status">'+esc(contentRunStatus(run.status))+'</span>';
+
+  progress.hidden=false;
+  progress.innerHTML=
+    '<div class="content-run-progress-head">'+
+      '<strong>Post\u0119p wykonania</strong><span>'+value+'%</span>'+
+    '</div>'+
+    '<div class="content-run-progress-track"><span style="width:'+value+'%"></span></div>'+
+    '<div class="content-run-progress-stats">'+
+      '<span><strong>'+(run.artifact_count||0)+'</strong> wynik\u00f3w</span>'+
+      '<span><strong>'+(run.gap_count||0)+'</strong> brak\u00f3w</span>'+
+      '<span><strong>'+(run.errors||[]).length+'</strong> b\u0142\u0119d\u00f3w</span>'+
+    '</div>';
+
+  tabs.hidden=false;
+  tabContent.hidden=false;
+
+  tabs.querySelectorAll('[data-content-run-tab]').forEach(btn=>{
+    btn.classList.toggle(
+      'active',
+      btn.dataset.contentRunTab===selectedContentRunTab
+    );
+  });
+
+  renderContentRunTab(run);
+}
+
 function productionMessage(message){const root=document.querySelector('#productionMessage');if(root)root.textContent=message;}
 async function loadProduction(force=false){
   const profileId=state.profileId;
@@ -17,8 +243,11 @@ async function loadProduction(force=false){
     const openIds=!force&&root.dataset.profileId===profileId?[...root.querySelectorAll('details[open]')].map(detail=>detail.closest('[data-artifact-id]').dataset.artifactId):[];
     productionItems=items;
     root.dataset.profileId=profileId;
-    const active=runs.filter(r=>r.target_profile_ids?.includes(profileId)&&r.output_type!=='SOCIAL_POST_CANDIDATE').slice(0,5);
-    document.querySelector('#productionRuns').textContent=active.map(r=>'Zlecenie #'+r.id+': '+r.status+' · '+r.artifact_count+'/'+r.requested_count+(r.errors?.length?' · '+r.errors.map(e=>e.error).join('; '):'')).join('\n');
+    contentRunItems=runs.filter(
+      r=>r.target_profile_ids?.includes(profileId)&&
+      r.output_type!=='SOCIAL_POST_CANDIDATE'
+    );
+    renderContentRunList();
     const states=Object.keys(productionLabels).filter(status=>items.some(a=>a.status===status));
     root.innerHTML=states.length?states.map(status=>'<section class="production-column"><h3>'+esc(productionLabels[status]||status)+' <small>'+items.filter(a=>a.status===status).length+'</small></h3>'+items.filter(a=>a.status===status).map(a=>{
       const shots=(a.payload.shots||[]).map(s=>'<li><strong>'+esc(s.subject)+'</strong> '+esc(s.action||'')+' · '+esc(s.duration||'')+' s</li>').join('');
@@ -103,5 +332,24 @@ document.addEventListener('DOMContentLoaded',()=>{
   document.querySelector('#productionGenerate')?.addEventListener('click',()=>productionCreate('run'));
   document.querySelector('#productionCreate')?.addEventListener('click',()=>productionCreate('manual'));
   document.querySelector('#productionBoard')?.addEventListener('click',productionAction);
+
+  document.querySelector('#productionRuns')?.addEventListener('click',event=>{
+    const button=event.target.closest('[data-content-run-id]');
+    if(!button)return;
+
+    selectedContentRunId=Number(button.dataset.contentRunId);
+    renderContentRunList();
+  });
+
+  document.querySelector('#contentRunTabs')?.addEventListener('click',event=>{
+    const button=event.target.closest('[data-content-run-tab]');
+    if(!button)return;
+
+    selectedContentRunTab=button.dataset.contentRunTab;
+
+    renderContentRunDetail(
+      contentRunItems.find(run=>run.id===selectedContentRunId)
+    );
+  });
 });
 setInterval(()=>{if(document.querySelector('#contentView')?.classList.contains('active')&&!productionBusy)loadProduction();},5000);
