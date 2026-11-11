@@ -3,6 +3,8 @@ import json
 import os
 import httpx
 
+from . import lmstudio_chat
+
 def _cfg() -> dict:
     compat_base = os.getenv("CONTENT_OS_PLANNER_BASE_URL", "http://127.0.0.1:1234/v1").rstrip("/")
     native_base = os.getenv("LM_STUDIO_NATIVE_BASE_URL", "").strip().rstrip("/")
@@ -22,10 +24,10 @@ def _headers() -> dict:
     return {"Authorization": f"Bearer {token}"} if token else {}
 
 def _native_chat(cfg: dict, system: str, user: dict, *, max_output_tokens: int) -> str:
-    response = httpx.post(
+    response = lmstudio_chat.post_native_chat(
         cfg["native_base"] + "/api/v1/chat",
         headers=_headers(),
-        json={
+        payload={
             "model": cfg["model"],
             "system_prompt": system,
             "input": json.dumps(user, ensure_ascii=False),

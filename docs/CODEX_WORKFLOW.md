@@ -53,6 +53,41 @@ Preview is deliberately allowed to run with:
 
 This environment is for UI, API and business-logic validation. Local Windows remains the GPU production environment.
 
+## Pre-launch freshness gate
+
+Before launching a substantial Codex task, re-check repository truth at that moment.
+
+Required preflight:
+- current `dev` head;
+- recent merged/open PRs touching the same domain;
+- recent commits from collaborators;
+- overlap between those changes and the prepared Codex prompt.
+
+A prompt prepared earlier is not automatically safe to launch later.
+
+If overlapping work landed meanwhile, revise the prompt first. Never spend Codex budget reimplementing a checkpoint already merged by another collaborator.
+
+## Durable checkpoint workflow
+
+Codex Cloud usage limits can terminate a session before the overall task is complete. A local commit inside the cloud workspace is not considered a durable project checkpoint until it has been pushed to GitHub.
+
+For every substantial checkpoint:
+1. implement only that checkpoint;
+2. run its targeted checks;
+3. commit it;
+4. push the branch immediately;
+5. confirm the remote branch contains the commit;
+6. continue to the next checkpoint.
+
+For multi-screen or multi-slice waves, repeat this cycle after **every** screen/slice. Do not defer the first push until final validation.
+
+If the session is interrupted by usage limits, the first action after resuming is recovery:
+- inspect current branch, `git status`, local commits and diff;
+- preserve existing work;
+- push completed commits;
+- WIP-commit interrupted coherent work if needed;
+- then resume implementation.
+
 ## Required checks
 
 Before finishing any task:

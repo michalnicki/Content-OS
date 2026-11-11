@@ -8,10 +8,6 @@
     settings:{view:'settings',systemTarget:'overview'},
     system:{view:'settings',systemTarget:'overview'}
   };
-  function destinationFromRoute(route=''){
-    const run=String(route).match(/^content-run\/(\d+)$/);
-    return run?{view:'contentRun',runId:Number(run[1])}:routeDestinations[route];
-  }
   const prefs={
     dev:localStorage.getItem('contentos.ui.developer')==='1',
     scale:localStorage.getItem('contentos.ui.scale')||'comfortable',
@@ -166,7 +162,6 @@
   }
   function applyDestination(destination){
     if(!destination||!window.switchView)return;
-    if(destination.view==='contentRun')document.body.dataset.contentRunId=String(destination.runId);
     if(destination.view==='settings')selectSystemEntry(destination.systemTarget||'overview');
     window.switchView(destination.view);
     document.body.dataset.operatorView=destination.view;
@@ -177,20 +172,12 @@
     const hash='#/'+destination.route;
     if(push&&location.hash!==hash)history.pushState({route:destination.route},'',hash);
   }
-  window.navigateOperatorView=navigate;
-  function navigateContentRun(runId,push=true){
-    const id=Number(runId);if(!Number.isInteger(id)||id<1)return;
-    applyDestination({view:'contentRun',runId:id});
-    const hash='#/content-run/'+id;
-    if(push&&location.hash!==hash)history.pushState({route:'content-run/'+id},'',hash);
-  }
-  window.navigateContentRun=navigateContentRun;
   function installRouting(){
     document.addEventListener('click',e=>{const n=e.target.closest('.nav[data-view]');if(!n)return;const destination=destinationFor(n.dataset.view,n.dataset.systemEntry||null);if(!destination)return;if(destination.view==='settings')selectSystemEntry(destination.systemTarget);requestAnimationFrame(()=>{document.body.dataset.operatorView=destination.view;const hash='#/'+destination.route;if(location.hash!==hash)history.pushState({route:destination.route},'',hash);});},true);
-    const applyCurrentRoute=()=>applyDestination(destinationFromRoute((location.hash||'').replace(/^#\//,'')));
+    const applyCurrentRoute=()=>applyDestination(routeDestinations[(location.hash||'').replace(/^#\//,'')]);
     window.addEventListener('popstate',applyCurrentRoute);
     const route=(location.hash||'').replace(/^#\//,'');
-    const initial=destinationFromRoute(route)||destinationFor(localStorage.getItem('contentos.ui.lastView')||'dashboard');
+    const initial=routeDestinations[route]||destinationFor(localStorage.getItem('contentos.ui.lastView')||'dashboard');
     const restoreInitial=()=>applyDestination(initial);
     if(window.contentOSReady)restoreInitial();else window.addEventListener('contentos:ready',restoreInitial,{once:true});
     window.addEventListener('contentos:viewchange',e=>{const v=e.detail?.view;if(routeMap[v]||v==='settings'){document.body.dataset.operatorView=v;localStorage.setItem('contentos.ui.lastView',v);if(v!=='brand')localStorage.setItem('contentos.ui.previousNonBrand',v);}});

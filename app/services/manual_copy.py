@@ -12,7 +12,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from ..models import Asset, BrandKit, Profile, ProfilePolicy
-from . import ai_quality, openai_copy
+from . import ai_quality, lmstudio_chat, openai_copy
 
 
 SYSTEM_PROMPT = (
@@ -51,10 +51,10 @@ def _headers() -> dict:
 
 
 def _local_reply(model: str, user_message: str) -> str:
-    response = httpx.post(
+    response = lmstudio_chat.post_native_chat(
         _native_base() + "/api/v1/chat",
         headers=_headers(),
-        json={
+        payload={
             "model": model,
             "system_prompt": SYSTEM_PROMPT + " Output the JSON object immediately. No Markdown fences.",
             "input": user_message,
