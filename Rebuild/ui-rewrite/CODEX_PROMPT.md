@@ -29,11 +29,11 @@ Read and obey `AGENTS.md` first. Then read, in this order:
    - `Rebuild/ui-rewrite/docs/ui/UI_REFERENCE_MANIFEST.md`
    - `Rebuild/ui-rewrite/docs/ui/UI_IMPLEMENTATION_PLAN.md`
    - `Rebuild/ui-rewrite/docs/ui/UI_ACCEPTANCE_CHECKLIST.md`
-   - all images under `Rebuild/ui-rewrite/docs/ui/references/selected/`
+   - `Rebuild/ui-rewrite/docs/ui/UI_REFERENCE_MANIFEST.md`, which freezes the approved A/B/C/D visual selections. Phase 1 must not redesign feature screens and therefore does not depend on raster mockups.
 
 The new `UI_REWRITE_SPEC_V2.md` contains later explicit product decisions. For UI layout/interaction it supersedes older UI-only guidance where there is a conflict. It does not supersede backend/safety invariants.
 
-The temporary package is already in the repository. At the start of this task, copy the canonical rewrite docs and selected references from `Rebuild/ui-rewrite/docs/ui/` into final `docs/ui/` paths, then apply the root `AGENTS.md` precedence patch described in `Rebuild/ui-rewrite/docs/ui/AGENTS_UI_REWRITE_PATCH.md`. Do not delete the temporary `Rebuild/ui-rewrite/` folder in this PR; cleanup will be a later explicit task.
+The temporary package is already in the repository. At the start of this task, copy the canonical rewrite docs from `Rebuild/ui-rewrite/docs/ui/` into final `docs/ui/` paths, then apply the root `AGENTS.md` precedence patch described in `Rebuild/ui-rewrite/docs/ui/AGENTS_UI_REWRITE_PATCH.md`. Do not delete the temporary `Rebuild/ui-rewrite/` folder in this PR; cleanup will be a later explicit task.
 
 ## Scope: Phase 1 only
 
