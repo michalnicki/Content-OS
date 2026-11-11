@@ -174,17 +174,16 @@ But Drive is **not** the source of truth for workflow state. Content OS owns lif
 
 > UI amendment (2026-11-11): the Human Review boundary remains binding, but the previously described Tinder/swipe interaction is superseded by the approved focused-preview + persistent-queue Review design in `docs/ui/UI_REWRITE_SPEC_V2.md`.
 
-Review should evolve into the “Tinder” model already agreed:
+Review should use the approved persistent-queue + focused-preview interaction defined in `docs/ui/UI_REWRITE_SPEC_V2.md`:
 
-- one large content candidate at a time;
-- media-first;
+- media-first selected candidate;
+- persistent queue remains visible or easily accessible;
 - carousel browsable in place;
 - video playable in place;
-- swipe/right = approve;
-- swipe/left = reject;
-- edit is secondary;
-- next candidate appears immediately;
-- no long operational list mixed into Review.
+- explicit Reject / Edit / Approve controls;
+- no gesture-only approval;
+- no swipe-first Tinder interaction;
+- no bulk approval as the primary interaction.
 
 Review candidates may originate from:
 
@@ -325,9 +324,9 @@ Success means no manual Analyze/Create Post/Generate Copy chain.
 
 Pipeline should autonomously produce valid Review candidates and expose explicit MEDIA_GAP / QUALITY_GAP / COPY_GAP when needed.
 
-### Slice D — Review Feed and post-approval scheduling
+### Slice D — Review queue and post-approval scheduling
 
-- endless/single-card Review feed;
+- persistent Review queue with focused selected preview;
 - approve/reject/edit;
 - after approval, scheduler selects/recommends the best appropriate slot;
 - provider scheduling remains downstream of Review and publishing policy.
