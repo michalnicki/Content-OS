@@ -395,7 +395,7 @@ function switchView(name){
   $$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name&&(name!=='settings'||!n.dataset.systemEntry||n.dataset.systemEntry===systemEntry)));
   $$('.view').forEach(v=>v.classList.remove('active'));
   $(`#${name}View`)?.classList.add('active');
-  const titles={command:'Command Center',campaigns:'Campaigns',dashboard:'Review',calendar:'Terminarz',library:'Biblioteka',creative:'Creative Studio',video:'Video Studio',analytics:'Analityka',brand:'Brand',ads:'Ads / Funnel',settings:'System',content:'Produkcja',chat:'AI Chat'};
+  const titles={command:'Command Center',contentRun:'Content Run',campaigns:'Campaigns',dashboard:'Review',calendar:'Terminarz',library:'Biblioteka',creative:'Creative Studio',video:'Video Studio',analytics:'Analityka',brand:'Brand',ads:'Ads / Funnel',settings:'System',content:'Produkcja',chat:'AI Chat'};
   $('#viewTitle').textContent=titles[name]||name;
   $$('.view-actions').forEach(x=>x.classList.toggle('active',x.dataset.forView===name));
   if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');

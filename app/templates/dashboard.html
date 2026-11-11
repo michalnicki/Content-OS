@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/static/first-use.css?v=1" />
   <link rel="stylesheet" href="/static/ui-interactions.css?v=20261109-interactions-v3" />
   <link rel="stylesheet" href="/static/command-center.css?v=2" />
+  <link rel="stylesheet" href="/static/content-run.css?v=1" />
   <link rel="stylesheet" href="/static/operator-ui.css?v=1" />
 </head>
 <body>
@@ -112,6 +113,12 @@
         <section class="cc-continuations" aria-labelledby="ccNextTitle"><header class="cc-section-heading"><div><span class="ui-label" data-cc-text="continuation"></span><h3 id="ccNextTitle" data-cc-text="next"></h3></div></header><div class="cc-continuation-list"><article><h4>Review</h4><div id="ccReview"></div></article><article><h4 data-cc-text="production"></h4><div id="ccProduction"></div></article></div></section>
         <details class="cc-operational"><summary data-cc-text="operational"></summary><div class="cc-context-list"><section><h3 data-cc-text="calendar"></h3><div id="ccCalendar"></div></section><section><h3 data-cc-text="autonomy"></h3><div id="ccAutonomy"></div></section></div></details>
         <details class="cc-advanced developer-only"><summary data-cc-text="advanced"></summary><div class="cc-context-list"><section><h3 data-cc-text="system"></h3><div id="ccSystem"></div></section><section><h3 data-cc-text="research"></h3><div id="ccResearch"></div></section><section><h3 data-cc-text="learnings"></h3><div id="ccLearnings"></div></section></div></details>
+      </section>
+
+      <section id="contentRunView" class="view" aria-labelledby="contentRunTitle" aria-busy="false">
+        <div id="contentRunRoot" class="content-run-root">
+          <p class="content-run-state">Ładowanie przebiegu zlecenia…</p>
+        </div>
       </section>
 
       <section id="campaignsView" class="view">
@@ -727,7 +734,8 @@
   <script src="/static/facebook-history-ui.js?v=20261109-meta-history-v2"></script>
   <script src="/static/ui-shell.js?v=20261109-shell-v1"></script>
   <script src="/static/ui-interactions.js?v=20261109-interactions-v5"></script>
-<script src="/static/command-center.js?v=2"></script>
+  <script src="/static/content-run.js?v=1"></script>
+  <script src="/static/command-center.js?v=3"></script>
   <script src="/static/operator-ui.js?v=1"></script>
 </body>
 </html>

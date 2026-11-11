@@ -83,6 +83,16 @@ with SessionLocal() as db:
     expect(desktop.locator('#ccRuns .cc-run-primary .cc-run-metrics')).to_contain_text('Gotowe do Review')
     assert not desktop.locator('#ccRuns .cc-diagnostics').first.evaluate('el=>el.open')
     assert desktop.locator('#ccForm').bounding_box()['height']<260
+    desktop.locator('#ccRuns [data-cc-run-open]').click()
+    expect(desktop.locator('#contentRunView')).to_be_visible()
+    expect(desktop.locator('#contentRunTitle')).to_contain_text('Przygotuj sześć skryptów')
+    expect(desktop.locator('#contentRunView .run-pipeline li')).not_to_have_count(0)
+    assert desktop.locator('#contentRunView [data-run-control="publish"],#contentRunView [data-run-control="schedule"],#contentRunView [data-run-control="approve"],#contentRunView [data-run-control="reject"]').count()==0
+    assert desktop.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    desktop.reload(wait_until='networkidle')
+    expect(desktop.locator('#contentRunView')).to_be_visible()
+    assert desktop.url.endswith(f'#/content-run/{group}')
+    desktop.go_back();expect(desktop.locator('#commandView')).to_be_visible()
     # Same body/key after a page restart is the same durable request.
     desktop.reload(wait_until='networkidle');desktop.locator('.nav[data-view="command"]:visible').click()
     expect(desktop.locator('#ccBrief')).to_have_value('Przygotuj sześć skryptów o pracy w studiu na kolejne trzy tygodnie.')
@@ -143,6 +153,12 @@ with SessionLocal() as db:
         assert page.locator('html').get_attribute('data-theme')=='sage-berry'
         page.screenshot(path=f'artifacts/command-sage-{width}.png',full_page=True)
         page.evaluate("applyTheme('soft-ember')")
+        page.locator('#ccRuns [data-cc-run-open]').first.click()
+        expect(page.locator('#contentRunView')).to_be_visible()
+        expect(page.locator('#contentRunView .run-results-summary')).to_be_visible()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.screenshot(path=f'artifacts/content-run-{width}.png',full_page=True)
+        page.go_back();expect(page.locator('#commandView')).to_be_visible()
     # An explicit loading state and persistent aggregate error, then successful recovery.
     expected_failure[0]=True
     desktop.route('**/command-center',lambda route:route.fulfill(status=503,json={'detail':'Controlled operational failure'}))
