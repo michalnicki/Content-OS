@@ -315,6 +315,121 @@ def sync_review(db,session_id):
     db.commit()
 
 
+def _production_strategy_context(plan:dict)->dict:
+    strategy=plan.get('strategy') or {}
+    if not isinstance(strategy,dict):
+        return {}
+
+    compact={
+        key:strategy[key]
+        for key in ('profile_id','horizon_days','frequency','allocation','formats','timing','policy')
+        if key in strategy
+    }
+
+    themes=strategy.get('themes')
+    if isinstance(themes,list):
+        fields=(
+            'theme','priority_score','trend_status','trend_direction',
+            'performance_score','market_score','business_score','paid_score'
+        )
+        compact['themes']=[
+            {key:item.get(key) for key in fields if item.get(key) is not None}
+            for item in themes[:8]
+            if isinstance(item,dict)
+        ]
+
+    return compact
+
+
+def _artifact_response_format(indices:list[int],require_shots:bool=False)->dict:
+    shot_min_items=1 if require_shots else 0
+    return {
+        'type':'json_schema',
+        'json_schema':{
+            'name':'artifact_plan',
+            'strict':True,
+            'schema':{
+                'type':'object',
+                'additionalProperties':False,
+                'required':['items'],
+                'properties':{
+                    'items':{
+                        'type':'array',
+                        'minItems':len(indices),
+                        'maxItems':len(indices),
+                        'items':{
+                            'type':'object',
+                            'additionalProperties':False,
+                            'required':['index','title','payload'],
+                            'properties':{
+                                'index':{'type':'integer','enum':indices},
+                                'title':{'type':'string','minLength':1},
+                                'payload':{
+                                    'type':'object',
+                                    'additionalProperties':False,
+                                    'required':['text','shots'],
+                                    'properties':{
+                                        'text':{'type':'string','minLength':1},
+                                        'shots':{
+                                            'type':'array',
+                                            'minItems':shot_min_items,
+                                            'maxItems':20,
+                                            'items':{
+                                                'type':'object',
+                                                'additionalProperties':False,
+                                                'required':['shot_number','subject'],
+                                                'properties':{
+                                                    'shot_number':{'type':'integer','minimum':1},
+                                                    'subject':{'type':'string','minLength':1},
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    }
+
+
+def _response_format_unsupported(response)->bool:
+    if getattr(response,'status_code',None) not in {400,422}:
+        return False
+    try:
+        body=response.json()
+    except Exception:
+        return False
+    if not isinstance(body,dict):
+        return False
+    error=body.get('error')
+    if isinstance(error,dict):
+        param=str(error.get('param') or '').strip().lower()
+        message=str(error.get('message') or '').strip().lower()
+    else:
+        param=''
+        message=str(body.get('detail') or error or '').strip().lower()
+    unsupported=any(token in message for token in (
+        'not supported','unsupported','unknown','unrecognized','not available'
+    ))
+    return unsupported and (
+        param=='response_format'
+        or 'response_format' in message
+        or 'json_schema' in message
+    )
+
+
+def _post_artifact_chat(url:str,*,json:dict,timeout:float):
+    response=httpx.post(url,json=json,timeout=timeout)
+    if not _response_format_unsupported(response):
+        return response
+    retry_payload=dict(json)
+    retry_payload.pop('response_format',None)
+    return httpx.post(url,json=retry_payload,timeout=timeout)
+
+
 def generate_run(db,session):
     """One bounded local-model batch, safely retaining committed artifact outputs on retry."""
     request=json.loads(session.context_json)
@@ -334,16 +449,28 @@ def generate_run(db,session):
     from . import lmstudio_manager
     lmstudio_manager.restore_for_ai_stage('plan')
     user=dict(operator_brief=session.goal,profile=dict(id=profile.id,description=profile.description,tone=profile.tone_prompt),
-        strategy=json.loads(session.plan_json or '{}').get('strategy',{}),output_type=request['output_type'],
+        strategy=_production_strategy_context(json.loads(session.plan_json or '{}')),output_type=request['output_type'],
         horizon_days=request['horizon_days'],start_date=request.get('start_date'),indices=missing,
         schema={'items':[{'index':'requested integer index','title':'specific title','payload':{'text':'complete usable script/brief, not a placeholder','shots':[ShotSpec(shot_number=1,subject='visible subject').model_dump()]}}]})
     from . import multi_profile
     user['target_brand']=multi_profile.brand_context(db,profile.id)
     snapshot=binding.get('identity_snapshot') or {}
     user['identity']={key:snapshot.get(key) for key in ('id','revision','display_name','description','personality_guidance','appearance_guidance','default_language')} if snapshot else None
-    response=httpx.post(cfg['base_url']+'/chat/completions',json=dict(model=cfg['model'],temperature=.5,max_tokens=8000,
-        messages=[{'role':'system','content':'Return only JSON. Plan useful varied production artifacts from the brief and profile. Write complete scripts/briefs with structured shots when useful. Preserve facts; never invent evidence, rights or identity authorization. No publication, workflow execution or scheduling. Do not return placeholder templates.'},
-                  {'role':'user','content':json.dumps(user,ensure_ascii=False)}]),timeout=180)
+    response=_post_artifact_chat(cfg['base_url']+'/chat/completions',json=dict(model=cfg['model'],temperature=.2,max_tokens=8000,
+        messages=[{'role':'system','content':(
+            'Return ONLY valid JSON. The top-level object MUST contain exactly the key "items". '
+            '"items" MUST be an array with exactly one object for every integer supplied in user.indices. '
+            'Each object MUST contain: "index" equal to the requested integer, a non-empty "title", and '
+            '"payload" containing a non-empty complete usable "text" plus a "shots" array. '
+            'Required shape: {"items":[{"index":1,"title":"specific title","payload":{"text":"complete usable script or brief","shots":[{"shot_number":1,"subject":"visible subject"}]}}]}. '
+            'Do not return top-level title, payload, notes, explanation, commentary or markdown outside the JSON object. '
+            'Plan useful varied production artifacts from the brief and profile. Preserve facts; never invent evidence, '
+            'rights or identity authorization. No publication, workflow execution or scheduling. Do not return placeholder templates.'
+        )},
+                  {'role':'user','content':json.dumps(user,ensure_ascii=False)}],response_format=_artifact_response_format(
+            missing,
+            require_shots=request['output_type'] in {'SHOT_LIST','STORYBOARD'}
+        )),timeout=180)
     response.raise_for_status()
     raw=response.json()['choices'][0]['message']['content'].strip()
     if raw.startswith('```'):raw=raw.split('\n',1)[-1].rsplit('```',1)[0].strip()

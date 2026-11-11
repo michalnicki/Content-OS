@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/static/ui-foundations.css?v=20261111-phase1" />
   <link rel="stylesheet" href="/static/app-shell.css?v=20261111-phase1" />
   <link rel="stylesheet" href="/static/facebook-history.css?v=1" />
-  <link rel="stylesheet" href="/static/production.css?v=1" />
+  <link rel="stylesheet" href="/static/production.css?v=20261111-phase3" />
   <link rel="stylesheet" href="/static/identities.css?v=1" />
   <link rel="stylesheet" href="/static/review.css?v=20261109-copy-chat-v2" />
   <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
@@ -150,7 +150,11 @@
       </section>
 
       <section id="contentView" class="view">
-        <div class="section-head"><div><h2>Produkcja</h2><p>Scenariusze, briefy i materiały przed finalnym QA oraz Review.</p></div></div>
+        <div class="section-head"><div>
+          <span class="eyebrow">EXECUTION</span>
+          <h2>Content Run</h2>
+          <p>Zlecenie, przebieg wykonania, wyniki i diagnostyka. Review oraz publikacja pozostają osobnymi etapami.</p>
+        </div></div>
         <button type="button" class="button secondary" id="openCharacterLibrary">Postacie / Avatary</button>
         <section id="characterLibrary" hidden>
           <h2>Biblioteka postaci</h2><p>Tożsamość, zgody i referencje. Generowanie obrazu, głosu i wideo nie jest tu uruchamiane.</p>
@@ -166,10 +170,55 @@
           <button class="button primary" id="productionGenerate" type="button">Przygotuj przez Content Run</button><button class="button secondary" id="productionCreate" type="button">Zapisz własny szkic</button></div>
           <small>Akceptacja scenariusza lub briefu nie jest zgodą na publikację. Gotowe media przejdą QA i Review.</small>
         </div>
-        <p id="productionMessage" role="status"></p><p id="productionRuns"></p><div id="productionBoard"></div>
-        <details><summary>Przebieg istniejących zadań</summary><div id="pipelineSessions" class="pipeline-sessions"></div></details>
-        <div class="section-head"><div><h2>Posty</h2><p>Gotowe, zaplanowane i opublikowane treści.</p></div></div>
-        <div id="contentTable" class="table-wrap"></div>
+        <p id="productionMessage" role="status"></p>
+
+        <section class="content-run-workspace" aria-labelledby="contentRunWorkspaceTitle">
+          <aside class="content-run-list-panel">
+            <div class="content-run-panel-head">
+              <div>
+                <span class="eyebrow">RUNS</span>
+                <h3 id="contentRunWorkspaceTitle">Content Runs</h3>
+              </div>
+            </div>
+            <div id="productionRuns" class="content-run-list"></div>
+          </aside>
+
+          <section class="content-run-detail-panel">
+            <div id="contentRunDetail" class="content-run-detail-empty">
+              <span class="eyebrow">EXECUTION DETAIL</span>
+              <h3>Wybierz Content Run</h3>
+              <p>Zobaczysz tutaj przebieg, post?p, wyniki oraz szczeg??y wykonania.</p>
+            </div>
+
+            <div id="contentRunProgress" class="content-run-progress" hidden></div>
+
+            <div id="contentRunTabs" class="content-run-tabs" hidden>
+              <button type="button" class="active" data-content-run-tab="outputs">Wyniki</button>
+              <button type="button" data-content-run-tab="files">Pliki</button>
+              <button type="button" data-content-run-tab="parameters">Parametry</button>
+              <button type="button" data-content-run-tab="diagnostics">Diagnostyka</button>
+            </div>
+
+            <div id="contentRunTabContent" class="content-run-tab-content" hidden></div>
+          </section>
+        </section>
+
+        <section class="production-artifacts-section">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">OUTPUTS</span>
+              <h3>Artefakty produkcyjne</h3>
+              <p>Scenariusze, briefy i media powstałe w Content Run lub dodane ręcznie.</p>
+            </div>
+          </div>
+          <div id="productionBoard"></div>
+        </section>
+
+        <details class="developer-only production-legacy-sessions">
+          <summary>Starszy widok przebiegu sesji</summary>
+          <div id="pipelineSessions" class="pipeline-sessions"></div>
+        </details>
+
       </section>
 
       <section id="calendarView" class="view">
@@ -634,7 +683,7 @@
       </section>
 
       <section id="brandView" class="view brand-workspace" aria-labelledby="profileEditorTitle">
-        
+
         <div class="profile-editor-card" aria-labelledby="profileEditorTitle">
           <header class="profile-editor-head">
             <div>
@@ -717,7 +766,7 @@
   <script src="/static/app.js?v=20261109-library-delete-v2"></script>
   <script src="/static/showcase.js?v=20261102-v2demo"></script>
   <script src="/static/identities.js?v=1"></script>
-  <script src="/static/production.js?v=2"></script>
+  <script src="/static/production.js?v=20261111-phase3"></script>
   <script src="/static/review.js?v=20261109-acceptance-v5"></script>
   <script src="/static/drive-library.js?v=20261031-ads1"></script>
   <script src="/static/quality-library.js?v=20261109-library-v2"></script>

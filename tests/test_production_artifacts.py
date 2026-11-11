@@ -335,3 +335,120 @@ def test_review_approval_after_final_qa_materializes_one_post_with_policy_off(se
     production.handoff(db,ctx,row,production.ReviewHandoff());drain(db)
     assert len(db.scalars(select(Post)).all())==1
     meta_api._request.assert_not_called()
+
+
+def test_production_strategy_context_compacts_large_theme_inventory():
+    themes=[
+        {
+            'theme':f'theme-{i}',
+            'priority_score':i,
+            'trend_status':'ACTIVE',
+            'trend_direction':'UP',
+            'performance_score':0.5,
+            'market_score':0.4,
+            'business_score':0.3,
+            'paid_score':0.2,
+            'sources':['source']*20,
+            'events':[{'title':'event','details':'x'*500}],
+            'signal_ids':list(range(50)),
+        }
+        for i in range(41)
+    ]
+    plan={
+        'strategy':{
+            'profile_id':'p',
+            'horizon_days':30,
+            'frequency':{'weekly':3},
+            'allocation':{'p':5},
+            'formats':{'reel':0.6,'photo':0.4},
+            'timing':{'preferred_hours':[18,19,20]},
+            'policy':{'mode':'balanced'},
+            'themes':themes,
+        }
+    }
+
+    compact=production._production_strategy_context(plan)
+
+    assert len(compact['themes'])==8
+    assert compact['themes'][0]['theme']=='theme-0'
+    assert compact['themes'][7]['theme']=='theme-7'
+    assert 'sources' not in compact['themes'][0]
+    assert 'events' not in compact['themes'][0]
+    assert 'signal_ids' not in compact['themes'][0]
+    assert compact['frequency']=={'weekly':3}
+    assert compact['formats']=={'reel':0.6,'photo':0.4}
+
+
+def test_artifact_response_format_enforces_requested_items():
+    schema = production._artifact_response_format([1, 2], require_shots=True)
+
+    assert schema["type"] == "json_schema"
+    definition = schema["json_schema"]["schema"]
+    items = definition["properties"]["items"]
+
+    assert items["minItems"] == 2
+    assert items["maxItems"] == 2
+
+    artifact = items["items"]
+    assert artifact["properties"]["index"]["enum"] == [1, 2]
+
+    shots = artifact["properties"]["payload"]["properties"]["shots"]
+    assert shots["minItems"] == 1
+
+
+def test_artifact_chat_retries_without_response_format_when_unsupported(monkeypatch):
+    unsupported = Mock(status_code=400)
+    unsupported.json.return_value = {
+        "error": {
+            "param": "response_format",
+            "message": "response_format json_schema is not supported",
+        }
+    }
+    success = Mock(status_code=200)
+
+    post = Mock(side_effect=[unsupported, success])
+    monkeypatch.setattr(production.httpx, "post", post)
+
+    payload = {
+        "model": "test",
+        "messages": [],
+        "response_format": {"type": "json_schema"},
+    }
+
+    result = production._post_artifact_chat(
+        "http://example.test/chat/completions",
+        json=payload,
+        timeout=10,
+    )
+
+    assert result is success
+    assert post.call_count == 2
+    assert "response_format" in post.call_args_list[0].kwargs["json"]
+    assert "response_format" not in post.call_args_list[1].kwargs["json"]
+    assert "response_format" in payload
+
+
+def test_artifact_chat_does_not_retry_unrelated_400(monkeypatch):
+    failure = Mock(status_code=400)
+    failure.json.return_value = {
+        "error": {
+            "param": "model",
+            "message": "unknown model",
+        }
+    }
+
+    post = Mock(return_value=failure)
+    monkeypatch.setattr(production.httpx, "post", post)
+
+    result = production._post_artifact_chat(
+        "http://example.test/chat/completions",
+        json={
+            "model": "missing",
+            "messages": [],
+            "response_format": {"type": "json_schema"},
+        },
+        timeout=10,
+    )
+
+    assert result is failure
+    assert post.call_count == 1
