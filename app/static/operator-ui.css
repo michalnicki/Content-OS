@@ -30,10 +30,10 @@ body:not(.developer-mode) .system-tabs button[data-system-target="advanced"]{dis
 .profile-head-meta p,.profile-head-name{font-size:var(--ui-small)}
 .eyebrow{font-size:var(--ui-meta)!important;letter-spacing:.08em}
 p,li,label,input,textarea,select,button,td,th{font-size:var(--ui-body)}
-small,.muted,.cc-muted,.integration-detail,.library-detail-label,.library-media-meta span{font-size:var(--ui-small)!important}
+small,.muted,.integration-detail,.library-detail-label,.library-media-meta span{font-size:var(--ui-small)!important}
 .pill,.asset-state,.integration-state,.showcase-state{font-size:var(--ui-meta)!important}
 th,td{font-size:var(--ui-small)!important;padding:13px 14px}
-.section-head h2,#commandView h2,.library-v2-head h2,.calendar-hero h2,.analytics-hero h2{font-size:clamp(24px,2.2vw,var(--ui-title))!important}
+.section-head h2,.library-v2-head h2,.calendar-hero h2,.analytics-hero h2{font-size:clamp(24px,2.2vw,var(--ui-title))!important}
 .button,select,input,textarea{min-height:42px}
 .button{padding:10px 14px}
 .view{max-width:1500px;margin-inline:auto}
@@ -60,25 +60,6 @@ body[data-operator-view="calendar"] #createPostBtn{display:inline-flex}
 .operator-setting-row>span{min-width:120px;color:var(--muted);font-size:var(--ui-small)}
 .operator-setting-row button.active{border-color:var(--accent);background:var(--accent-faint)}
 .operator-bg-preview{height:96px;border-radius:12px;border:1px solid var(--line);background:linear-gradient(135deg,var(--accent-faint),rgba(255,255,255,.02)),var(--operator-bg-image);background-size:cover;background-position:center}
-
-#commandView{max-width:980px}
-#commandView .cc-heading{margin-bottom:12px}
-#commandView #ccForm{border:0;background:transparent;padding:0;margin:0 0 24px}
-#commandView #ccForm>h3{font-size:28px;margin:0 0 6px}
-#commandView #ccForm>label[for="ccBrief"]{color:var(--muted);margin-bottom:8px}
-#commandView #ccBrief{min-height:120px;border-radius:18px;padding:18px;font-size:17px;background:rgba(20,24,29,.92);box-shadow:0 18px 60px rgba(0,0,0,.18)}
-#commandView #ccForm fieldset,
-#commandView #ccForm .cc-fields,
-#commandView #ccForm .cc-muted{margin-top:12px}
-#commandView .cc-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
-#commandView .cc-grid{display:block}
-#commandView .cc-grid>.cc-card{margin:0 0 12px;padding:16px 18px;border-radius:14px;background:rgba(18,22,27,.72)}
-#commandView .cc-grid>.cc-card:not(.cc-wide){display:none}
-body.developer-mode #commandView .cc-grid>.cc-card:not(.cc-wide){display:block}
-#commandView .cc-run{padding:16px 0}
-#commandView .cc-run header strong{font-size:15px}
-#commandView .cc-row{font-size:var(--ui-small)}
-#commandView details pre{font-size:12px}
 
 #characterLibrary{padding:22px}
 #characterLibrary .character-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -111,7 +92,6 @@ body:not(.developer-mode) .operator-dev-badge{display:none}
   .profile-switcher{flex:0 0 auto}
   .mobile-nav{grid-template-columns:repeat(6,minmax(0,1fr))!important}
   .mobile-nav .nav[data-view="ads"],.mobile-nav .nav[data-view="settings"]{display:none!important}
-  #commandView .cc-fields{grid-template-columns:1fr}
   #characterLibrary .character-fields{grid-template-columns:1fr}
   .operator-notifications{top:auto;bottom:82px;left:12px;right:12px;width:auto}
 }
@@ -149,10 +129,6 @@ body:not(.developer-mode) .operator-dev-badge{display:none}
 
 .developer-toggle{display:flex;gap:8px;align-items:center;padding:8px 5px;color:var(--muted);font-size:12px}
 .developer-toggle input{accent-color:var(--accent)}
-
-.cc-conversation{display:grid;gap:12px}
-.cc-conversation .cc-card{border:1px solid var(--line);border-radius:16px;padding:18px;background:rgba(18,22,27,.72)}
-.cc-conversation .cc-attention:has(.cc-muted){opacity:.72}
 
 @media(max-width:800px){
   .brand-workspace .profile-editor-content{padding:14px}

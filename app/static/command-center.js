@@ -7,7 +7,8 @@
     'cc.profiles':'Profile docelowe (1–10)','cc.count':'Liczba łącznie (1–20)','cc.horizon':'Horyzont w dniach (1–90)',
     'cc.output':'Rodzaj materiału','cc.start':'Data początkowa (opcjonalna)',
     'cc.boundary':'Liczba dotyczy wszystkich profili łącznie. Gotowe kandydatury trafią do Review; skrypty i briefy do Produkcji. Zlecenie nie zatwierdza ani nie publikuje treści.',
-    'cc.create':'Przygotuj','cc.newRequest':'Nowe zlecenie','cc.attention':'Wymaga uwagi','cc.runs':'Aktywne i ostatnie zlecenia',
+    'cc.create':'Przygotuj','cc.newRequest':'Nowe zlecenie','cc.intent':'Twoje polecenie','cc.planningOptions':'Termin i horyzont','cc.attention':'Wymaga uwagi','cc.runs':'Aktywne i ostatnie zlecenia',
+    'cc.workspace':'Obszar roboczy','cc.continuation':'Dalsza praca','cc.next':'Gotowe do kolejnego kroku','cc.operational':'Kontekst operacyjny','cc.advanced':'Zaawansowane i diagnostyka','cc.stage':'Bieżący etap','cc.prepared':'Przygotowane','cc.reviewReady':'Gotowe do Review','cc.gapsLabel':'Luki','cc.runContext':'Profile, terminy i przydział',
     'cc.production':'Produkcja','cc.calendar':'Kalendarz · następne 14 dni','cc.autonomy':'Autonomia','cc.system':'System i połączenia',
     'cc.research':'Ostatnie sygnały · 30 dni','cc.learnings':'Utrwalone wnioski','cc.noLearnings':'Brak jeszcze utrwalonych, zweryfikowanych wniosków. Dane wynikowe i feedback nie są automatycznie rekomendacją.',
     'cc.loading':'Ładowanie danych workspace…','cc.error':'Nie udało się odświeżyć. Widoczne dane mogą być nieaktualne. Spróbuj ponownie.',
@@ -39,7 +40,8 @@
     'cc.newRun':'What would you like to prepare?','cc.brief':'Describe the goal and context','cc.profiles':'Target profiles (1–10)',
     'cc.count':'Total outputs (1–20)','cc.horizon':'Horizon in days (1–90)','cc.output':'Output type','cc.start':'Start date (optional)',
     'cc.boundary':'The count is shared across all profiles. Candidates go to Review; scripts and briefs go to Production. Creating a run does not approve or publish content.',
-    'cc.create':'Prepare','cc.newRequest':'New request','cc.attention':'Needs attention','cc.runs':'Active and recent runs',
+    'cc.create':'Prepare','cc.newRequest':'New request','cc.intent':'Your command','cc.planningOptions':'Timing and horizon','cc.attention':'Needs attention','cc.runs':'Active and recent runs',
+    'cc.workspace':'Working canvas','cc.continuation':'Continue work','cc.next':'Ready for the next step','cc.operational':'Operational context','cc.advanced':'Advanced and diagnostics','cc.stage':'Current stage','cc.prepared':'Produced','cc.reviewReady':'Review-ready','cc.gapsLabel':'Gaps','cc.runContext':'Profiles, timing and allocation',
     'cc.production':'Production','cc.calendar':'Calendar · next 14 days','cc.autonomy':'Autonomy','cc.system':'System and connections',
     'cc.research':'Recent signals · 30 days','cc.learnings':'Persisted learnings','cc.noLearnings':'No persisted validated learnings yet. Raw performance and feedback are not automatically recommendations.',
     'cc.loading':'Loading workspace data…','cc.error':'Refresh failed. Displayed data may be stale. Please retry.',
@@ -94,9 +96,18 @@
   }
   function render(){
     const name=id=>data.workspace.profiles.find(p=>p.id===id)?.name||id;
-    const expanded=new Set([...$('ccRuns').querySelectorAll('details[open]')].map(el=>el.dataset.run));
-    $('ccAttention').innerHTML=data.blockers.items.map(b=>row(`<div class="cc-warning"><strong>${esc(t(b.code))}</strong><p>${esc(b.title||'')} ${b.run_id?'#'+b.run_id:''} ${esc(b.profile_id?name(b.profile_id):(b.profile_ids||[]).map(name).join(', '))}</p><p>${esc(b.reason||label(b.state)||(b.reasons||[]).map(r=>t(r)).join(' · ')||(b.states||[]).map(label).join(' · '))} ${b.count!=null?esc(t('gaps',{count:b.count})):''}</p>${link(b.action,b.profile_id,b.run_id)}</div>`)).join('')||empty('noAttention');
-    $('ccRuns').innerHTML=data.content_runs.items.map(r=>`<section class="cc-run" data-run-id="${r.id}"><header><strong>#${r.id} · ${esc(r.brief)}</strong><span>${esc(label(r.status))} · ${esc(label(r.current_stage))}</span></header><p>${esc(t(r.target_profile_ids.length>1?'multi':'single'))} · ${esc(r.target_profile_ids.map(name).join(', '))} · ${esc(t(r.output_type))}</p><p>${esc(t('progress',{produced:r.produced,ready:r.review_ready,total:r.requested_count}))} · ${esc(t('gaps',{count:r.gap_count}))}</p>${r.calendar_warnings?.length?`<p class="cc-warning">${esc(r.calendar_warnings.map(w=>t(w.code)+(w.profile_id?' · '+name(w.profile_id):'')).join(' · '))}</p>`:''}<p class="cc-muted">${esc(t('reuse',r.reuse))}</p>${r.per_profile.map(p=>row(esc(t('allocation',{profile:name(p.profile_id),allocated:p.allocated,produced:p.produced,gaps:p.gap_count})))).join('')}<p class="cc-muted">${esc(date(r.created_at))} → ${esc(date(r.updated_at))}</p><div class="cc-actions">${r.controls.map(a=>`<button type="button" class="button secondary" data-cc-control="${a}" data-run="${r.id}" ${data.can_mutate?'':'disabled'}>${esc(t(a))}</button>`).join('')}</div>${r.controls_blocked?empty('running'):''}<details data-run="${r.id}" ${expanded.has(String(r.id))?'open':''}><summary>${esc(t('diagnostics'))}</summary><p>${esc(t('reuse',r.reuse))}</p><pre>${esc(JSON.stringify({calendar_warnings:r.calendar_warnings,workload:r.workload,per_profile:r.per_profile,errors:r.errors,gaps:r.gaps,jobs:r.diagnostics},null,2))}</pre></details></section>`).join('')||empty('emptyRuns');
+    const expanded=new Set([...$('ccRuns').querySelectorAll('.cc-diagnostics[open]')].map(el=>el.dataset.run));
+    const runs=data.content_runs.items;
+    $('commandView').classList.toggle('cc-has-runs',runs.length>0);
+    if(!runs.length)$('commandView').classList.remove('cc-compose-expanded');
+    $('commandView').classList.toggle('cc-has-attention',data.blockers.items.length>0);
+    $('ccAttentionPanel').hidden=!data.blockers.items.length;
+    $('ccAttention').innerHTML=data.blockers.items.map(b=>`<div class="cc-attention-item"><strong>${esc(t(b.code))}</strong><p>${esc(b.title||'')} ${b.run_id?'#'+b.run_id:''} ${esc(b.profile_id?name(b.profile_id):(b.profile_ids||[]).map(name).join(', '))}</p><p>${esc(b.reason||label(b.state)||(b.reasons||[]).map(r=>t(r)).join(' · ')||(b.states||[]).map(label).join(' · '))} ${b.count!=null?esc(t('gaps',{count:b.count})):''}</p>${link(b.action,b.profile_id,b.run_id)}</div>`).join('')||empty('noAttention');
+    $('ccRuns').innerHTML=runs.map((r,index)=>{
+      const progress=Math.max(0,Math.min(100,Math.round((Number(r.produced)||0)/Math.max(1,Number(r.requested_count)||1)*100)));
+      const context=r.per_profile.map(p=>row(esc(t('allocation',{profile:name(p.profile_id),allocated:p.allocated,produced:p.produced,gaps:p.gap_count})))).join('');
+      return `<section class="cc-run ${index===0?'cc-run-primary':'cc-run-secondary'}" data-run-id="${r.id}"><header class="cc-run-head"><div><span class="cc-run-kicker">#${r.id} · ${esc(t(r.target_profile_ids.length>1?'multi':'single'))} · ${esc(t(r.output_type))}</span><h4>${esc(r.brief)}</h4></div><span class="cc-run-status">${esc(label(r.status))}</span></header><div class="cc-stage"><div><span class="ui-label">${esc(t('stage'))}</span><strong>${esc(label(r.current_stage))}</strong></div><span>${esc(t('progress',{produced:r.produced,ready:r.review_ready,total:r.requested_count}))}</span><div class="cc-progress" aria-hidden="true"><span style="--cc-progress:${progress}%"></span></div></div><div class="cc-run-metrics"><div><strong>${r.produced}</strong><span>${esc(t('prepared'))}</span></div><div><strong>${r.review_ready}</strong><span>${esc(t('reviewReady'))}</span></div><div><strong>${r.gap_count}</strong><span>${esc(t('gapsLabel'))}</span></div></div>${r.calendar_warnings?.length?`<p class="cc-run-warning">${esc(r.calendar_warnings.map(w=>t(w.code)+(w.profile_id?' · '+name(w.profile_id):'')).join(' · '))}</p>`:''}<div class="cc-actions">${r.controls.map(a=>`<button type="button" class="button secondary" data-cc-control="${a}" data-run="${r.id}" ${data.can_mutate?'':'disabled'}>${esc(t(a))}</button>`).join('')}</div>${r.controls_blocked?empty('running'):''}<details class="cc-run-context"><summary>${esc(t('runContext'))}</summary><div class="cc-run-context-body"><p>${esc(r.target_profile_ids.map(name).join(', '))}</p>${context}<p class="cc-muted">${esc(t('reuse',r.reuse))}</p><p class="cc-muted">${esc(date(r.created_at))} → ${esc(date(r.updated_at))}</p></div></details><details class="cc-diagnostics" data-run="${r.id}" ${expanded.has(String(r.id))?'open':''}><summary>${esc(t('diagnostics'))}</summary><pre>${esc(JSON.stringify({calendar_warnings:r.calendar_warnings,workload:r.workload,per_profile:r.per_profile,errors:r.errors,gaps:r.gaps,jobs:r.diagnostics},null,2))}</pre></details></section>`;
+    }).join('')||empty('emptyRuns');
     $('ccReview').innerHTML=`<p>${esc(t('waiting',{count:data.review.waiting}))}</p>`+data.review.profiles.filter(p=>p.waiting).map(p=>row(`${esc(name(p.profile_id))}: ${p.waiting} ${link('dashboard',p.profile_id)}`)).join('')+link('dashboard');
     $('ccProduction').innerHTML=(data.production.total?`<p>${esc(t('productionTotal',{count:data.production.total}))}</p>`+Object.entries(data.production.by_status).map(([s,n])=>`<span>${esc(label(s))}: ${n} · </span>`).join('')+data.production.items.map(a=>row(`<strong>${esc(a.title)}</strong><p>${esc(name(a.profile_id))} · ${esc(t(a.artifact_type))} · ${esc(label(a.status))}</p><p>${esc(a.blocker||a.generation?.error||'')}</p>${a.generation?`<small>${esc(label(a.generation.status))} · ${esc(a.generation.phase)}</small>`:''}${link('content',a.profile_id)}`)).join(''):empty('noProduction'))+link('content');
     $('ccCalendar').innerHTML=data.calendar.profiles.map(p=>row(esc(t('coverage',{profile:name(p.profile_id),...p}))+(p.total?'':empty('noCoverage'))+link('calendar',p.profile_id))).join('')||empty('noProfiles');
@@ -138,11 +149,11 @@
       try{localStorage.setItem(storageKey(),JSON.stringify(draft));}catch(_){throw new Error(t('storageError'));}
       $('ccReceipt').textContent=t('pending');
       const result=await c().api('/api/content-runs',{method:'POST',body:JSON.stringify({...payload,request_key:draft.key})});
-      $('ccReceipt').textContent=t('created',{id:result.id});await refresh();
+      $('ccReceipt').textContent=t('created',{id:result.id});$('commandView').classList.remove('cc-compose-expanded');await refresh();
     }catch(error){$('ccReceipt').textContent=t('requestError');window.showError(error,{title:t('requestError'),context:'Command Center'});}
     finally{submitting=false;$('ccSubmit').disabled=!data?.can_mutate;}
   });
-  $('ccNew').addEventListener('click',()=>{if(submitting)return;draft=null;try{localStorage.removeItem(storageKey());}catch(_){}$('ccReceipt').textContent='';});
+  $('ccNew').addEventListener('click',()=>{if(submitting)return;draft=null;try{localStorage.removeItem(storageKey());}catch(_){}$('ccReceipt').textContent='';$('commandView').classList.add('cc-compose-expanded');$('ccBrief').focus();});
   $('ccRefresh').addEventListener('click',()=>refresh(true));
   $('commandView').addEventListener('click',async event=>{
     const button=event.target.closest('button');if(!button)return;
@@ -151,7 +162,7 @@
       c().switchView(button.dataset.ccView);
       if(button.dataset.ccRunTarget){
         const card=$('ccRuns').querySelector(`[data-run-id="${button.dataset.ccRunTarget}"]`);
-        if(card){card.querySelector('details').open=true;card.scrollIntoView({block:'start',behavior:'smooth'});}
+        if(card){card.querySelector('.cc-diagnostics').open=true;card.scrollIntoView({block:'start',behavior:'smooth'});}
       }
     }
     if(button.dataset.ccControl){

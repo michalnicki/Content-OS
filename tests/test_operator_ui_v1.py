@@ -23,7 +23,7 @@ def test_operator_ui_static_contract():
     assert 'data-view="brand"' in dashboard
     assert '/static/operator-ui.css' in dashboard and '/static/operator-ui.js' in dashboard
     assert 'id="brandView"' in dashboard
-    assert 'Co mam zrobić?' in command and 'cc-conversation' in command
+    assert 'id="ccBrief"' in command and 'cc-workspace' in command and 'cc-continuations' in command
     assert 'developer-only' in command
     assert 'Widok dewelopera' in operator
     assert 'operatorBell' in operator
