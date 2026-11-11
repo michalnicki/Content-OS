@@ -30,7 +30,7 @@ body:not(.developer-mode) .system-tabs button[data-system-target="advanced"]{dis
 .profile-head-meta p,.profile-head-name{font-size:var(--ui-small)}
 .eyebrow{font-size:var(--ui-meta)!important;letter-spacing:.08em}
 p,li,label,input,textarea,select,button,td,th{font-size:var(--ui-body)}
-small,.muted,.integration-detail,.library-detail-label,.library-media-meta span{font-size:var(--ui-small)!important}
+small,.muted,.integration-detail{font-size:var(--ui-small)!important}
 .pill,.asset-state,.integration-state,.showcase-state{font-size:var(--ui-meta)!important}
 th,td{font-size:var(--ui-small)!important;padding:13px 14px}
 .section-head h2,.library-v2-head h2,.calendar-hero h2,.analytics-hero h2{font-size:clamp(24px,2.2vw,var(--ui-title))!important}
@@ -65,18 +65,6 @@ body[data-operator-view="calendar"] #createPostBtn{display:inline-flex}
 #characterLibrary .character-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
 #characterLibrary label{font-size:var(--ui-small)}
 #characterLibrary .character-card p{font-size:var(--ui-small)}
-
-.library-culling-panel .library-source-card{display:none}
-.library-stat-row[data-library-shortcut="video"]{display:none!important}
-#libraryUsageFilter{display:none}
-label:has(>#libraryUsageFilter){display:none!important}
-.library-detail-meta span:nth-child(3),.library-usage-box{display:none!important}
-body.developer-mode .library-detail-meta span:nth-child(3),
-body.developer-mode .library-usage-box{display:initial!important}
-.library-media-meta span{font-size:var(--ui-small)!important}
-.library-detail-body section strong{font-size:15px}
-.library-detail-label{font-size:12px!important}
-.library-source-line small{font-size:12px!important}
 
 #contentTable td:nth-child(1),#contentTable th:nth-child(1){display:none}
 body:not(.developer-mode) #contentTable td:nth-child(5){text-transform:none}

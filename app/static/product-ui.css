@@ -40,19 +40,13 @@ body{overflow-x:hidden}
   box-sizing:border-box!important;
 }
 .shell>main>.view.active{display:block!important}
-#dashboardView,#calendarView,#libraryView,#analyticsView,#settingsView{
+#dashboardView,#calendarView,#analyticsView,#settingsView{
   width:100%!important;
   min-width:0!important;
   max-width:none!important;
 }
 .mobile-nav{display:none!important}
 
-.asset-grid{
-  display:grid!important;
-  grid-template-columns:repeat(auto-fill,minmax(185px,1fr))!important;
-  width:100%!important;
-  min-width:0!important;
-}
 .library-workspace,.library-hero,.analytics-hero,.analytics-layout,.analytics-intelligence-grid,
 .strategy-summary,.calendar-grid,.calendar-hero,.system-overview,.queue,.review-hero-head{
   width:100%;

@@ -695,8 +695,8 @@ function renderCalendar(){
 let libraryFilter='all';
 let librarySearch='';
 let librarySort='newest';
-let libraryViewMode='grid';
-let libraryGridColumns=Math.min(6,Math.max(2,Number(localStorage.getItem('contentos.library.gridColumns')||2)));
+let libraryViewMode=localStorage.getItem('contentos.library.viewMode')==='dense'?'dense':'grid';
+let libraryGridColumns=Math.min(6,Math.max(2,Number(localStorage.getItem('contentos.library.gridColumns')||3)));
 let libraryMediaFilter='all';
 let libraryAnalysisFilter='all';
 let libraryUsageFilter='all';
@@ -857,23 +857,7 @@ function applyLibraryDensity(){
 
   if(root){
     root.style.setProperty('--library-columns',String(libraryGridColumns));
-    if(libraryViewMode==='grid'){
-      root.style.setProperty('display','grid','important');
-      root.style.setProperty('grid-template-columns','repeat('+libraryGridColumns+', minmax(0, 1fr))','important');
-      root.style.setProperty('grid-auto-flow','row','important');
-      requestAnimationFrame(()=>{
-        const computed=getComputedStyle(root).gridTemplateColumns.trim();
-        const actual=computed&&computed!=='none'?computed.split(/\s+/).length:0;
-        if(label)label.textContent=actual===libraryGridColumns
-          ? libraryGridColumns+' kol.'
-          : libraryGridColumns+' kol. · live '+actual;
-      });
-    }else{
-      root.style.removeProperty('grid-template-columns');
-      root.style.removeProperty('grid-auto-flow');
-      root.style.removeProperty('display');
-      if(label)label.textContent=libraryGridColumns+' kol.';
-    }
+    if(label)label.textContent=libraryViewMode==='dense'?'Tryb gęsty':libraryGridColumns+' kol.';
   }else if(label){
     label.textContent=libraryGridColumns+' kol.';
   }
@@ -883,7 +867,7 @@ function renderAssets(){
   applyLibraryDensity();
   const rows=visibleAssets();
   const count=$('#libraryVisibleCount');if(count)count.textContent=state.libraryBrowse?.total!=null?(rows.length+' z '+state.libraryBrowse.total+' zasobów'):rows.length+' zasobów';
-  root.className='asset-grid library-v2-grid '+(libraryViewMode==='list'?'list-view':'grid-view');
+  root.className='asset-grid library-v2-grid '+(libraryViewMode==='dense'?'dense-view':'grid-view');
   root.innerHTML=rows.length?rows.map(a=>{
     const st=assetAnalysisState(a);
     const score=a.ai_score!==null&&a.ai_score!==undefined?Math.round(Number(a.ai_score)):'';
@@ -1086,8 +1070,10 @@ document.addEventListener('click',e=>{
 document.addEventListener('DOMContentLoaded',()=>{
   $('#librarySearchInput')?.addEventListener('input',e=>{librarySearch=String(e.target.value||'').trim().toLowerCase();renderAssets();});
   $('#librarySort')?.addEventListener('change',e=>{librarySort=e.target.value||'newest';renderAssets();});
-  $('#libraryGridView')?.addEventListener('click',()=>{libraryViewMode='grid';$('#libraryGridView').classList.add('active');$('#libraryListView')?.classList.remove('active');renderAssets();});
-  $('#libraryListView')?.addEventListener('click',()=>{libraryViewMode='list';$('#libraryListView').classList.add('active');$('#libraryGridView')?.classList.remove('active');renderAssets();});
+  const visualButton=$('#libraryGridView'),denseButton=$('#libraryListView');
+  visualButton?.classList.toggle('active',libraryViewMode==='grid');denseButton?.classList.toggle('active',libraryViewMode==='dense');
+  visualButton?.addEventListener('click',()=>{libraryViewMode='grid';localStorage.setItem('contentos.library.viewMode','grid');visualButton.classList.add('active');denseButton?.classList.remove('active');renderAssets();});
+  denseButton?.addEventListener('click',()=>{libraryViewMode='dense';localStorage.setItem('contentos.library.viewMode','dense');denseButton.classList.add('active');visualButton?.classList.remove('active');renderAssets();});
   const density=$('#libraryDensity');
   if(density){
     density.value=String(libraryGridColumns);
@@ -1097,6 +1083,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       localStorage.setItem('contentos.library.gridColumns',String(libraryGridColumns));
       if(libraryViewMode!=='grid'){
         libraryViewMode='grid';
+        localStorage.setItem('contentos.library.viewMode','grid');
         $('#libraryGridView')?.classList.add('active');
         $('#libraryListView')?.classList.remove('active');
       }

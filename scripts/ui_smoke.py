@@ -2,6 +2,7 @@
 from __future__ import annotations
 from datetime import datetime, timedelta
 import os
+import re
 import subprocess
 import sys
 import time
@@ -158,7 +159,14 @@ with SessionLocal() as db:
         page.locator("#libraryView").wait_for(state="visible")
         lib_box=page.locator("#libraryView").bounding_box()
         assert lib_box and lib_box["width"]>900, lib_box
+        expect(page.locator("#assetGrid")).to_have_class(re.compile(r"\bgrid-view\b"))
         assert_rendered_image(page, "#assetGrid img")
+        assert page.locator("#assetGrid .library-media-card").count() <= 60
+        page.locator("#libraryListView").click()
+        expect(page.locator("#assetGrid")).to_have_class(re.compile(r"\bdense-view\b"))
+        assert_rendered_image(page, "#assetGrid img")
+        page.screenshot(path="artifacts/library-1440.png",full_page=True)
+        page.locator("#libraryGridView").click()
         assert page.locator("#libraryGenerateBtn").is_visible()
         page.locator("#assetGrid .library-media-open").first.click()
         expect(page.locator('#libraryVisualEvaluation')).to_contain_text('GENERAL_PHOTO v1')
@@ -256,6 +264,11 @@ with SessionLocal() as db:
         mobile.locator(".app-mobile-nav [data-view='library']").click()
         mobile.locator("#libraryView").wait_for(state="visible")
         assert_rendered_image(mobile,"#assetGrid img")
+        mobile.locator("#libraryListView").click()
+        expect(mobile.locator("#assetGrid")).to_have_class(re.compile(r"\bdense-view\b"))
+        assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        mobile.screenshot(path="artifacts/library-390.png",full_page=True)
+        mobile.locator("#libraryGridView").click()
         main_mobile=mobile.locator(".app-main").bounding_box()
         assert main_mobile and main_mobile["width"]>=350, main_mobile
         assert mobile.locator(".app-mobile-nav [data-view='settings']").count()==0
