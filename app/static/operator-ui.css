@@ -33,7 +33,7 @@ p,li,label,input,textarea,select,button,td,th{font-size:var(--ui-body)}
 small,.muted,.integration-detail{font-size:var(--ui-small)!important}
 .pill,.asset-state,.integration-state,.showcase-state{font-size:var(--ui-meta)!important}
 th,td{font-size:var(--ui-small)!important;padding:13px 14px}
-.section-head h2,.library-v2-head h2,.calendar-hero h2,.analytics-hero h2{font-size:clamp(24px,2.2vw,var(--ui-title))!important}
+.section-head h2,.library-v2-head h2,.analytics-hero h2{font-size:clamp(24px,2.2vw,var(--ui-title))!important}
 .button,select,input,textarea{min-height:42px}
 .button{padding:10px 14px}
 .view{max-width:1500px;margin-inline:auto}

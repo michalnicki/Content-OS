@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/static/first-use.css?v=1" />
   <link rel="stylesheet" href="/static/ui-interactions.css?v=20261109-interactions-v3" />
   <link rel="stylesheet" href="/static/library.css?v=20261111-wave2" />
+  <link rel="stylesheet" href="/static/calendar.css?v=20261111-phase6-checkpoint1" />
   <link rel="stylesheet" href="/static/command-center.css?v=2" />
   <link rel="stylesheet" href="/static/operator-ui.css?v=1" />
 </head>
@@ -224,7 +225,7 @@
 
       <section id="calendarView" class="view">
         <div class="calendar-hero">
-          <div><span class="eyebrow">PUBLISHING CONTROL</span><h2>Terminarz</h2><p>Kalendarz służy do planowania. Lista Posty służy do zarządzania publikacjami i historią.</p></div>
+          <div><span class="eyebrow">EDITORIAL PLANNER</span><h2>Terminarz</h2><p>Zobacz rytm publikacji, media i stan każdego materiału. Posty i historia pozostają osobnym widokiem pomocniczym.</p></div>
         </div>
 
         <div class="terminarz-tabs" id="terminarzTabs">
@@ -233,23 +234,28 @@
         </div>
 
         <div id="terminarzCalendarPane" class="terminarz-pane active">
-          <div class="calendar-control-bar">
-            <div class="calendar-view-tabs" id="calendarViewTabs">
-              <button class="active" data-calendar-mode="7" type="button">7 dni</button>
-              <button data-calendar-mode="14" type="button">14 dni</button>
-              <button data-calendar-mode="month" type="button">Miesiąc</button>
+          <div class="calendar-planner-layout" data-backlog-ready="false">
+            <main class="calendar-planner-main">
+              <div class="calendar-control-bar">
+                <div class="calendar-view-tabs" id="calendarViewTabs">
+                  <button class="active" data-calendar-mode="7" type="button">7 dni</button>
+                  <button data-calendar-mode="14" type="button">14 dni</button>
+                  <button data-calendar-mode="month" type="button">Miesiąc</button>
+                </div>
+                <div class="calendar-toolbar">
+                  <button id="calendarPrev" class="button secondary" aria-label="Poprzedni zakres">←</button>
+                  <button id="calendarToday" class="button secondary">Dzisiaj</button>
+                  <strong id="calendarTitle"></strong>
+                  <button id="calendarNext" class="button secondary" aria-label="Następny zakres">→</button>
+                </div>
             </div>
-            <div class="calendar-toolbar">
-              <button id="calendarPrev" class="button secondary">←</button>
-              <button id="calendarToday" class="button secondary">Dzisiaj</button>
-              <strong id="calendarTitle"></strong>
-              <button id="calendarNext" class="button secondary">→</button>
-            </div>
+              <div class="calendar-legend" aria-label="Legenda statusów">
+                <span class="planned">Plan</span><span class="production">Produkcja</span><span class="review">Review</span><span class="scheduled">Zaplanowane</span><span class="published">Opublikowane</span><span class="problem">Problem</span>
+              </div>
+              <div id="calendarGrid" class="calendar-grid"></div>
+            </main>
+            <div class="calendar-backlog-slot" aria-hidden="true"></div>
           </div>
-          <div class="calendar-legend">
-            <span class="planned">Plan</span><span class="production">Produkcja</span><span class="review">Review</span><span class="scheduled">Zaplanowane</span><span class="published">Opublikowane</span><span class="problem">Problem</span>
-          </div>
-          <div id="calendarGrid" class="calendar-grid"></div>
         </div>
 
         <div id="terminarzPostsPane" class="terminarz-pane">
