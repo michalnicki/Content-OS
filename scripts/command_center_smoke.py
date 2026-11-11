@@ -55,6 +55,11 @@ with SessionLocal() as db:
         assert 'Black Friday' not in page.locator('#commandView').inner_text()
         assert 'covered' not in page.locator('#commandView').inner_text()
         assert page.locator('.nav[data-view="command"]:visible').count()==1
+        composer_box=page.locator('#ccForm').bounding_box();workspace_box=page.locator('.cc-workspace').bounding_box()
+        assert composer_box and workspace_box and composer_box['y']<workspace_box['y']
+        assert page.locator('#ccBrief').bounding_box()['height']>=140
+        assert not page.locator('.cc-request-options').evaluate('el=>el.open')
+        assert page.locator('#commandView [data-cc-control="approve"],#commandView [data-cc-control="reject"],#commandView [data-cc-control="publish"],#commandView [data-cc-control="schedule"]').count()==0
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.screenshot(path=f'artifacts/command-empty-{width}.png',full_page=True)
         pages.append(page)
@@ -72,6 +77,12 @@ with SessionLocal() as db:
     group=roots[0]['id']
     assert sum(roots[0]['allocation'].values())==6
     expect(desktop.locator('#ccRuns [data-run-id]')).to_have_count(1)
+    assert desktop.locator('#commandView').evaluate("el=>el.classList.contains('cc-has-runs')")
+    expect(desktop.locator('#ccRuns .cc-run-primary')).to_have_count(1)
+    expect(desktop.locator('#ccRuns .cc-run-primary .cc-stage')).to_be_visible()
+    expect(desktop.locator('#ccRuns .cc-run-primary .cc-run-metrics')).to_contain_text('Gotowe do Review')
+    assert not desktop.locator('#ccRuns .cc-diagnostics').first.evaluate('el=>el.open')
+    assert desktop.locator('#ccForm').bounding_box()['height']<260
     # Same body/key after a page restart is the same durable request.
     desktop.reload(wait_until='networkidle');desktop.locator('.nav[data-view="command"]:visible').click()
     expect(desktop.locator('#ccBrief')).to_have_value('Przygotuj sześć skryptów o pracy w studiu na kolejne trzy tygodnie.')
@@ -81,6 +92,7 @@ with SessionLocal() as db:
         desktop.locator(f'[data-cc-control="{action}"]').click()
         expect(desktop.locator('#ccRuns')).to_contain_text(state)
     desktop.locator('#ccNew').click();desktop.locator('#ccBrief').fill('Przygotuj trzy propozycje zdjęć do Review.')
+    assert desktop.locator('#commandView').evaluate("el=>el.classList.contains('cc-compose-expanded')")
     if not desktop.locator('.cc-request-options').evaluate('el=>el.open'):
         desktop.locator('.cc-request-options > summary').click()
     desktop.locator('#ccProfiles input').nth(1).uncheck();desktop.locator('#ccCount').fill('3');desktop.locator('#ccOutput').select_option('SOCIAL_POST_CANDIDATE')
@@ -113,16 +125,18 @@ with SessionLocal() as db:
         expect(page.locator('#ccSystem')).to_contain_text('Ograniczone działanie')
         expect(page.locator('#ccResearch')).to_contain_text('Sezonowe przepisy')
         expect(page.locator('#ccRuns [data-run-id]')).to_have_count(2)
+        assert page.locator('#ccForm').bounding_box()['height']<320
+        if page.viewport_size['width']==390:assert page.locator('#ccRuns .cc-run-primary').bounding_box()['y']<900
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-        page.locator('#ccRuns details').first.locator('summary').click()
+        page.locator('#ccRuns .cc-diagnostics').first.locator('summary').click()
         page.locator('#ccBrief').fill('Zachowaj niezapisany brief podczas odświeżania.')
         page.locator('#ccRefresh').click()
-        expect(page.locator('#ccRuns details').first).to_have_attribute('open','')
+        expect(page.locator('#ccRuns .cc-diagnostics').first).to_have_attribute('open','')
         expect(page.locator('#ccBrief')).to_have_value('Zachowaj niezapisany brief podczas odświeżania.')
         # Global profile switch keeps both Workspace runs and explicit composer targets.
         page.locator('#profileSelect').select_option('command_b')
         expect(page.locator('#ccRuns [data-run-id]')).to_have_count(2)
-        page.locator('#ccRuns details').first.locator('summary').click()
+        page.locator('#ccRuns .cc-diagnostics').first.locator('summary').click()
         width=page.viewport_size['width']
         page.screenshot(path=f'artifacts/command-work-{width}.png',full_page=True)
         page.evaluate("applyTheme('sage-berry')")

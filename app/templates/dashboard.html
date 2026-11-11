@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/static/showcase.css?v=20261102-v2demo" />
   <link rel="stylesheet" href="/static/first-use.css?v=1" />
   <link rel="stylesheet" href="/static/ui-interactions.css?v=20261109-interactions-v3" />
-  <link rel="stylesheet" href="/static/command-center.css?v=1" />
+  <link rel="stylesheet" href="/static/command-center.css?v=2" />
   <link rel="stylesheet" href="/static/operator-ui.css?v=1" />
 </head>
 <body>
@@ -81,38 +81,37 @@
       </header>
 
       <section id="commandView" class="view" aria-labelledby="commandTitle">
-        <div class="cc-heading"><div><span class="eyebrow">CONTENT OS</span><h2 id="commandTitle">Co mam zrobić?</h2><p>Opisz zadanie normalnym językiem. Content OS rozłoży je na istniejący pipeline i pokaże tylko to, co wymaga Twojej uwagi.</p></div><button type="button" class="button secondary developer-only" id="ccRefresh" data-cc-text="refresh"></button></div>
-        <form id="ccForm" class="cc-card cc-composer">
-          <label class="cc-composer-label" for="ccBrief" data-cc-text="brief"></label>
+        <header class="cc-heading"><div><span class="eyebrow">WORKSPACE COMMAND</span><h2 id="commandTitle" data-cc-text="newRun"></h2><p data-cc-text="scope"></p></div><button type="button" class="button secondary developer-only" id="ccRefresh" data-cc-text="refresh"></button></header>
+        <form id="ccForm" class="cc-composer ui-surface">
+          <div class="cc-composer-intro"><span class="ui-label" data-cc-text="intent"></span><label class="cc-composer-label" for="ccBrief" data-cc-text="brief"></label></div>
           <textarea id="ccBrief" required minlength="3" maxlength="4000" rows="4" placeholder="Np. przygotuj 8 postów na najbliższe 3 tygodnie dla profilu Kulinarnego, wykorzystaj świeże materiały z biblioteki i zostaw wszystko w Review."></textarea>
-          <fieldset class="cc-profile-targets"><legend data-cc-text="profiles"></legend><div id="ccProfiles" class="cc-targets"></div></fieldset>
-          <details class="cc-request-options">
-            <summary>Ustawienia zlecenia</summary>
-            <div class="cc-fields">
-              <label><span data-cc-text="count"></span><input id="ccCount" type="number" min="1" max="20" value="5" required></label>
-              <label><span data-cc-text="horizon"></span><input id="ccHorizon" type="number" min="1" max="90" value="21" required></label>
+          <div class="cc-composer-context">
+            <fieldset class="cc-profile-targets"><legend data-cc-text="profiles"></legend><div id="ccProfiles" class="cc-targets"></div></fieldset>
+            <div class="cc-core-fields">
               <label><span data-cc-text="output"></span><select id="ccOutput"></select></label>
+              <label><span data-cc-text="count"></span><input id="ccCount" type="number" min="1" max="20" value="5" required></label>
+            </div>
+          </div>
+          <details class="cc-request-options">
+            <summary data-cc-text="planningOptions"></summary>
+            <div class="cc-fields">
+              <label><span data-cc-text="horizon"></span><input id="ccHorizon" type="number" min="1" max="90" value="21" required></label>
               <label><span data-cc-text="start"></span><input id="ccStart" type="date"></label>
             </div>
-            <p class="cc-muted" data-cc-text="boundary"></p>
           </details>
-          <div class="cc-actions"><button id="ccSubmit" type="submit" class="button primary">Wyślij do Content OS</button><button id="ccNew" type="button" class="button secondary" data-cc-text="newRequest"></button></div>
-          <p id="ccReceipt" role="status"></p>
+          <footer class="cc-composer-footer"><p class="cc-boundary" data-cc-text="boundary"></p><div class="cc-actions"><button id="ccSubmit" type="submit" class="button primary" data-cc-text="create"></button><button id="ccNew" type="button" class="button secondary" data-cc-text="newRequest"></button></div></footer>
+          <p id="ccReceipt" class="cc-receipt" role="status" aria-live="polite"></p>
         </form>
-        <p id="ccStatus" role="status" aria-live="polite"></p>
-        <section class="cc-conversation">
-          <article class="cc-card cc-wide cc-attention"><h3>Potrzebuję od Ciebie</h3><div id="ccAttention"></div></article>
-          <article class="cc-card cc-wide cc-activity"><h3>Ostatnia praca</h3><div id="ccRuns"></div></article>
+        <section class="cc-workspace" aria-labelledby="ccWorkspaceTitle">
+          <header class="cc-section-heading"><div><span class="ui-label" data-cc-text="workspace"></span><h3 id="ccWorkspaceTitle" data-cc-text="runs"></h3></div><p id="ccStatus" role="status" aria-live="polite"></p></header>
+          <div class="cc-workspace-layout">
+            <div id="ccRuns" class="cc-runs"></div>
+            <aside id="ccAttentionPanel" class="cc-attention"><h3 data-cc-text="attention"></h3><div id="ccAttention"></div></aside>
+          </div>
         </section>
-        <div class="cc-grid developer-only">
-          <article class="cc-card"><h3>Review</h3><div id="ccReview"></div></article>
-          <article class="cc-card"><h3 data-cc-text="production"></h3><div id="ccProduction"></div></article>
-          <article class="cc-card"><h3 data-cc-text="calendar"></h3><div id="ccCalendar"></div></article>
-          <article class="cc-card"><h3 data-cc-text="autonomy"></h3><div id="ccAutonomy"></div></article>
-          <article class="cc-card"><h3 data-cc-text="system"></h3><div id="ccSystem"></div></article>
-          <article class="cc-card"><h3 data-cc-text="research"></h3><div id="ccResearch"></div></article>
-          <article class="cc-card cc-wide"><h3 data-cc-text="learnings"></h3><div id="ccLearnings"></div></article>
-        </div>
+        <section class="cc-continuations" aria-labelledby="ccNextTitle"><header class="cc-section-heading"><div><span class="ui-label" data-cc-text="continuation"></span><h3 id="ccNextTitle" data-cc-text="next"></h3></div></header><div class="cc-continuation-list"><article><h4>Review</h4><div id="ccReview"></div></article><article><h4 data-cc-text="production"></h4><div id="ccProduction"></div></article></div></section>
+        <details class="cc-operational"><summary data-cc-text="operational"></summary><div class="cc-context-list"><section><h3 data-cc-text="calendar"></h3><div id="ccCalendar"></div></section><section><h3 data-cc-text="autonomy"></h3><div id="ccAutonomy"></div></section></div></details>
+        <details class="cc-advanced developer-only"><summary data-cc-text="advanced"></summary><div class="cc-context-list"><section><h3 data-cc-text="system"></h3><div id="ccSystem"></div></section><section><h3 data-cc-text="research"></h3><div id="ccResearch"></div></section><section><h3 data-cc-text="learnings"></h3><div id="ccLearnings"></div></section></div></details>
       </section>
 
       <section id="campaignsView" class="view">
@@ -728,7 +727,7 @@
   <script src="/static/facebook-history-ui.js?v=20261109-meta-history-v2"></script>
   <script src="/static/ui-shell.js?v=20261109-shell-v1"></script>
   <script src="/static/ui-interactions.js?v=20261109-interactions-v5"></script>
-<script src="/static/command-center.js?v=1"></script>
+<script src="/static/command-center.js?v=2"></script>
   <script src="/static/operator-ui.js?v=1"></script>
 </body>
 </html>
