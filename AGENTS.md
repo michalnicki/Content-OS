@@ -211,6 +211,27 @@ Local Windows remains the production environment for:
 - large media archive
 - final GPU E2E tests
 
+## Codex handoff freshness gate — binding rule
+
+Content OS is edited by multiple people/agents. A prepared Codex prompt can become stale even if it was correct when written.
+
+Immediately before telling the user to launch any substantial Codex implementation task, the assistant/agent MUST:
+1. fetch the current `dev` head;
+2. inspect recent merged/open PRs and commits relevant to the task;
+3. compare them against the prepared prompt scope;
+4. detect whether any requested checkpoint was already implemented, changed, superseded or conflicts with new work;
+5. revise or invalidate the prompt before launch when repository state changed materially.
+
+Do not tell the user to launch a previously prepared implementation prompt based only on earlier conversation state.
+
+If another collaborator merged overlapping work after the prompt was prepared, treat the repository as source of truth:
+- do not reimplement the merged scope;
+- preserve only genuinely unique local work after comparison;
+- rebase/reconcile the remaining task around current `dev`;
+- update checkpoint order and acceptance accordingly.
+
+This freshness gate happens **immediately before launch**, not only when the prompt is first authored.
+
 ## Codex checkpoint persistence — binding rule
 
 Codex usage is limited and a session can stop immediately when the usage limit is reached. Therefore GitHub is the durable checkpoint boundary for substantial multi-step work.
