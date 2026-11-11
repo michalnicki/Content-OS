@@ -16,7 +16,6 @@ body::before{
 }
 body:not(.developer-mode) .developer-only{display:none!important}
 body.developer-mode .operator-only-when-dev{display:initial}
-body:not(.developer-mode) .nav[data-view="ads"],
 body:not(.developer-mode) .nav[data-view="campaigns"],
 body:not(.developer-mode) .nav[data-view="creative"],
 body:not(.developer-mode) .nav[data-view="video"]{display:none!important}

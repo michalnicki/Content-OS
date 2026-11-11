@@ -356,10 +356,12 @@ async function init(){
     await refresh();
     await loadProfilePolicy();
   }
-  setSystemTab('overview');
+  setSystemTab(document.body.dataset.systemEntry||'overview');
   await loadUpdateStatus(true);
   startBackgroundUpdateWatcher();
   if(!state.profiles.length||location.hash==='#onboarding') window.openOnboarding?.();
+  window.contentOSReady=true;
+  window.dispatchEvent(new Event('contentos:ready'));
 }
 
 function setSystemTab(name){
@@ -389,7 +391,8 @@ async function reconcileMetaCalendar(){
   finally{metaCalendarSyncing=false;}
 }
 function switchView(name){
-  $$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name));
+  const systemEntry=document.body.dataset.systemEntry||'overview';
+  $$('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===name&&(name!=='settings'||!n.dataset.systemEntry||n.dataset.systemEntry===systemEntry)));
   $$('.view').forEach(v=>v.classList.remove('active'));
   $(`#${name}View`)?.classList.add('active');
   const titles={command:'Command Center',campaigns:'Campaigns',dashboard:'Review',calendar:'Terminarz',library:'Biblioteka',creative:'Creative Studio',video:'Video Studio',analytics:'Analityka',brand:'Brand',ads:'Ads / Funnel',settings:'System',content:'Produkcja',chat:'AI Chat'};

@@ -1,8 +1,13 @@
 /* Operator UI v1: presentation/routing/preferences only. No publishing bypasses. */
 (()=>{
   const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-  const routeMap={command:'command',dashboard:'review',calendar:'calendar',library:'library',analytics:'analytics',brand:'brand',settings:'system',content:'production',ads:'ads',campaigns:'campaigns',creative:'creative',video:'video'};
-  const viewMap=Object.fromEntries(Object.entries(routeMap).map(([k,v])=>[v,k]));
+  const routeMap={command:'command',dashboard:'review',calendar:'calendar',library:'library',analytics:'analytics',brand:'brand',content:'production',ads:'ads',campaigns:'campaigns',creative:'creative',video:'video'};
+  const routeDestinations={
+    ...Object.fromEntries(Object.entries(routeMap).map(([view,route])=>[route,{view}])),
+    integrations:{view:'settings',systemTarget:'connections'},
+    settings:{view:'settings',systemTarget:'overview'},
+    system:{view:'settings',systemTarget:'overview'}
+  };
   const prefs={
     dev:localStorage.getItem('contentos.ui.developer')==='1',
     scale:localStorage.getItem('contentos.ui.scale')||'comfortable',
@@ -106,8 +111,8 @@
     panel.innerHTML='<div class="app-mobile-more-sheet"><div class="mobile-more-head"><strong>Więcej</strong><button type="button" class="button secondary" data-mobile-close aria-label="Zamknij">×</button></div>'+
       '<button type="button" data-mobile-view="analytics"><span>⌁</span><strong>Analityka</strong><small>Wyniki i wnioski</small></button>'+
       '<button type="button" data-mobile-view="brand"><span>◐</span><strong>Brand</strong><small>Tożsamość i wygląd profilu</small></button>'+
-      '<button type="button" data-mobile-view="settings" data-system-entry="connections"><span>↗</span><strong>Integracje</strong><small>Połączenia i konta</small></button>'+
-      '<button type="button" data-mobile-view="settings" data-system-entry="overview"><span>⚙</span><strong>Ustawienia</strong><small>Wygląd i konfiguracja</small></button>'+
+      '<button type="button" data-mobile-view="settings" data-route="integrations" data-system-entry="connections"><span>↗</span><strong>Integracje</strong><small>Połączenia i konta</small></button>'+
+      '<button type="button" data-mobile-view="settings" data-route="settings" data-system-entry="overview"><span>⚙</span><strong>Ustawienia</strong><small>Wygląd i konfiguracja</small></button>'+
       '<button type="button" data-mobile-view="ads"><span>◎</span><strong>Ads</strong><small>Istniejący moduł poza tą rundą</small></button>'+
       '<button type="button" data-mobile-view="content"><span>◇</span><strong>Produkcja</strong><small>Artefakty i media</small></button>'+
       '<div class="developer-only app-mobile-more-dev">'+
@@ -151,20 +156,31 @@
     window.setSystemTab?.(target);
     $$('.nav[data-view="settings"]').forEach(node=>node.classList.toggle('active',node.dataset.systemEntry===target));
   }
+  function destinationFor(view,systemTarget=null){
+    if(view==='settings')return systemTarget==='connections'?{route:'integrations',view,systemTarget}:{route:'settings',view,systemTarget:'overview'};
+    const route=routeMap[view];return route?{route,view}:null;
+  }
+  function applyDestination(destination){
+    if(!destination||!window.switchView)return;
+    if(destination.view==='settings')selectSystemEntry(destination.systemTarget||'overview');
+    window.switchView(destination.view);
+    document.body.dataset.operatorView=destination.view;
+  }
   function navigate(view,push=true,systemTarget=null){
-    if(!routeMap[view]||!window.switchView)return;
-    window.switchView(view);
-    if(view==='settings')selectSystemEntry(systemTarget||'overview');
-    document.body.dataset.operatorView=view;
-    const hash='#/'+routeMap[view];
-    if(push&&location.hash!==hash)history.pushState({view},'',hash);
+    const destination=destinationFor(view,systemTarget);if(!destination)return;
+    applyDestination(destination);
+    const hash='#/'+destination.route;
+    if(push&&location.hash!==hash)history.pushState({route:destination.route},'',hash);
   }
   function installRouting(){
-    document.addEventListener('click',e=>{const n=e.target.closest('.nav[data-view]');if(!n)return;const v=n.dataset.view;if(routeMap[v]){requestAnimationFrame(()=>{document.body.dataset.operatorView=v;if(v==='settings')selectSystemEntry(n.dataset.systemEntry||'overview');const hash='#/'+routeMap[v];if(location.hash!==hash)history.pushState({view:v},'',hash);});}},true);
-    window.addEventListener('popstate',()=>{const v=viewMap[(location.hash||'').replace(/^#\//,'')];if(v&&window.switchView){window.switchView(v);document.body.dataset.operatorView=v;}});
-    const initial=viewMap[(location.hash||'').replace(/^#\//,'')]||localStorage.getItem('contentos.ui.lastView')||'dashboard';
-    setTimeout(()=>{if(routeMap[initial]&&window.switchView){window.switchView(initial);document.body.dataset.operatorView=initial;}},50);
-    window.addEventListener('contentos:viewchange',e=>{const v=e.detail?.view;if(routeMap[v]){document.body.dataset.operatorView=v;localStorage.setItem('contentos.ui.lastView',v);if(v!=='brand')localStorage.setItem('contentos.ui.previousNonBrand',v);}});
+    document.addEventListener('click',e=>{const n=e.target.closest('.nav[data-view]');if(!n)return;const destination=destinationFor(n.dataset.view,n.dataset.systemEntry||null);if(!destination)return;if(destination.view==='settings')selectSystemEntry(destination.systemTarget);requestAnimationFrame(()=>{document.body.dataset.operatorView=destination.view;const hash='#/'+destination.route;if(location.hash!==hash)history.pushState({route:destination.route},'',hash);});},true);
+    const applyCurrentRoute=()=>applyDestination(routeDestinations[(location.hash||'').replace(/^#\//,'')]);
+    window.addEventListener('popstate',applyCurrentRoute);
+    const route=(location.hash||'').replace(/^#\//,'');
+    const initial=routeDestinations[route]||destinationFor(localStorage.getItem('contentos.ui.lastView')||'dashboard');
+    const restoreInitial=()=>applyDestination(initial);
+    if(window.contentOSReady)restoreInitial();else window.addEventListener('contentos:ready',restoreInitial,{once:true});
+    window.addEventListener('contentos:viewchange',e=>{const v=e.detail?.view;if(routeMap[v]||v==='settings'){document.body.dataset.operatorView=v;localStorage.setItem('contentos.ui.lastView',v);if(v!=='brand')localStorage.setItem('contentos.ui.previousNonBrand',v);}});
   }
   function simplifySystem(){
     const duplicate=$$('.section-head.system-section.connections').filter(x=>x.querySelector('h2')?.textContent.trim()==='Połączenia')[0];
