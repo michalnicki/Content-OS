@@ -170,32 +170,17 @@ Google Drive may be used for:
 
 But Drive is **not** the source of truth for workflow state. Content OS owns lifecycle, relationships, approval and production status.
 
-## 6. Review becomes a continuously fed decision queue
+## 6. Review is a continuously fed decision queue
 
-> UI amendment (2026-11-11): the Human Review boundary remains binding, but the previously described Tinder/swipe interaction is superseded by the approved focused-preview + persistent-queue Review design in `docs/ui/UI_REWRITE_SPEC_V2.md`.
+Review remains the normal human decision boundary for candidates arriving from Content Runs, rolling autonomy, manual creation, imported material and future Campaign production.
 
-Review should use the approved persistent-queue + focused-preview interaction defined in `docs/ui/UI_REWRITE_SPEC_V2.md`:
+The milestone contract here is backend/product-level:
+- deterministic queue/provenance;
+- explicit human decision;
+- no generation controls inside Review;
+- downstream scheduling/publishing only after approval and policy checks.
 
-- media-first selected candidate;
-- persistent queue remains visible or easily accessible;
-- carousel browsable in place;
-- video playable in place;
-- explicit Reject / Edit / Approve controls;
-- no gesture-only approval;
-- no swipe-first Tinder interaction;
-- no bulk approval as the primary interaction.
-
-Review candidates may originate from:
-
-- Content Runs;
-- rolling autonomous replenishment;
-- manual creation;
-- imported/external material;
-- future Campaign production.
-
-Review is a **decision queue**, not a content-production screen.
-
-The system should not show “Review is empty, fill the calendar” as the conceptual model. Candidate production and calendar coverage are related but separate concerns.
+The current Review presentation/interaction is defined only by `docs/ui/UI_REWRITE_SPEC_V2.md` and the Review screen reference. Historical swipe/single-card/feed descriptions are not active UI requirements.
 
 ## 7. Scheduling happens after approval
 
@@ -240,46 +225,21 @@ Cross-profile reuse remains governed by the binding rules in `MARKETING_OS_NORTH
 
 Reference agency case: related real-estate profiles such as Aurivo / Metro House / Apartamenty Mickiewicza should be able to coordinate calendars and selective reuse without becoming one merged profile.
 
-## 9. Command Center is the control surface, not a separate chatbot
+## 9. Command Center is the control surface, not a separate orchestration engine
 
-The desired Command Center direction is a hybrid:
+Command Center starts/adjusts work and exposes real persisted orchestration state. It must remain a thin product surface over the same canonical Content Run/pipeline models used elsewhere.
 
-- natural-language command field at the top;
-- operational dashboard below it.
-
-Natural language starts/adjusts work. Dashboard cards show what the system is actually doing.
-
-Example command:
-
+Example intent:
 > Prepare 20 content candidates for the next three weeks.
 
-Expected result:
+Expected backend/product result:
+- one durable Content Run;
+- planning/research/media/QA/copy or artifact work through canonical services;
+- valid candidates enter Review;
+- progress, blockers and gaps remain inspectable;
+- no second workflow engine or browser-only authority.
 
-- one Content Run is created;
-- planning/research executes;
-- media is selected/generated;
-- QA runs;
-- valid candidates receive copy/artifacts;
-- candidates enter Review;
-- progress and blockers are visible.
-
-The dashboard should later show real state such as:
-
-- active Content Runs;
-- candidates produced / target;
-- QA passes/retries/gaps;
-- items waiting for Review;
-- Production Board work;
-- autonomy state;
-- calendar coverage;
-- research/intelligence signals;
-- actionable blockers.
-
-### Important implementation order
-
-**Do not build the polished Command Center UI first.**
-
-First make the underlying Content Run/orchestration, queues and artifact lifecycle real. The Command Center should be a thin control/observability layer over persisted backend state, not another decorative mock dashboard.
+Current Command Center layout/composition is defined only by `docs/ui/UI_REWRITE_SPEC_V2.md` and its screen reference.
 
 ## 10. Rolling Autonomy relationship
 
@@ -324,12 +284,13 @@ Success means no manual Analyze/Create Post/Generate Copy chain.
 
 Pipeline should autonomously produce valid Review candidates and expose explicit MEDIA_GAP / QUALITY_GAP / COPY_GAP when needed.
 
-### Slice D — Review queue and post-approval scheduling
+### Slice D — Review decision queue and post-approval scheduling
 
-- persistent Review queue with focused selected preview;
-- approve/reject/edit;
+- deterministic Review queue/provenance;
+- explicit approve/reject/edit decisions;
 - after approval, scheduler selects/recommends the best appropriate slot;
-- provider scheduling remains downstream of Review and publishing policy.
+- provider scheduling remains downstream of Review and publishing policy;
+- UI composition follows the current UI rewrite spec, not this milestone outline.
 
 ### Slice E — production artifacts
 
@@ -363,18 +324,14 @@ See `docs/IDENTITY_AVATAR_ENGINE.md` for the planned domain, consent/provenance 
 - workload/reuse optimization;
 - no cross-workspace leakage.
 
-### Slice G — Command Center UI
+### Slice G — Command Center control surface
 
 Only after the underlying persisted states are usable:
-
 - natural-language run creation;
-- active runs;
-- decisions waiting;
-- production work;
-- autonomy;
-- research signals;
-- coverage;
-- learnings.
+- real persisted progress/blockers/decisions;
+- production/autonomy/research/coverage context where supported;
+- no parallel orchestration state;
+- UI composition follows the current UI rewrite spec.
 
 ## 12. Acceptance criteria for the active milestone
 
@@ -461,12 +418,12 @@ recorded in `RELIABLE_BATCH_ORCHESTRATION_V1.md`.
 **Slice C backend/CI acceptance complete; real workstation LM Studio/Comfy/GPU acceptance remains pending.**
 Rolling Autonomy as a whole remains active and incomplete.
 
-## Slice D implementation: Review Feed + Post-Approval Scheduling
+## Slice D implementation: Review Decision Queue + Post-Approval Scheduling
 
-`docs/REVIEW_FEED_SCHEDULING_V1.md` records the single-card decision feed, deterministic
-queue/provenance, atomic approval-to-Post link, internal timing/conflict handling and
-policy-controlled reuse of the existing distribution lifecycle. This Slice D contract
-does not itself implement later slices.
+`docs/REVIEW_FEED_SCHEDULING_V1.md` remains the historical backend contract for deterministic
+queue/provenance, atomic approval-to-Post linkage, internal timing/conflict handling and
+policy-controlled reuse of the existing distribution lifecycle. Any single-card/feed UI
+wording in that older document is historical and superseded by `docs/ui/UI_REWRITE_SPEC_V2.md`.
 
 **Slice D automated acceptance complete; real provider scheduling/publishing acceptance remains governed by existing downstream provider acceptance.**
 This does not close Rolling Autonomy as a whole.
