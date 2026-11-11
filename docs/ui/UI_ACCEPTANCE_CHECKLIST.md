@@ -4,6 +4,17 @@ Use this checklist for every UI rewrite PR.
 
 ## Common acceptance
 
+### Migration-stage vs final visual acceptance
+
+For Phases 1–11, a screen can pass structural migration acceptance while the whole product is still visually transitional. Passing tests, responsive checks and hierarchy review does **not** freeze the current typography, iconography, component styling or theme treatment.
+
+The UI rewrite is not visually complete until the final convergence round verifies that the real rendered product:
+- reaches the approved concept quality bar;
+- feels like one commercial product rather than a developer tool;
+- has coherent typography, iconography, spacing, controls and surfaces;
+- no longer shows obvious old-generation styling on migrated primary surfaces;
+- is reviewed on real desktop/mobile screenshots, not source code alone.
+
 - [ ] Scope matches one phase from `UI_IMPLEMENTATION_PLAN.md`.
 - [ ] No unrelated product/backend refactor.
 - [ ] No new parallel state model/engine.
