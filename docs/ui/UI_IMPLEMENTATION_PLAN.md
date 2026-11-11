@@ -118,15 +118,20 @@ Do not consider the UI rewrite visually complete merely because all screens have
 
 ## PR workflow
 
-For every phase:
+For every phase/checkpoint:
 1. branch from `dev`;
 2. inspect current repo state and relevant docs;
-3. implement only the phase;
-4. run targeted checks locally/preview;
-5. run `bash scripts/codex_check.sh`;
-6. for UI run `bash scripts/codex_preview.sh` and `python scripts/ui_smoke.py`;
-7. inspect 1440px+ desktop and ~390px mobile;
-8. capture screenshots;
-9. compare against selected reference hierarchy;
-10. push and use CI as final validation;
-11. do not merge red CI unless user explicitly accepts an unrelated failure.
+3. implement only the phase/checkpoint;
+4. run the smallest relevant targeted checks locally/preview;
+5. commit the coherent checkpoint;
+6. **push immediately and verify the remote branch contains the commit**;
+7. only then continue to the next checkpoint in the same Codex session;
+8. after the full phase/wave, run `bash scripts/codex_check.sh`;
+9. for UI run `bash scripts/codex_preview.sh` and `python scripts/ui_smoke.py`;
+10. inspect 1440px+ desktop and ~390px mobile;
+11. capture screenshots;
+12. compare against selected reference hierarchy;
+13. push any final validation/test updates and use CI as final validation;
+14. do not merge red CI unless user explicitly accepts an unrelated failure.
+
+A Codex session ending because of usage limits must not leave completed checkpoints only in the cloud workspace. GitHub is the durable checkpoint boundary.
