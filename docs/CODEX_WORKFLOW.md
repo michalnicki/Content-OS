@@ -67,6 +67,14 @@ A prompt prepared earlier is not automatically safe to launch later.
 
 If overlapping work landed meanwhile, revise the prompt first. Never spend Codex budget reimplementing a checkpoint already merged by another collaborator.
 
+## Remote branch visibility before implementation
+
+For substantial work, create and push the feature branch before meaningful implementation begins.
+
+The remote branch is a coordination signal for other collaborators and agents. A local/cloud-only branch is invisible and may cause duplicate work.
+
+Before starting a new checkpoint in a shared area, confirm that no newer branch/PR has claimed overlapping scope.
+
 ## Durable checkpoint workflow
 
 Codex Cloud usage limits can terminate a session before the overall task is complete. A local commit inside the cloud workspace is not considered a durable project checkpoint until it has been pushed to GitHub.
