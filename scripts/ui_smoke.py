@@ -318,7 +318,7 @@ with SessionLocal() as db:
             expect(operator.locator('.review-queue-item')).to_have_count(2)
             expect(operator.locator('.review-queue-item.active')).to_have_count(1)
             expect(operator.locator('#activeReviewCard .review-card-media')).to_be_visible()
-            expect(operator.locator('#activeReviewCard .review-action.edit')).to_contain_text('Poproś o zmiany')
+            expect(operator.locator('#activeReviewCard .review-action.edit')).to_contain_text('Edytuj copy')
             assert operator.locator('#dashboardView .review-shortcuts').count()==0
             expect(operator.locator('#activeReviewCard .review-copy-assist')).to_be_visible()
             expect(operator.locator('#activeReviewCard')).to_contain_text('Utworzono ręcznie')
