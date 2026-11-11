@@ -53,6 +53,20 @@ Preview is deliberately allowed to run with:
 
 This environment is for UI, API and business-logic validation. Local Windows remains the GPU production environment.
 
+## Pre-launch freshness gate
+
+Before launching a substantial Codex task, re-check repository truth at that moment.
+
+Required preflight:
+- current `dev` head;
+- recent merged/open PRs touching the same domain;
+- recent commits from collaborators;
+- overlap between those changes and the prepared Codex prompt.
+
+A prompt prepared earlier is not automatically safe to launch later.
+
+If overlapping work landed meanwhile, revise the prompt first. Never spend Codex budget reimplementing a checkpoint already merged by another collaborator.
+
 ## Durable checkpoint workflow
 
 Codex Cloud usage limits can terminate a session before the overall task is complete. A local commit inside the cloud workspace is not considered a durable project checkpoint until it has been pushed to GitHub.
