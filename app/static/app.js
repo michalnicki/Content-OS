@@ -371,6 +371,10 @@ function setSystemTab(name){
   document.querySelectorAll('.system-section').forEach(
     x=>x.classList.toggle('system-hidden',!x.classList.contains(name))
   );
+  const settings=$('#settingsView');
+  settings?.classList.toggle('integrations-mode',name==='connections');
+  if($('#viewTitle')&&settings?.classList.contains('active'))$('#viewTitle').textContent=name==='connections'?'Integrations':'System';
+  if(name==='connections')renderIntegrationDetail();
 }
 
 let metaCalendarSyncing=false;
@@ -396,7 +400,7 @@ function switchView(name){
   $$('.view').forEach(v=>v.classList.remove('active'));
   $(`#${name}View`)?.classList.add('active');
   const titles={command:'Command Center',campaigns:'Campaigns',dashboard:'Review',calendar:'Terminarz',library:'Biblioteka',creative:'Creative Studio',video:'Video Studio',analytics:'Analityka',brand:'Brand',ads:'Ads / Funnel',settings:'System',content:'Content Run',chat:'AI Chat'};
-  $('#viewTitle').textContent=titles[name]||name;
+  $('#viewTitle').textContent=name==='settings'&&systemEntry==='connections'?'Integrations':(titles[name]||name);
   $$('.view-actions').forEach(x=>x.classList.toggle('active',x.dataset.forView===name));
   if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');
   if(name==='settings'){loadIntegrations();loadUpdateStatus(true);}
@@ -1533,18 +1537,99 @@ function renderIntegrations(){
     return `<article class="integration-card" id="integration-${esc(i.key)}"><div class="integration-head"><h3>${esc(i.name)}</h3><span class="integration-state ${cls}">${label}</span></div><div class="integration-detail">${esc(displayStatus.detail||'')}</div><div class="integration-capabilities">${(i.capabilities||[]).map(c=>`<span class="pill">${esc(c)}</span>`).join('')}</div><div class="integration-actions"><button class="button secondary" onclick="testIntegration('${esc(i.key)}')">Testuj połączenie</button>${auth}</div></article>`;
   }).join('');
 }
-function renderProviderConnections(){
-  const root=$('#providerConnectionsGrid'); if(!root)return;
-  const labels={connected:'Połączone',disconnected:'Rozłączone',connecting:'Łączenie',error:'Błąd',reauth_required:'Wymaga ponownego połączenia'};
-  const capabilityLabels={analytics:'Analizy',publish:'Publikowanie',ads_read:'Odczyt reklam',ads_write:'Zarządzanie reklamami'};
-  const rows=state.providerConnections||[];
-  if(!rows.length){root.innerHTML='<div class="empty">Brak połączeń dla tego profilu. Konfiguracja kont pojawi się w onboardingu.</div>';return;}
-  root.innerHTML=rows.map(row=>{
-    const cls=row.status==='connected'?'ok':row.status==='connecting'?'ready':'';
-    const detail=row.last_error||row.external_account_label||'Konto zewnętrzne';
-    return `<article class="integration-card"><div class="integration-head"><div><span class="eyebrow">${esc(row.provider==='fake'?'DEMO PROVIDER':row.provider)}</span><h3>${esc(row.external_account_label||'Połączenie konta')}</h3></div><span class="integration-state ${cls}">${esc(labels[row.status]||row.status)}</span></div><div class="integration-detail">${esc(detail)}</div><div class="integration-capabilities">${(row.capabilities||[]).map(c=>`<span class="pill">${esc(capabilityLabels[c]||c)}</span>`).join('')}</div></article>`;
-  }).join('');
+let selectedProviderConnectionId=null;
+const providerStatusLabels={connected:'Połączone',disconnected:'Rozłączone',connecting:'Łączenie',error:'Błąd',reauth_required:'Wymaga ponownego połączenia',degraded:'Ograniczone',expired:'Wygasło'};
+const providerCapabilityLabels={analytics:'Analizy',publish:'Publikowanie',ads_read:'Odczyt reklam',ads_write:'Zarządzanie reklamami'};
+const providerDisplayLabels={facebook:'Facebook',instagram:'Instagram',meta:'Meta',fake:'Demo provider'};
+
+function providerStatusClass(status){
+  if(status==='connected')return 'ok';
+  if(['connecting'].includes(status))return 'ready';
+  if(['error','reauth_required','degraded','expired'].includes(status))return 'attention';
+  return '';
 }
+function providerAccountLabel(row){
+  return row.metadata?.selected_resource_label||row.external_account_label||'Nie wybrano konta';
+}
+function renderProviderConnections(){
+  const root=$('#providerConnectionsGrid');if(!root)return;
+  const rows=state.providerConnections||[];
+  if(!rows.length){
+    root.innerHTML='<div class="integration-hub-empty"><strong>Brak połączonych kont</strong><p>Dodaj konto, aby Content OS mógł czytać dane lub publikować zgodnie z wybranymi uprawnieniami.</p><button class="button primary" type="button" onclick="window.openOnboarding?.({profileId:window.contentOS.state.profileId})">Dodaj integrację</button></div>';
+    renderIntegrationDetail();
+    return;
+  }
+  root.innerHTML=rows.map(row=>{
+    const status=providerStatusLabels[row.status]||row.status;
+    const provider=providerDisplayLabels[row.provider]||row.provider;
+    const capabilities=(row.capabilities||[]).map(cap=>'<span>'+esc(providerCapabilityLabels[cap]||cap)+'</span>').join('');
+    const error=row.last_error?'<p class="integration-hub-error">'+esc(row.last_error)+'</p>':'';
+    return '<article class="integration-hub-card '+providerStatusClass(row.status)+'">'+
+      '<button type="button" class="integration-hub-open" onclick="openIntegrationDetail('+row.id+')">'+
+        '<span class="integration-provider-mark" aria-hidden="true">'+esc(provider.slice(0,1).toUpperCase())+'</span>'+
+        '<span class="integration-hub-copy"><span class="eyebrow">'+esc(provider)+'</span><strong>'+esc(providerAccountLabel(row))+'</strong><small>'+esc(row.connection_type||'social')+'</small>'+error+'</span>'+
+        '<span class="integration-hub-side"><span class="integration-state '+providerStatusClass(row.status)+'">'+esc(status)+'</span><span class="integration-card-arrow">→</span></span>'+
+      '</button>'+
+      '<div class="integration-hub-capabilities">'+(capabilities||'<span>Brak aktywnych możliwości</span>')+'</div>'+
+    '</article>';
+  }).join('');
+  renderIntegrationDetail();
+}
+function renderIntegrationDetail(){
+  const page=$('#integrationDetail'),hub=$('#integrationsHub'),root=$('#integrationDetailContent');
+  if(!page||!hub||!root)return;
+  const row=(state.providerConnections||[]).find(item=>Number(item.id)===Number(selectedProviderConnectionId));
+  if(!row){
+    selectedProviderConnectionId=null;
+    page.hidden=true;hub.hidden=false;root.innerHTML='';
+    return;
+  }
+  hub.hidden=true;page.hidden=false;
+  const provider=providerDisplayLabels[row.provider]||row.provider;
+  const status=providerStatusLabels[row.status]||row.status;
+  const capabilities=(row.capabilities||[]).map(cap=>'<span class="integration-detail-capability">'+esc(providerCapabilityLabels[cap]||cap)+'</span>').join('');
+  const resource=row.metadata?.selected_resource_label||row.external_account_label||'Nie wybrano';
+  const connected=row.connected_at?fmtDate(row.connected_at):'—';
+  const verified=row.last_verified_at?fmtDate(row.last_verified_at):'—';
+  const expires=(row.expires_at||row.token_expires_at)?fmtDate(row.expires_at||row.token_expires_at):'—';
+  const recovery=['error','reauth_required','degraded','expired','disconnected'].includes(row.status);
+  const reconnectLabel=recovery?'Połącz ponownie':'Odśwież autoryzację';
+  root.innerHTML='<div class="integration-detail-head"><div><span class="eyebrow">'+esc(provider)+'</span><h2 id="integrationDetailTitle">'+esc(resource)+'</h2><p>Połączenie aktywnego profilu z '+esc(provider)+'.</p></div><span class="integration-state '+providerStatusClass(row.status)+'">'+esc(status)+'</span></div>'+
+    (row.last_error?'<div class="integration-detail-alert"><strong>Wymaga uwagi</strong><p>'+esc(row.last_error)+'</p></div>':'')+
+    '<div class="integration-detail-grid">'+
+      '<article><span>Konto / zasób</span><strong>'+esc(resource)+'</strong><small>'+esc(row.connection_type||'social')+'</small></article>'+
+      '<article><span>Połączono</span><strong>'+esc(connected)+'</strong><small>ostatnia weryfikacja: '+esc(verified)+'</small></article>'+
+      '<article><span>Ważność dostępu</span><strong>'+esc(expires)+'</strong><small>'+(row.refresh_supported?'odświeżanie wspierane':'odświeżanie zależne od providera')+'</small></article>'+
+    '</div>'+
+    '<section class="integration-detail-section"><div><span class="eyebrow">CAPABILITIES</span><h3>Dostępne funkcje</h3></div><div class="integration-detail-capabilities">'+(capabilities||'<span class="integration-detail-capability muted">Brak aktywnych funkcji</span>')+'</div></section>'+
+    '<section class="integration-detail-actions"><div><h3>Zarządzanie połączeniem</h3><p>Zmiana konta lub ponowne logowanie nie omija zasad Review ani publishing safety.</p></div><div class="integration-detail-action-buttons">'+
+      '<button class="button secondary" type="button" onclick="window.openOnboarding?.({profileId:window.contentOS.state.profileId})">Zmień konto / zakres</button>'+
+      '<button class="button secondary" type="button" onclick="reconnectIntegration('+row.id+')">'+esc(reconnectLabel)+'</button>'+
+    '</div></section>'+
+    '<section class="integration-danger-zone"><div><h3>Odłącz konto</h3><p>Usuwa zapisane uprawnienia i secret reference dla tego połączenia. Nie usuwa treści z Content OS.</p></div><button class="button danger" type="button" onclick="disconnectIntegration('+row.id+')">Odłącz</button></section>'+
+    '<details class="integration-developer developer-only"><summary>Developer details</summary><dl><div><dt>Provider</dt><dd>'+esc(row.provider)+'</dd></div><div><dt>Connection ID</dt><dd>'+row.id+'</dd></div><div><dt>External account ID</dt><dd>'+esc(row.external_account_id||'—')+'</dd></div><div><dt>Health</dt><dd>'+esc(row.health||'unknown')+'</dd></div><div><dt>Scopes</dt><dd>'+esc((row.granted_scopes||[]).join(', ')||'—')+'</dd></div></dl></details>';
+}
+window.openIntegrationDetail=function(id){selectedProviderConnectionId=Number(id);renderIntegrationDetail();};
+window.closeIntegrationDetail=function(){selectedProviderConnectionId=null;renderIntegrationDetail();};
+async function reconnectIntegration(id){
+  const row=(state.providerConnections||[]).find(item=>Number(item.id)===Number(id));if(!row)return;
+  try{
+    const started=await api('/api/provider-connections/'+id+'/reconnect',{method:'POST',body:JSON.stringify({capabilities:row.capabilities||['analytics']})});
+    if(/^https?:\/\//.test(started.authorization_url)){window.location.href=started.authorization_url;return;}
+    await api(started.authorization_url);
+    await loadIntegrations();selectedProviderConnectionId=id;renderIntegrationDetail();toast('Połączenie odświeżone');
+  }catch(error){showError(error,{title:'Nie udało się ponownie połączyć konta',context:'Integrations'});}
+}
+async function disconnectIntegration(id){
+  const row=(state.providerConnections||[]).find(item=>Number(item.id)===Number(id));if(!row)return;
+  if(!confirm('Odłączyć konto „'+providerAccountLabel(row)+'”? Publikowanie i odczyt dla tego połączenia zostaną wyłączone.'))return;
+  try{
+    await api('/api/provider-connections/'+id+'/disconnect',{method:'POST'});
+    await loadIntegrations();selectedProviderConnectionId=id;renderIntegrationDetail();toast('Konto odłączone');
+  }catch(error){showError(error,{title:'Nie udało się odłączyć konta',context:'Integrations'});}
+}
+window.reconnectIntegration=reconnectIntegration;
+window.disconnectIntegration=disconnectIntegration;
 async function testIntegration(key){
   const card=$(`#integration-${key}`); card?.classList.add('loading');
   try{

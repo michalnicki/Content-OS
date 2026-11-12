@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="/static/command-center.css?v=2" />
   <link rel="stylesheet" href="/static/operator-ui.css?v=1" />
   <link rel="stylesheet" href="/static/brand.css?v=20261112-phase7" />
+  <link rel="stylesheet" href="/static/integrations.css?v=20261112-phase8" />
 </head>
 <body>
   <div class="app-shell">
@@ -585,10 +586,25 @@
           </div>
           <div id="updateDetail" class="update-detail"></div>
         </section>
-        <div class="section-head system-section connections"><div><h2>Integracje</h2><p>Połączenia z usługami używanymi przez Content OS.</p></div><button id="configureIntegrationsBtn" class="button secondary">Skonfiguruj konta</button></div>
-        <div class="integration-note system-section connections">Klucze i tokeny nie są wyświetlane w przeglądarce.</div>
-        <div class="section-head system-section connections"><div><h2>Konta providerów</h2><p>Status połączeń profilu i przyznanych możliwości.</p></div></div>
-        <div id="providerConnectionsGrid" class="integrations-grid system-section connections"></div>
+        <section id="integrationsWorkspace" class="system-section connections integrations-workspace" aria-labelledby="integrationsTitle">
+          <header class="integrations-page-head">
+            <div><span class="eyebrow">INTEGRATIONS</span><h2 id="integrationsTitle">Połączenia</h2><p>Połącz konta i usługi używane przez aktywny profil. Tokeny i sekrety pozostają po stronie serwera.</p></div>
+            <button id="configureIntegrationsBtn" class="button primary" type="button">Dodaj / skonfiguruj</button>
+          </header>
+          <div id="integrationsHub" class="integrations-hub">
+            <div class="integrations-section-head"><div><h3>Konta i publikacja</h3><p>Status, wybrane konto i dostępne możliwości.</p></div></div>
+            <div id="providerConnectionsGrid" class="integration-hub-grid"></div>
+            <details class="integration-runtime-services">
+              <summary>Usługi systemowe i techniczne</summary>
+              <p>Połączenia używane przez generowanie, storage i automatyzacje. Szczegóły są drugorzędne dla normalnej pracy.</p>
+              <div id="integrationsGrid" class="integrations-grid"></div>
+            </details>
+          </div>
+          <section id="integrationDetail" class="integration-detail-page" hidden aria-labelledby="integrationDetailTitle">
+            <button id="integrationDetailBack" class="button secondary integration-detail-back" type="button" onclick="closeIntegrationDetail()">← Wszystkie integracje</button>
+            <div id="integrationDetailContent"></div>
+          </section>
+        </section>
         <div class="section-head system-section advanced"><div><h2>Polityka profilu</h2><p>Granice autonomii. Strategia poniżej tych limitów jest dobierana automatycznie.</p></div></div>
         <article class="policy-card system-section advanced">
           <div class="policy-grid">
@@ -619,8 +635,6 @@
         <div id="systemHealthSummary" class="system-health-summary system-section advanced"></div>
         <div id="systemHealthWarnings" class="health-warnings system-section advanced"></div>
         <div id="publicationExceptions" class="publication-exceptions system-section overview"></div>
-        <div class="section-head system-section connections"><div><h2>Połączenia</h2></div></div>
-        <div id="integrationsGrid" class="integrations-grid system-section connections"></div>
       </section>
 
       <div id="calendarModal" class="asset-modal calendar-modal" aria-hidden="true">
