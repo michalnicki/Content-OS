@@ -2,12 +2,24 @@
 (()=>{
   const i18n=window.ContentOSI18n;
   i18n.register('pl',{
+    "cc.heroEyebrow":"STUDIO KREATYWNE",
+    "cc.heroHelp":"Od pomysłu do gotowych materiałów. Opisz, czego potrzebujesz, a resztę przygotuje Content OS.",
+    "cc.safe":"Bez automatycznej publikacji",
+    "cc.promptTip":"Opisz cel, odbiorców i styl treści.",
+    "cc.quickStart":"Szybki start",
+    "cc.quickPosts":"Seria postów",
+    "cc.quickProduct":"Post produktowy",
+    "cc.quickVideo":"Scenariusz wideo",
+    "cc.briefPlaceholder":"Opisz, co chcesz stworzyć…",
+    "cc.example.posts":"Przygotuj serię pięciu postów na najbliższy tydzień. Zachowaj ton marki i skieruj propozycje do Review.",
+    "cc.example.product":"Przygotuj post produktowy pokazujący korzyści i zastosowanie nowego produktu. Zaproponuj angażujący opis.",
+    "cc.example.video":"Przygotuj brief do 45-sekundowego pionowego wideo z mocnym początkiem, planem scen i zakończeniem.",
     'cc.scope':'Praca całego workspace. Wybór profilu w nagłówku nie filtruje zleceń.',
-    'cc.refresh':'Odśwież','cc.newRun':'Co chcesz przygotować?','cc.brief':'Opisz cel i kontekst',
-    'cc.profiles':'Profile docelowe (1–10)','cc.count':'Liczba łącznie (1–20)','cc.horizon':'Horyzont w dniach (1–90)',
-    'cc.output':'Rodzaj materiału','cc.start':'Data początkowa (opcjonalna)',
+    'cc.refresh':'Odśwież','cc.newRun':'Co chcesz stworzyć?','cc.brief':'Opisz cel i kontekst',
+    'cc.profiles':'Dla jakich profili?','cc.count':'Liczba materiałów','cc.horizon':'Horyzont w dniach (1–90)',
+    'cc.output':'Format','cc.start':'Data początkowa (opcjonalna)',
     'cc.boundary':'Liczba dotyczy wszystkich profili łącznie. Gotowe kandydatury trafią do Review; skrypty i briefy do Produkcji. Zlecenie nie zatwierdza ani nie publikuje treści.',
-    'cc.create':'Przygotuj','cc.newRequest':'Nowe zlecenie','cc.intent':'Twoje polecenie','cc.planningOptions':'Termin i horyzont','cc.attention':'Wymaga uwagi','cc.runs':'Aktywne i ostatnie zlecenia',
+    'cc.create':'Przygotuj','cc.newRequest':'Nowe zlecenie','cc.intent':'Twój pomysł','cc.planningOptions':'Termin i horyzont','cc.attention':'Wymaga uwagi','cc.runs':'Aktywne i ostatnie zlecenia',
     'cc.workspace':'Obszar roboczy','cc.continuation':'Dalsza praca','cc.next':'Gotowe do kolejnego kroku','cc.operational':'Kontekst operacyjny','cc.advanced':'Zaawansowane i diagnostyka','cc.stage':'Bieżący etap','cc.prepared':'Przygotowane','cc.reviewReady':'Gotowe do Review','cc.gapsLabel':'Luki','cc.runContext':'Profile, terminy i przydział',
     'cc.production':'Produkcja','cc.calendar':'Kalendarz · następne 14 dni','cc.autonomy':'Autonomia','cc.system':'System i połączenia',
     'cc.research':'Ostatnie sygnały · 30 dni','cc.learnings':'Utrwalone wnioski','cc.noLearnings':'Brak jeszcze utrwalonych, zweryfikowanych wniosków. Dane wynikowe i feedback nie są automatycznie rekomendacją.',
@@ -36,11 +48,23 @@
     'cc.single':'Jeden profil','cc.multi':'Wiele profili','cc.pending':'Operacja w toku…','cc.unknownPublication':'Niejednoznaczne publikacje do uzgodnienia: {count}'
   });
   i18n.register('en',{
+    "cc.heroEyebrow":"CREATIVE STUDIO",
+    "cc.heroHelp":"From an idea to ready-to-review content. Tell Content OS what you need.",
+    "cc.safe":"Nothing is published automatically",
+    "cc.promptTip":"Describe your goal, audience and desired style.",
+    "cc.quickStart":"Quick start",
+    "cc.quickPosts":"Post series",
+    "cc.quickProduct":"Product post",
+    "cc.quickVideo":"Video script",
+    "cc.briefPlaceholder":"Describe what you want to create…",
+    "cc.example.posts":"Prepare five social posts for next week. Keep the brand voice consistent and send proposals to Review.",
+    "cc.example.product":"Prepare a product post showing practical benefits and use cases. Include an engaging caption suggestion.",
+    "cc.example.video":"Prepare a brief for a 45-second vertical video with a strong hook, scene plan and closing.",
     'cc.scope':'Workspace-wide work. The header profile selector does not filter runs.','cc.refresh':'Refresh',
-    'cc.newRun':'What would you like to prepare?','cc.brief':'Describe the goal and context','cc.profiles':'Target profiles (1–10)',
-    'cc.count':'Total outputs (1–20)','cc.horizon':'Horizon in days (1–90)','cc.output':'Output type','cc.start':'Start date (optional)',
+    'cc.newRun':'What would you like to create?','cc.brief':'Describe the goal and context','cc.profiles':'Target profiles',
+    'cc.count':'Number of outputs','cc.horizon':'Horizon in days (1–90)','cc.output':'Format','cc.start':'Start date (optional)',
     'cc.boundary':'The count is shared across all profiles. Candidates go to Review; scripts and briefs go to Production. Creating a run does not approve or publish content.',
-    'cc.create':'Prepare','cc.newRequest':'New request','cc.intent':'Your command','cc.planningOptions':'Timing and horizon','cc.attention':'Needs attention','cc.runs':'Active and recent runs',
+    'cc.create':'Prepare','cc.newRequest':'New request','cc.intent':'Your idea','cc.planningOptions':'Timing and horizon','cc.attention':'Needs attention','cc.runs':'Active and recent runs',
     'cc.workspace':'Working canvas','cc.continuation':'Continue work','cc.next':'Ready for the next step','cc.operational':'Operational context','cc.advanced':'Advanced and diagnostics','cc.stage':'Current stage','cc.prepared':'Produced','cc.reviewReady':'Review-ready','cc.gapsLabel':'Gaps','cc.runContext':'Profiles, timing and allocation',
     'cc.production':'Production','cc.calendar':'Calendar · next 14 days','cc.autonomy':'Autonomy','cc.system':'System and connections',
     'cc.research':'Recent signals · 30 days','cc.learnings':'Persisted learnings','cc.noLearnings':'No persisted validated learnings yet. Raw performance and feedback are not automatically recommendations.',
@@ -79,6 +103,7 @@
   const link=(view,profile,run)=>`<button class="button secondary" type="button" data-cc-view="${esc(view)}" ${profile?`data-cc-profile="${esc(profile)}"`:''} ${run?`data-cc-run-target="${run}"`:''}>${esc(t('open'))}</button>`;
   function translate(){
     document.querySelectorAll('[data-cc-text]').forEach(el=>el.textContent=t(el.dataset.ccText));
+    document.querySelectorAll('[data-cc-placeholder]').forEach(el=>el.placeholder=t(el.dataset.ccPlaceholder));
     const selected=$('ccOutput').value;
     $('ccOutput').innerHTML=outputs.map(o=>`<option value="${o}">${esc(t(o))}</option>`).join('');
     if(selected)$('ccOutput').value=selected;
@@ -157,6 +182,14 @@
   $('ccRefresh').addEventListener('click',()=>refresh(true));
   $('commandView').addEventListener('click',async event=>{
     const button=event.target.closest('button');if(!button)return;
+    if(button.dataset.ccExample){
+      const key=button.dataset.ccExample;
+      if(!['posts','product','video'].includes(key))return;
+      $('ccBrief').value=t('example.'+key);
+      $('ccOutput').value=button.dataset.ccOutput;
+      $('ccBrief').focus();
+      return;
+    }
     if(button.dataset.ccView){
       if(button.dataset.ccProfile&&button.dataset.ccProfile!==c().state.profileId){$('profileSelect').value=button.dataset.ccProfile;$('profileSelect').dispatchEvent(new Event('change'));}
       c().switchView(button.dataset.ccView);

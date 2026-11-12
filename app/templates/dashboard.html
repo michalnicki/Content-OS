@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/static/ui-interactions.css?v=20261109-interactions-v3" />
   <link rel="stylesheet" href="/static/library.css?v=20261111-wave2" />
   <link rel="stylesheet" href="/static/calendar.css?v=20261111-phase6-checkpoint1" />
-  <link rel="stylesheet" href="/static/command-center.css?v=2" />
+  <link rel="stylesheet" href="/static/command-center.css?v=20261112-fidelity1" />
   <link rel="stylesheet" href="/static/operator-ui.css?v=1" />
   <link rel="stylesheet" href="/static/brand.css?v=20261112-phase7" />
   <link rel="stylesheet" href="/static/integrations.css?v=20261112-phase8" />
@@ -87,12 +87,34 @@
       </header>
 
       <section id="commandView" class="view" aria-labelledby="commandTitle">
-        <header class="cc-heading"><div><span class="eyebrow">WORKSPACE COMMAND</span><h2 id="commandTitle" data-cc-text="newRun"></h2><p data-cc-text="scope"></p></div><button type="button" class="button secondary developer-only" id="ccRefresh" data-cc-text="refresh"></button></header>
-        <form id="ccForm" class="cc-composer ui-surface">
-          <div class="cc-composer-intro"><span class="ui-label" data-cc-text="intent"></span><label class="cc-composer-label" for="ccBrief" data-cc-text="brief"></label></div>
-          <textarea id="ccBrief" required minlength="3" maxlength="4000" rows="4" placeholder="Np. przygotuj 8 postów na najbliższe 3 tygodnie dla profilu Kulinarnego, wykorzystaj świeże materiały z biblioteki i zostaw wszystko w Review."></textarea>
+        <header class="cc-heading">
+          <div class="cc-heading-copy">
+            <span class="cc-eyebrow" data-cc-text="heroEyebrow"></span>
+            <h2 id="commandTitle" data-cc-text="newRun"></h2>
+            <p data-cc-text="heroHelp"></p>
+          </div>
+          <button type="button" class="button secondary developer-only" id="ccRefresh" data-cc-text="refresh"></button>
+        </header>
+        <form id="ccForm" class="cc-composer">
+          <div class="cc-prompt-surface">
+            <div class="cc-composer-intro">
+              <label for="ccBrief" class="cc-composer-label" data-cc-text="intent"></label>
+              <span class="cc-prompt-safety" data-cc-text="safe"></span>
+            </div>
+            <textarea id="ccBrief" required minlength="3" maxlength="4000" rows="4" data-cc-placeholder="briefPlaceholder"></textarea>
+            <footer class="cc-composer-footer">
+              <span class="cc-prompt-tip" data-cc-text="promptTip"></span>
+              <div class="cc-actions">
+                <button id="ccSubmit" type="submit" class="button primary" data-cc-text="create"></button>
+                <button id="ccNew" type="button" class="button secondary" data-cc-text="newRequest"></button>
+              </div>
+            </footer>
+          </div>
           <div class="cc-composer-context">
-            <fieldset class="cc-profile-targets"><legend data-cc-text="profiles"></legend><div id="ccProfiles" class="cc-targets"></div></fieldset>
+            <fieldset class="cc-profile-targets">
+              <legend data-cc-text="profiles"></legend>
+              <div id="ccProfiles" class="cc-targets"></div>
+            </fieldset>
             <div class="cc-core-fields">
               <label><span data-cc-text="output"></span><select id="ccOutput"></select></label>
               <label><span data-cc-text="count"></span><input id="ccCount" type="number" min="1" max="20" value="5" required></label>
@@ -105,9 +127,17 @@
               <label><span data-cc-text="start"></span><input id="ccStart" type="date"></label>
             </div>
           </details>
-          <footer class="cc-composer-footer"><p class="cc-boundary" data-cc-text="boundary"></p><div class="cc-actions"><button id="ccSubmit" type="submit" class="button primary" data-cc-text="create"></button><button id="ccNew" type="button" class="button secondary" data-cc-text="newRequest"></button></div></footer>
+          <p class="cc-boundary" data-cc-text="boundary"></p>
           <p id="ccReceipt" class="cc-receipt" role="status" aria-live="polite"></p>
         </form>
+        <div class="cc-quick-starts" aria-label="Przykładowe polecenia">
+          <span data-cc-text="quickStart"></span>
+          <div class="cc-quick-buttons">
+            <button type="button" class="cc-quick-prompt" data-cc-example="posts" data-cc-output="SOCIAL_POST_CANDIDATE" data-cc-text="quickPosts"></button>
+            <button type="button" class="cc-quick-prompt" data-cc-example="product" data-cc-output="SOCIAL_POST_CANDIDATE" data-cc-text="quickProduct"></button>
+            <button type="button" class="cc-quick-prompt" data-cc-example="video" data-cc-output="VIDEO_BRIEF" data-cc-text="quickVideo"></button>
+          </div>
+        </div>
         <section class="cc-workspace" aria-labelledby="ccWorkspaceTitle">
           <header class="cc-section-heading"><div><span class="ui-label" data-cc-text="workspace"></span><h3 id="ccWorkspaceTitle" data-cc-text="runs"></h3></div><p id="ccStatus" role="status" aria-live="polite"></p></header>
           <div class="cc-workspace-layout">
