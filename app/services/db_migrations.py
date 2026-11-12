@@ -348,6 +348,19 @@ def _multi_profile_orchestration(conn):
     conn.execute(text('CREATE INDEX IF NOT EXISTS ix_content_sessions_parent_session_id ON content_sessions(parent_session_id)'))
 
 
+def _brand_identity_workspace(conn):
+    columns=_column_names(conn,"brand_kits")
+    additions={
+        "visual_direction":"TEXT DEFAULT ''",
+        "content_pillars_json":"TEXT DEFAULT '[]'",
+        "target_audience":"TEXT DEFAULT ''",
+        "reference_asset_ids_json":"TEXT DEFAULT '[]'",
+    }
+    for name,definition in additions.items():
+        if name not in columns:
+            conn.execute(text(f"ALTER TABLE brand_kits ADD COLUMN {name} {definition}"))
+
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
@@ -363,6 +376,7 @@ MIGRATIONS: list[Migration] = [
     (12,"identity_character_library",_identity_character_library),
     (13,"visual_intelligence_v2",_visual_intelligence_v2),
     (14,"multi_profile_orchestration",_multi_profile_orchestration),
+    (15,"brand_identity_workspace",_brand_identity_workspace),
 ]
 
 def apply(engine:Engine)->dict:
