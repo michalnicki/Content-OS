@@ -34,11 +34,13 @@ with SessionLocal() as db:
         page.goto(base,wait_until='networkidle')
         if width==1440:
             page.locator('[data-view="settings"][data-system-entry="overview"]').click()
-            page.locator('#operatorUiSettings [data-operator-dev-toggle]').check()
+            page.locator('[data-settings-category-select="advanced"]').click()
+            page.locator('#settingsAdvanced [data-operator-dev-toggle]').check()
         else:
             page.locator('#mobileMoreBtn').click()
             page.locator('#mobileMorePanel [data-system-entry="overview"]').click()
-            page.locator('#operatorUiSettings [data-operator-dev-toggle]').check()
+            page.locator('[data-settings-category-select="advanced"]').click()
+            page.locator('#settingsAdvanced [data-operator-dev-toggle]').check()
         pending=[]
         page.route('**/command-center',lambda route:pending.append(route))
         page.locator('.nav[data-view="command"]:visible').click()
