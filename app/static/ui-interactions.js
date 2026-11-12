@@ -208,7 +208,7 @@
     $('#profileEditorCancel')?.addEventListener('click',closeProfileEditor);
     $('#profileEditorSave')?.addEventListener('click',saveProfileEditor);
     $('#profileEditorSaveBottom')?.addEventListener('click',saveProfileEditor);
-    $('#brandView input,#brandView textarea').forEach(el=>el.addEventListener('input',syncBrandPreview));
+    document.querySelectorAll('#brandView input,#brandView textarea').forEach(el=>el.addEventListener('input',syncBrandPreview));
     $('#brandReferenceAssets')?.addEventListener('click',event=>{const button=event.target.closest?.('[data-brand-reference]');if(!button)return;const id=Number(button.dataset.brandReference);if(brandReferenceAssetIds.has(id))brandReferenceAssetIds.delete(id);else if(brandReferenceAssetIds.size<24)brandReferenceAssetIds.add(id);renderBrandReferences();});
     window.addEventListener('keydown',event=>{
       if(event.key!=='Escape')return;
