@@ -49,6 +49,9 @@
   gap: var(--space-3);
 }
 
+/* HTML hidden must beat the grid declaration when a connection detail is open. */
+#settingsView .integrations-hub[hidden] { display: none; }
+
 .integrations-section-head {
   display: flex;
   align-items: end;

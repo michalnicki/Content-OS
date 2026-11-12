@@ -202,11 +202,11 @@
 }
 
 #calendarView .calendar-agenda-day {
-  min-height: 31rem;
+  min-height: 18rem;
 }
 
 #calendarView .calendar-fortnight-day {
-  min-height: 21rem;
+  min-height: 14rem;
   padding: 0;
 }
 
@@ -596,6 +596,23 @@
   outline: 2px solid var(--action-primary);
   outline-offset: -2px;
   background: var(--surface-selected);
+}
+
+/* A 7-column planner needs space for readable cards; move backlog below it on laptop/desktop. */
+@media (max-width: 1600px) {
+  #calendarView .calendar-planner-layout[data-backlog-ready="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #calendarView .calendar-backlog-panel {
+    position: static;
+    max-height: none;
+  }
+
+  #calendarView .calendar-backlog-list {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    overflow: visible;
+  }
 }
 
 @media (max-width: 1180px) {
