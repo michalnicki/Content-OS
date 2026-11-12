@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/static/calendar.css?v=20261111-phase6-checkpoint1" />
   <link rel="stylesheet" href="/static/command-center.css?v=2" />
   <link rel="stylesheet" href="/static/operator-ui.css?v=1" />
+  <link rel="stylesheet" href="/static/brand.css?v=20261112-phase7" />
 </head>
 <body>
   <div class="app-shell">
@@ -690,52 +691,47 @@
       </section>
 
       <section id="brandView" class="view brand-workspace" aria-labelledby="profileEditorTitle">
-
-        <div class="profile-editor-card" aria-labelledby="profileEditorTitle">
-          <header class="profile-editor-head">
-            <div>
-              <span class="eyebrow">BRAND</span>
-              <h2 id="profileEditorTitle">Tożsamość marki</h2>
-              <p>Logo, kolory, typografia i sposób komunikacji aktywnego profilu.</p>
-            </div>
-            <button id="profileEditorClose" class="button secondary" type="button">Wróć</button>
-          </header>
-          <div class="profile-editor-content">
-            <div class="profile-editor-form">
-              <div class="profile-editor-readonly"><span>Profil</span><strong id="profileEditorProfileName">—</strong></div>
-              <div class="profile-editor-readonly"><span>Typ</span><strong id="profileEditorProfileType">—</strong></div>
-              <div class="profile-editor-readonly"><span>Opis profilu</span><strong id="profileEditorProfileDescription">—</strong></div>
-              <label>Kategoria<input id="profileEditorCategory" type="text" maxlength="80" placeholder="np. Gastronomia"></label>
-              <label>Strona www<input id="profileEditorWebsite" type="url" maxlength="500" placeholder="https://..."></label>
-              <label>Tagline<input id="profileEditorTagline" type="text" maxlength="250" placeholder="Krótki claim marki"></label>
-              <div class="profile-editor-colors">
-                <label>Primary<input id="profileEditorPrimary" type="color" value="#F2A07B"></label>
-                <label>Secondary<input id="profileEditorSecondary" type="color" value="#1E252B"></label>
-                <label>Accent<input id="profileEditorAccent" type="color" value="#C9F27B"></label>
-              </div>
-              <div class="profile-editor-fonts">
-                <label>Font nagłówków<input id="profileEditorHeadingFont" type="text" maxlength="120" value="Manrope"></label>
-                <label>Font tekstu<input id="profileEditorBodyFont" type="text" maxlength="120" value="Inter"></label>
-              </div>
-              <label>Tone of voice<textarea id="profileEditorVoice" rows="5" maxlength="4000" placeholder="Jak marka ma mówić?"></textarea></label>
-              <label>Avatar / logo<input id="profileEditorLogo" type="text" maxlength="1000" placeholder="/api/assets/123/preview lub bezpośredni URL obrazu"><small>Najlepiej wybierz asset z Library. Link do strony Facebooka nie jest plikiem obrazu.</small></label>
-            </div>
-            <aside class="profile-editor-preview">
-              <span class="eyebrow">PODGLĄD</span>
-              <div id="profileEditorPreviewCard" class="profile-editor-preview-card">
-                <small id="profileEditorPreviewCategory">Marka</small>
-                <h3 id="profileEditorPreviewName">Profil</h3>
-                <p id="profileEditorPreviewTagline">Spójny system wizualny dla wszystkich formatów.</p>
-                <span>Przykładowe CTA</span>
-              </div>
-            </aside>
-            <div class="profile-editor-actions">
-              <span id="profileEditorStatus" class="profile-editor-status"></span>
-              <button id="profileEditorCancel" class="button secondary" type="button">Anuluj</button>
-              <button id="profileEditorSave" class="button primary" type="button">Zapisz Brand Kit</button>
-            </div>
-          </div>
+        <header class="brand-page-head">
+          <div><span class="eyebrow">BRAND</span><h2 id="profileEditorTitle">Tożsamość marki</h2><p>Jedno źródło prawdy dla głosu, wyglądu, tematów i odbiorcy aktywnego profilu.</p></div>
+          <div class="brand-page-actions"><span id="profileEditorStatus" class="profile-editor-status" role="status">Brand Kit aktywnego profilu.</span><button id="profileEditorClose" class="button secondary" type="button">Wróć</button><button id="profileEditorSave" class="button primary" type="button">Zapisz Brand Kit</button></div>
+        </header>
+        <div class="brand-profile-context">
+          <div><span>Profil</span><strong id="profileEditorProfileName">—</strong></div>
+          <div><span>Typ</span><strong id="profileEditorProfileType">—</strong></div>
+          <div class="brand-profile-description"><span>Opis</span><strong id="profileEditorProfileDescription">—</strong></div>
         </div>
+        <div class="brand-page-grid">
+          <main class="brand-editor-stack">
+            <section class="brand-section" aria-labelledby="brandVoiceTitle">
+              <header><div><span class="eyebrow">VOICE</span><h3 id="brandVoiceTitle">Jak mówimy</h3></div><p>Język, pozycjonowanie i zasady komunikacji używane przez copy i planowanie.</p></header>
+              <div class="brand-field-grid two"><label>Kategoria<input id="profileEditorCategory" type="text" maxlength="80" placeholder="np. Gastronomia"></label><label>Strona www<input id="profileEditorWebsite" type="url" maxlength="500" placeholder="https://..."></label></div>
+              <label>Tagline / pozycjonowanie<input id="profileEditorTagline" type="text" maxlength="250" placeholder="Krótki claim albo obietnica marki"></label>
+              <label>Tone of voice<textarea id="profileEditorVoice" rows="6" maxlength="4000" placeholder="Jak marka ma mówić, czego unikać, jaki poziom formalności utrzymywać?"></textarea></label>
+            </section>
+            <section class="brand-section" aria-labelledby="brandVisualTitle">
+              <header><div><span class="eyebrow">VISUAL IDENTITY</span><h3 id="brandVisualTitle">Jak wyglądamy</h3></div><p>Paleta, typografia i kierunek wizualny dla produkcji contentu.</p></header>
+              <div class="brand-color-fields"><label>Primary<input id="profileEditorPrimary" type="color" value="#F2A07B"></label><label>Secondary<input id="profileEditorSecondary" type="color" value="#1E252B"></label><label>Accent<input id="profileEditorAccent" type="color" value="#C9F27B"></label></div>
+              <div class="brand-field-grid two"><label>Font nagłówków<input id="profileEditorHeadingFont" type="text" maxlength="120" value="Manrope"></label><label>Font tekstu<input id="profileEditorBodyFont" type="text" maxlength="120" value="Inter"></label></div>
+              <label>Kierunek wizualny<textarea id="profileEditorVisualDirection" rows="5" maxlength="4000" placeholder="Kompozycja, światło, kadrowanie, materiały, klimat, rzeczy których nie chcemy."></textarea></label>
+              <label>Logo / avatar<input id="profileEditorLogo" type="text" maxlength="1000" placeholder="/api/assets/123/preview lub URL pliku"></label>
+            </section>
+            <section class="brand-section" aria-labelledby="brandPillarsTitle">
+              <header><div><span class="eyebrow">CONTENT PILLARS</span><h3 id="brandPillarsTitle">O czym mówimy</h3></div><p>Stałe obszary tematyczne, które prowadzą strategię i pomysły na content.</p></header>
+              <label>Filary treści<textarea id="profileEditorPillars" rows="6" maxlength="3000" placeholder="Jeden filar w wierszu"></textarea><small>Maksymalnie 12 filarów. Jeden wiersz = jeden filar.</small></label>
+            </section>
+            <section class="brand-section" aria-labelledby="brandAudienceTitle">
+              <header><div><span class="eyebrow">TARGET AUDIENCE</span><h3 id="brandAudienceTitle">Do kogo mówimy</h3></div><p>Opis odbiorcy potrzebny do języka, tematów, CTA i doboru przykładów.</p></header>
+              <label>Grupa docelowa<textarea id="profileEditorAudience" rows="6" maxlength="4000" placeholder="Kim jest odbiorca, czego potrzebuje, co go blokuje i czego oczekuje od marki?"></textarea></label>
+            </section>
+            <section class="brand-section" aria-labelledby="brandReferencesTitle">
+              <header><div><span class="eyebrow">REFERENCE ASSETS</span><h3 id="brandReferencesTitle">Referencje stylu</h3></div><p>Materiały z Library, które najlepiej definiują pożądany język wizualny marki.</p></header>
+              <div id="brandReferenceAssets" class="brand-reference-grid" aria-live="polite"></div>
+              <p class="brand-reference-note">Referencje zachowują tożsamość Assetu. Zaznaczenie nie kopiuje ani nie duplikuje pliku.</p>
+            </section>
+          </main>
+          <aside class="brand-preview-rail"><div class="brand-preview-sticky"><span class="eyebrow">PODGLĄD SYSTEMU</span><div id="profileEditorPreviewCard" class="profile-editor-preview-card"><small id="profileEditorPreviewCategory">Marka</small><h3 id="profileEditorPreviewName">Profil</h3><p id="profileEditorPreviewTagline">Spójny system wizualny dla wszystkich formatów.</p><span>Przykładowe CTA</span></div><div class="brand-preview-guidance"><span>Kierunek</span><p id="profileEditorPreviewDirection">Uzupełnij kierunek wizualny, żeby produkcja miała czytelne ramy.</p></div></div></aside>
+        </div>
+        <footer class="brand-save-bar"><span id="profileEditorStatusBottom" aria-live="polite">Zmiany zapisują się dopiero po zatwierdzeniu.</span><button id="profileEditorCancel" class="button secondary" type="button">Anuluj</button><button id="profileEditorSaveBottom" class="button primary" type="button">Zapisz Brand Kit</button></footer>
       </section>
 
       <section id="errorDialog" class="error-dialog" hidden aria-labelledby="errorDialogTitle" aria-describedby="errorDialogMessage">
