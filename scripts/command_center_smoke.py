@@ -60,12 +60,21 @@ with SessionLocal() as db:
         composer_box=page.locator('#ccForm').bounding_box();workspace_box=page.locator('.cc-workspace').bounding_box()
         assert composer_box and workspace_box and composer_box['y']<workspace_box['y']
         assert page.locator('#ccBrief').bounding_box()['height']>=140
+        expect(page.locator('#commandView .cc-heading')).to_be_visible()
+        expect(page.locator('#commandView .cc-prompt-surface')).to_be_visible()
+        expect(page.locator('#commandView .cc-quick-buttons')).to_be_visible()
+        expect(page.locator('#commandView .cc-eyebrow')).to_contain_text('STUDIO KREATYWNE')
+        assert page.locator('#ccForm').bounding_box()['width']<=950
+        assert page.locator('#commandView .cc-heading').bounding_box()['y']<page.locator('#ccForm').bounding_box()['y']
         assert not page.locator('.cc-request-options').evaluate('el=>el.open')
         assert page.locator('#commandView [data-cc-control="approve"],#commandView [data-cc-control="reject"],#commandView [data-cc-control="publish"],#commandView [data-cc-control="schedule"]').count()==0
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.screenshot(path=f'artifacts/command-empty-{width}.png',full_page=True)
         pages.append(page)
     desktop,mobile=pages
+    desktop.locator('[data-cc-example="video"]').click()
+    expect(desktop.locator('#ccOutput')).to_have_value('VIDEO_BRIEF')
+    expect(desktop.locator('#ccBrief')).to_have_value('Przygotuj brief do 45-sekundowego pionowego wideo z mocnym początkiem, planem scen i zakończeniem.')
     desktop.locator('#ccBrief').fill('Przygotuj sześć skryptów o pracy w studiu na kolejne trzy tygodnie.')
     desktop.locator('#ccProfiles input').first.check()
     # The second check is explicit: 6 is total, not 6 per profile.
