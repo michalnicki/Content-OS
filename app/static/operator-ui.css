@@ -37,8 +37,8 @@ th,td{font-size:var(--ui-small)!important;padding:13px 14px}
 #createPostBtn,#newProfileBtn{display:none}
 body[data-operator-view="dashboard"] #createPostBtn,
 body[data-operator-view="calendar"] #createPostBtn{display:inline-flex}
-.profile-edit-btn{font-size:0!important;min-width:auto}
-.profile-edit-btn::after{content:"Brand";font-size:var(--ui-small)}
+/* Profile context keeps its labelled edit icon.
+   Do not replace it with text inside the 38px icon control. */
 
 .operator-toolbar{display:flex;gap:8px;align-items:center}
 .operator-bell{position:relative;width:42px;min-width:42px;padding:0!important;display:grid;place-items:center}
