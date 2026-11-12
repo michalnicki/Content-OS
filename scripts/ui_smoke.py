@@ -260,7 +260,7 @@ with SessionLocal() as db:
         provider_grid.locator(".integration-hub-open").first.click()
         expect(page.locator("#integrationDetail")).to_be_visible()
         expect(page.locator("#integrationDetailTitle")).to_contain_text("Demo Instagram")
-        assert not page.locator("#integrationDetail").inner_text().find("App Secret")>=0
+        assert "App Secret" not in page.locator("#integrationDetail").inner_text()
         page.screenshot(path="artifacts/integrations-detail-1440.png",full_page=True)
         page.locator("#integrationDetailBack").click()
         expect(page.locator("#integrationsHub")).to_be_visible()
