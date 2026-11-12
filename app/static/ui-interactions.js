@@ -219,7 +219,7 @@
 
   function bind(){
     [
-      '#libraryTabs','#terminarzTabs','#calendarViewTabs','#postDirectionTabs','#postRangeTabs',
+      '#libraryTabs','#postDirectionTabs','#postRangeTabs',
       '.library-view-toggle'
     ].forEach(enhanceSegmented);
     bindLibraryFocus();

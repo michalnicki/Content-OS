@@ -241,6 +241,7 @@ with SessionLocal() as db:
         assert page.request.get(BASE+f"/api/posts/{backlog_post_id}").json()["publish_at"] is None
         page.evaluate("closeCalendarDetail()")
         assert_rendered_image(page,"#calendarGrid .calendar-item img")
+        assert page.locator("#terminarzTabs > .ui-segment-indicator, #calendarViewTabs > .ui-segment-indicator").count() == 0
         page.screenshot(path="artifacts/calendar-1440.png",full_page=True)
         page.locator('[data-calendar-mode="14"]').click()
         expect(page.locator("#calendarGrid")).to_have_class(re.compile(r"\bmode-14\b"))
@@ -260,6 +261,7 @@ with SessionLocal() as db:
         expect(page.locator("#analyticsPlatformFilter")).to_be_visible()
         expect(page.locator("#analyticsContentRanking")).to_be_visible()
         expect(page.locator("#weeklyChart")).to_be_visible()
+        page.screenshot(path="artifacts/analytics-1440.png",full_page=True)
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         expect(page.locator("#analyticsView")).to_contain_text("12")
         page.locator("[data-view='ads']").first.click()
@@ -274,6 +276,7 @@ with SessionLocal() as db:
         assert "Połączone" in provider_grid.inner_text()
         provider_grid.locator(".integration-hub-open").first.click()
         expect(page.locator("#integrationDetail")).to_be_visible()
+        expect(page.locator("#integrationsHub")).to_be_hidden()
         expect(page.locator("#integrationDetailTitle")).to_contain_text("Demo Instagram")
         assert "App Secret" not in page.locator("#integrationDetail").inner_text()
         page.screenshot(path="artifacts/integrations-detail-1440.png",full_page=True)
@@ -332,6 +335,7 @@ with SessionLocal() as db:
         expect(mobile.locator("#calendarBacklog")).to_be_visible()
         expect(mobile.locator(f'[data-backlog-post-id="{backlog_post_id}"]')).to_be_visible()
         assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert mobile.locator("#terminarzTabs > .ui-segment-indicator, #calendarViewTabs > .ui-segment-indicator").count() == 0
         mobile.screenshot(path="artifacts/calendar-390.png",full_page=True)
         mobile.locator(".app-mobile-nav [data-view='command']").click()
         mobile.locator("#commandView").wait_for(state="visible")
@@ -343,6 +347,7 @@ with SessionLocal() as db:
         expect(mobile.locator("#analyticsPlatformFilter")).to_be_visible()
         expect(mobile.locator("#analyticsContentRanking")).to_be_visible()
         expect(mobile.locator("#weeklyChart")).to_be_visible()
+        mobile.screenshot(path="artifacts/analytics-390.png",full_page=True)
         assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         expect(mobile.locator("#analyticsView")).to_contain_text("12")
         mobile.locator(".app-mobile-nav [data-view='library']").click()
@@ -375,6 +380,7 @@ with SessionLocal() as db:
         assert "Połączone" in mobile_provider_grid.inner_text()
         mobile_provider_grid.locator(".integration-hub-open").first.click()
         expect(mobile.locator("#integrationDetail")).to_be_visible()
+        expect(mobile.locator("#integrationsHub")).to_be_hidden()
         assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         mobile.screenshot(path="artifacts/integrations-detail-390.png",full_page=True)
         mobile.locator("#integrationDetailBack").click()
