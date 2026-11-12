@@ -146,6 +146,26 @@
   --accent-ink:#10131c;
   --secondary-accent:#b2a3cc;
 }
+/* Approved visual-direction color checkpoint: one coherent light studio theme.
+   Older themes remain intact; all migrated screens consume semantic token aliases. */
+:root[data-theme="studio-violet"]{
+  --bg:#f7f6fc;
+  --panel:#ffffff;
+  --panel2:#f1eefb;
+  --line:#e1dced;
+  --text:#211b36;
+  --muted:#6d6781;
+  --accent:#7352e8;
+  --accent-strong:#5c3ed5;
+  --accent-soft:rgba(115,82,232,.13);
+  --accent-faint:rgba(115,82,232,.07);
+  --accent-border:rgba(115,82,232,.29);
+  --accent-ink:#ffffff;
+  --secondary-accent:#7160ad;
+  --ok:#167858;
+  --danger:#bb405b;
+}
+
 body{background:
   radial-gradient(circle at 68% -20%,rgba(147,184,86,.07),transparent 32%),
   var(--bg)}
@@ -378,12 +398,12 @@ main{padding:26px 34px 42px}
 .appearance-card h3{margin:5px 0 4px;font-size:15px;letter-spacing:-.02em}
 .appearance-card p{margin:0;font-size:10px;color:var(--muted)}
 .theme-picker{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
-.theme-picker button{display:flex;align-items:center;gap:7px;border:1px solid #2b2f34;background:#181b1f;color:#c9c6c2;border-radius:10px;padding:7px 9px;cursor:pointer;transition:.16s}
-.theme-picker button:hover{border-color:#42474d}
+.theme-picker button{display:flex;align-items:center;gap:7px;border:1px solid var(--border-default,var(--line));background:var(--surface-panel,var(--panel));color:var(--text-secondary,var(--muted));border-radius:10px;padding:7px 9px;cursor:pointer;transition:.16s}
+.theme-picker button:hover{border-color:var(--border-strong,var(--line));color:var(--text-primary,var(--text))}
 .theme-picker button.active{border-color:var(--accent-border);background:var(--accent-soft);color:var(--text)}
 .theme-picker button strong{font-size:9px;font-weight:650}
 .theme-swatch{width:14px;height:14px;border-radius:50%;border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 0 0 2px rgba(0,0,0,.12)}
-.theme-swatch.ember{background:#f2a06f}.theme-swatch.sage{background:#a9c7ad}.theme-swatch.terracotta{background:#d99a82}.theme-swatch.indigo{background:#9caed0}
+.theme-swatch.studio{background:#7352e8}.theme-swatch.ember{background:#f2a06f}.theme-swatch.sage{background:#a9c7ad}.theme-swatch.terracotta{background:#d99a82}.theme-swatch.indigo{background:#9caed0}
 
 /* accent application cleanup */
 .nav.active{box-shadow:inset 2px 0 0 var(--accent)}
