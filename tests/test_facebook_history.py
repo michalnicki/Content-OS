@@ -120,3 +120,59 @@ def test_facebook_history_exposes_safe_graph_error_without_token():
             assert "PAGE_SECRET" not in message
     finally:
         engine.dispose()
+
+
+def test_analytics_content_ranking_uses_latest_measured_snapshots_and_keeps_missing_metrics():
+    from datetime import timedelta
+    from app.models import Post, Profile, Workspace
+
+    engine=create_engine("sqlite:///:memory:",future=True)
+    Base.metadata.create_all(engine)
+    Session=sessionmaker(bind=engine)
+    now=datetime.utcnow()
+    try:
+        with Session() as db:
+            db.add(Workspace(id="analytics_workspace",name="Analytics",slug="analytics-tests"))
+            db.flush()
+            db.add(Profile(id="analytics_profile",workspace_id="analytics_workspace",name="Profile A"))
+            db.add(Profile(id="another_profile",workspace_id="analytics_workspace",name="Profile B"))
+            db.flush()
+            post=Post(profile_id="analytics_profile",title="Best reel",format="reel",status="PUBLISHED")
+            db.add(post)
+            db.flush()
+            db.add_all([
+                PerformanceSnapshot(
+                    profile_id="analytics_profile",platform="facebook",external_content_id="one",
+                    post_id=post.id,format="reel",theme="Topic",published_at=now-timedelta(days=2),
+                    captured_at=now-timedelta(hours=3),views=60,reach=40,likes=2
+                ),
+                PerformanceSnapshot(
+                    profile_id="analytics_profile",platform="facebook",external_content_id="one",
+                    post_id=post.id,format="reel",theme="Topic",published_at=now-timedelta(days=2),
+                    captured_at=now-timedelta(hours=1),views=120,reach=None,likes=7
+                ),
+                PerformanceSnapshot(
+                    profile_id="analytics_profile",platform="instagram",external_content_id="two",
+                    format="photo",theme="Unlinked post",published_at=now-timedelta(days=1),
+                    captured_at=now,views=None,reach=80,likes=None
+                ),
+                PerformanceSnapshot(
+                    profile_id="another_profile",platform="facebook",external_content_id="foreign",
+                    format="photo",published_at=now-timedelta(days=1),
+                    captured_at=now,views=9000
+                ),
+            ])
+            db.commit()
+            data=analytics_service.build_analytics(db,"analytics_profile",days=90)
+            rows=data["top_content"]
+            assert len(rows)==2
+            assert rows[0]["title"]=="Best reel" and rows[0]["post_id"]==post.id
+            assert rows[0]["metrics"]["views"]==120
+            assert rows[0]["metrics"]["reach"] is None
+            assert rows[1]["post_id"] is None
+            assert rows[1]["metrics"]["views"] is None
+            assert rows[1]["metrics"]["reach"]==80
+            assert data["kpis"]["measured_posts"]==2
+            assert all(row["metrics"]["views"]!=9000 for row in rows)
+    finally:
+        engine.dispose()
