@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="/static/operator-ui.css?v=1" />
   <link rel="stylesheet" href="/static/brand.css?v=20261112-phase7" />
   <link rel="stylesheet" href="/static/integrations.css?v=20261112-phase8" />
+  <link rel="stylesheet" href="/static/settings.css?v=20261112-phase9" />
 </head>
 <body>
   <div class="app-shell">
@@ -549,12 +550,18 @@
       </section>
 
       <section id="settingsView" class="view">
-        <div id="systemOverview" class="system-overview"></div>
-        <div class="system-tabs">
-          <button class="active" data-system-target="overview">Przegląd</button>
-          <button data-system-target="connections">Połączenia</button>
-          <button data-system-target="advanced">Zaawansowane</button>
-        </div>
+        <div class="system-tabs"><button class="active" data-system-target="overview">Przegląd</button><button data-system-target="connections">Połączenia</button><button data-system-target="advanced">Zaawansowane</button></div>
+        <header class="settings-page-head"><span class="eyebrow">USTAWIENIA</span><h2>Ustawienia aplikacji</h2><p>Wygląd, aktualizacje i zasady działania Content OS.</p></header>
+        <div class="settings-layout">
+          <nav class="settings-category-nav" aria-label="Kategorie ustawień">
+            <button type="button" data-settings-category-select="appearance" class="active" aria-pressed="true"><strong>Wygląd</strong><small>Motyw i czytelność</small></button>
+            <button type="button" data-settings-category-select="updates" aria-pressed="false"><strong>Aktualizacje</strong><small>Wersja i instalacja</small></button>
+            <button type="button" data-settings-category-select="policy" aria-pressed="false"><strong>Polityka profilu</strong><small>Autonomia i publikacja</small></button>
+            <button type="button" data-settings-category-select="advanced" aria-pressed="false"><strong>Zaawansowane</strong><small>Diagnostyka i Developer View</small></button>
+          </nav>
+          <div class="settings-content">
+            <div class="settings-panel" data-settings-panel="appearance" id="settingsAppearance">
+              <header class="settings-panel-head"><h3>Wygląd</h3><p>Dostosuj aplikację do swojego sposobu pracy. Preferencje zapisują się na tym urządzeniu.</p></header>
         <section class="appearance-card system-section overview">
           <div>
             <span class="eyebrow">WYGLĄD</span>
@@ -567,7 +574,17 @@
             <button data-theme-choice="terracotta-calm" title="Terracotta Calm"><span class="theme-swatch terracotta"></span><strong>Terracotta</strong></button>
             <button data-theme-choice="indigo-mist" title="Indigo Mist"><span class="theme-swatch indigo"></span><strong>Indigo Mist</strong></button>
           </div>
+          <div id="operatorUiSettings" class="operator-settings">
+            <div class="operator-setting-row"><span>Czytelność</span><div class="settings-choice-row"><button type="button" class="button secondary" data-operator-scale="compact">Kompaktowy</button><button type="button" class="button secondary" data-operator-scale="comfortable">Wygodny</button><button type="button" class="button secondary" data-operator-scale="large">Duży tekst</button></div></div>
+            <div class="operator-setting-row"><span>Tło</span><div class="settings-choice-row"><button type="button" class="button secondary" data-operator-bg="auto">Auto</button><button type="button" class="button secondary" data-operator-bg="gradient">Gradient</button><button type="button" class="button secondary" data-operator-bg="image">Zdjęcie</button><button type="button" class="button secondary" data-operator-bg="none">Brak</button></div></div>
+            <div class="operator-setting-row"><span>Zdjęcie tła</span><div class="settings-choice-row"><button type="button" class="button secondary" id="operatorBgLibrary">Wybierz z Library</button><button type="button" class="button secondary" id="operatorBgUpload">Dodaj z komputera</button><input id="operatorBgImage" class="developer-only" type="text" aria-label="Techniczna ścieżka do zdjęcia tła"></div></div>
+            <div class="operator-setting-row"><label for="operatorBgDim">Przyciemnienie</label><input id="operatorBgDim" type="range" min="35" max="96" value="82"></div>
+            <div class="operator-bg-preview" aria-hidden="true"></div>
+          </div>
         </section>
+            </div>
+            <div class="settings-panel" data-settings-panel="updates" id="settingsUpdates" hidden>
+              <header class="settings-panel-head"><h3>Aktualizacje</h3><p>Aktualna wersja i zasady instalowania aktualizacji.</p></header>
         <section class="update-card system-section overview">
           <div class="update-card-main">
             <div>
@@ -586,27 +603,11 @@
           </div>
           <div id="updateDetail" class="update-detail"></div>
         </section>
-        <section id="integrationsWorkspace" class="system-section connections integrations-workspace" aria-labelledby="integrationsTitle">
-          <header class="integrations-page-head">
-            <div><span class="eyebrow">INTEGRATIONS</span><h2 id="integrationsTitle">Połączenia</h2><p>Połącz konta i usługi używane przez aktywny profil. Tokeny i sekrety pozostają po stronie serwera.</p></div>
-            <button id="configureIntegrationsBtn" class="button primary" type="button">Dodaj / skonfiguruj</button>
-          </header>
-          <div id="integrationsHub" class="integrations-hub">
-            <div class="integrations-section-head"><div><h3>Konta i publikacja</h3><p>Status, wybrane konto i dostępne możliwości.</p></div></div>
-            <div id="providerConnectionsGrid" class="integration-hub-grid"></div>
-            <details class="integration-runtime-services">
-              <summary>Usługi systemowe i techniczne</summary>
-              <p>Połączenia używane przez generowanie, storage i automatyzacje. Szczegóły są drugorzędne dla normalnej pracy.</p>
-              <div id="integrationsGrid" class="integrations-grid"></div>
-            </details>
-          </div>
-          <section id="integrationDetail" class="integration-detail-page" hidden aria-labelledby="integrationDetailTitle">
-            <button id="integrationDetailBack" class="button secondary integration-detail-back" type="button" onclick="closeIntegrationDetail()">← Wszystkie integracje</button>
-            <div id="integrationDetailContent"></div>
-          </section>
-        </section>
-        <div class="section-head system-section advanced"><div><h2>Polityka profilu</h2><p>Granice autonomii. Strategia poniżej tych limitów jest dobierana automatycznie.</p></div></div>
-        <article class="policy-card system-section advanced">
+            </div>
+            <div class="settings-panel" data-settings-panel="policy" id="settingsPolicy" hidden>
+              <header class="settings-panel-head"><h3>Polityka profilu</h3><p>Granice autonomii i publikowania dla aktywnego profilu.</p></header>
+        <div class="section-head system-section overview"><div><h2>Polityka profilu</h2><p>Granice autonomii. Strategia poniżej tych limitów jest dobierana automatycznie.</p></div></div>
+        <article class="policy-card system-section overview">
           <div class="policy-grid">
             <label><span>Autonomia</span><input id="policyAutonomy" type="checkbox"></label>
             <label><span>Publikowanie</span><input id="policyPublishing" type="checkbox"></label>
@@ -629,15 +630,42 @@
         </article>
         <div class="section-head system-section overview"><div><h2>Stan profilu</h2><p>Media, kalendarz, Review i następny krok.</p></div></div>
         <div id="profileBootstrap" class="profile-bootstrap system-section overview"></div>
+        <div id="publicationExceptions" class="publication-exceptions system-section overview"></div>
+            </div>
+            <div class="settings-panel" data-settings-panel="advanced" id="settingsAdvanced" hidden>
+              <header class="settings-panel-head"><h3>Zaawansowane</h3><p>Kontrola środowiska, diagnostyka i funkcje deweloperskie.</p></header>
+              <section class="settings-developer-card"><label><input type="checkbox" data-operator-dev-toggle> Widok dewelopera</label><p>Pokazuje diagnostykę, techniczne statusy i moduły w budowie.</p></section>
+              <div id="systemOverview" class="system-overview system-section advanced"></div>
         <div class="section-head system-section advanced"><div><h2>Gotowość systemu</h2><p>Co jest gotowe do planowania, generacji i publikacji.</p></div></div>
         <div id="readinessGrid" class="integrations-grid system-section advanced"></div>
         <div class="section-head system-section advanced"><div><h2>Diagnostyka</h2><p>Pipeline, modele lokalne i ostrzeżenia operacyjne.</p></div></div>
         <div id="systemHealthSummary" class="system-health-summary system-section advanced"></div>
         <div id="systemHealthWarnings" class="health-warnings system-section advanced"></div>
-        <div id="publicationExceptions" class="publication-exceptions system-section overview"></div>
+            </div>
+          </div>
+        </div>
+        <section id="integrationsWorkspace" class="system-section connections integrations-workspace" aria-labelledby="integrationsTitle">
+          <header class="integrations-page-head">
+            <div><span class="eyebrow">INTEGRATIONS</span><h2 id="integrationsTitle">Połączenia</h2><p>Połącz konta i usługi używane przez aktywny profil. Tokeny i sekrety pozostają po stronie serwera.</p></div>
+            <button id="configureIntegrationsBtn" class="button primary" type="button">Dodaj / skonfiguruj</button>
+          </header>
+          <div id="integrationsHub" class="integrations-hub">
+            <div class="integrations-section-head"><div><h3>Konta i publikacja</h3><p>Status, wybrane konto i dostępne możliwości.</p></div></div>
+            <div id="providerConnectionsGrid" class="integration-hub-grid"></div>
+            <details class="integration-runtime-services">
+              <summary>Usługi systemowe i techniczne</summary>
+              <p>Połączenia używane przez generowanie, storage i automatyzacje. Szczegóły są drugorzędne dla normalnej pracy.</p>
+              <div id="integrationsGrid" class="integrations-grid"></div>
+            </details>
+          </div>
+          <section id="integrationDetail" class="integration-detail-page" hidden aria-labelledby="integrationDetailTitle">
+            <button id="integrationDetailBack" class="button secondary integration-detail-back" type="button" onclick="closeIntegrationDetail()">← Wszystkie integracje</button>
+            <div id="integrationDetailContent"></div>
+          </section>
+        </section>
       </section>
 
-      <div id="calendarModal" class="asset-modal calendar-modal" aria-hidden="true">
+            <div id="calendarModal" class="asset-modal calendar-modal" aria-hidden="true">
         <button class="asset-modal-backdrop" onclick="closeCalendarDetail()" aria-label="Zamknij"></button>
         <aside class="asset-drawer calendar-drawer">
           <button class="asset-drawer-close" onclick="closeCalendarDetail()">×</button>
