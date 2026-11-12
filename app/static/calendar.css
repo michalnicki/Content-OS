@@ -439,6 +439,165 @@
   border-top: 1px solid var(--border-default);
 }
 
+
+#calendarView .calendar-backlog-slot {
+  min-width: 0;
+}
+
+#calendarView .calendar-backlog-panel {
+  position: sticky;
+  top: var(--space-3);
+  display: grid;
+  gap: var(--space-3);
+  max-height: calc(100vh - 7rem);
+  overflow: hidden;
+  padding: var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--surface-panel);
+}
+
+#calendarView .calendar-backlog-panel > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+#calendarView .calendar-backlog-panel h3 {
+  margin: .2rem 0 .35rem;
+  color: var(--text-primary);
+  font-size: 1rem;
+}
+
+#calendarView .calendar-backlog-panel header p,
+#calendarView .calendar-backlog-help {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-meta);
+  line-height: 1.45;
+}
+
+#calendarView .calendar-backlog-count {
+  display: grid;
+  flex: 0 0 auto;
+  min-width: 2rem;
+  min-height: 2rem;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--surface-selected);
+  color: var(--text-primary);
+  font-size: var(--font-meta);
+  font-weight: 750;
+}
+
+#calendarView .calendar-backlog-list {
+  display: grid;
+  gap: var(--space-2);
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: .15rem;
+  scrollbar-width: thin;
+}
+
+#calendarView .calendar-backlog-item {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-app);
+  color: var(--text-primary);
+  cursor: grab;
+  font: inherit;
+  text-align: left;
+}
+
+#calendarView .calendar-backlog-item:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+#calendarView .calendar-backlog-item.dragging {
+  opacity: .55;
+  cursor: grabbing;
+}
+
+#calendarView .calendar-backlog-thumb {
+  display: block;
+  width: 4.5rem;
+  height: 4.5rem;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+
+#calendarView .calendar-backlog-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+#calendarView .calendar-backlog-placeholder {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  color: var(--text-muted);
+}
+
+#calendarView .calendar-backlog-copy {
+  display: grid;
+  align-content: center;
+  gap: .3rem;
+  min-width: 0;
+}
+
+#calendarView .calendar-backlog-copy strong {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--font-control);
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+#calendarView .calendar-backlog-copy small,
+#calendarView .calendar-backlog-meta {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#calendarView .calendar-backlog-empty {
+  display: grid;
+  gap: .35rem;
+  padding: var(--space-4) var(--space-3);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  font-size: var(--font-meta);
+  text-align: center;
+}
+
+#calendarView .calendar-backlog-empty strong {
+  color: var(--text-secondary);
+  font-size: var(--font-control);
+}
+
+#calendarView [data-date].drag-over {
+  outline: 2px solid var(--action-primary);
+  outline-offset: -2px;
+  background: var(--surface-selected);
+}
+
 @media (max-width: 1180px) {
   #calendarView .calendar-week-view,
   #calendarView .calendar-fortnight-view {
@@ -537,6 +696,26 @@
 
   #calendarView .calendar-planner-layout[data-backlog-ready="true"] {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  #calendarView .calendar-backlog-panel {
+    position: static;
+    max-height: none;
+  }
+
+  #calendarView .calendar-backlog-list {
+    overflow: visible;
+  }
+
+  #calendarView .calendar-backlog-item {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+  }
+
+  #calendarView .calendar-backlog-thumb {
+    width: 5.5rem;
+    height: 5.5rem;
   }
 }
 

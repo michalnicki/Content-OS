@@ -184,10 +184,34 @@ with SessionLocal() as db:
         page.locator("#postComposerClose").click()
         page.locator("#libraryGenerateBtn").click()
         page.locator("#libraryGenerationMount .quick-image-card").wait_for(state="visible")
+        backlog_asset=page.request.get(BASE+"/api/assets?profile_id=preview_demo").json()[0]["id"]
+        backlog_created=page.request.post(BASE+"/api/posts",data={
+            "profile_id":"preview_demo","title":"Calendar backlog smoke","caption":"Approved and waiting for a slot",
+            "format":"photo","platforms":["facebook"],"asset_ids":[backlog_asset],
+        })
+        assert backlog_created.ok,backlog_created.text()
+        backlog_post_id=backlog_created.json()["id"]
+        backlog_approved=page.request.patch(BASE+f"/api/posts/{backlog_post_id}/status",data={"status":"APPROVED"})
+        assert backlog_approved.ok,backlog_approved.text()
+        assert backlog_approved.json()["publish_at"] is None
+        page.evaluate("refresh()")
         page.locator("[data-view='calendar']").first.click()
         page.locator("#calendarView").wait_for(state="visible")
         expect(page.locator("#calendarView")).to_contain_text("Warm studio notes", timeout=10000)
         expect(page.locator("#calendarGrid")).to_have_class(re.compile(r"\bmode-7\b"))
+        expect(page.locator("#calendarBacklogTitle")).to_have_text("Backlog")
+        backlog_card=page.locator(f'[data-backlog-post-id="{backlog_post_id}"]')
+        expect(backlog_card).to_be_visible()
+        expect(backlog_card).to_contain_text("Calendar backlog smoke")
+        backlog_card.click()
+        expect(page.locator("#calendarModal")).to_have_class(re.compile(r"\bopen\b"))
+        assert page.locator("#calendarPostDate").input_value()==""
+        page.evaluate("closeCalendarDetail()")
+        backlog_card.drag_to(page.locator("#calendarGrid [data-date]").first)
+        expect(page.locator("#calendarModal")).to_have_class(re.compile(r"\bopen\b"))
+        assert page.locator("#calendarPostDate").input_value()!=""
+        assert page.request.get(BASE+f"/api/posts/{backlog_post_id}").json()["publish_at"] is None
+        page.evaluate("closeCalendarDetail()")
         assert_rendered_image(page,"#calendarGrid .calendar-item img")
         page.screenshot(path="artifacts/calendar-1440.png",full_page=True)
         page.locator('[data-calendar-mode="14"]').click()
@@ -265,6 +289,8 @@ with SessionLocal() as db:
         mobile.locator(".app-mobile-nav [data-view='calendar']").click()
         mobile.locator("#calendarView").wait_for(state="visible")
         expect(mobile.locator("#calendarGrid")).to_have_class(re.compile(r"\bmode-7\b"))
+        expect(mobile.locator("#calendarBacklog")).to_be_visible()
+        expect(mobile.locator(f'[data-backlog-post-id="{backlog_post_id}"]')).to_be_visible()
         assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         mobile.screenshot(path="artifacts/calendar-390.png",full_page=True)
         mobile.locator(".app-mobile-nav [data-view='command']").click()
