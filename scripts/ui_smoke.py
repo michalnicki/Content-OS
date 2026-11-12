@@ -241,7 +241,7 @@ with SessionLocal() as db:
         assert page.request.get(BASE+f"/api/posts/{backlog_post_id}").json()["publish_at"] is None
         page.evaluate("closeCalendarDetail()")
         assert_rendered_image(page,"#calendarGrid .calendar-item img")
-        assert page.locator("#calendarView .ui-segment-indicator").count() == 0
+        assert page.locator("#terminarzTabs > .ui-segment-indicator, #calendarViewTabs > .ui-segment-indicator").count() == 0
         page.screenshot(path="artifacts/calendar-1440.png",full_page=True)
         page.locator('[data-calendar-mode="14"]').click()
         expect(page.locator("#calendarGrid")).to_have_class(re.compile(r"\bmode-14\b"))
@@ -335,7 +335,7 @@ with SessionLocal() as db:
         expect(mobile.locator("#calendarBacklog")).to_be_visible()
         expect(mobile.locator(f'[data-backlog-post-id="{backlog_post_id}"]')).to_be_visible()
         assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-        assert mobile.locator("#calendarView .ui-segment-indicator").count() == 0
+        assert mobile.locator("#terminarzTabs > .ui-segment-indicator, #calendarViewTabs > .ui-segment-indicator").count() == 0
         mobile.screenshot(path="artifacts/calendar-390.png",full_page=True)
         mobile.locator(".app-mobile-nav [data-view='command']").click()
         mobile.locator("#commandView").wait_for(state="visible")
