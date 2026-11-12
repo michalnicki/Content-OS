@@ -400,7 +400,7 @@ function switchView(name){
   $$('.view').forEach(v=>v.classList.remove('active'));
   $(`#${name}View`)?.classList.add('active');
   const titles={command:'Command Center',campaigns:'Campaigns',dashboard:'Review',calendar:'Terminarz',library:'Biblioteka',creative:'Creative Studio',video:'Video Studio',analytics:'Analityka',brand:'Brand',ads:'Ads / Funnel',settings:'System',content:'Content Run',chat:'AI Chat'};
-  $('#viewTitle').textContent=titles[name]||name;
+  $('#viewTitle').textContent=name==='settings'&&systemEntry==='connections'?'Integrations':(titles[name]||name);
   $$('.view-actions').forEach(x=>x.classList.toggle('active',x.dataset.forView===name));
   if(name==='settings'&&!$('.system-tabs button.active')) setSystemTab('overview');
   if(name==='settings'){loadIntegrations();loadUpdateStatus(true);}
