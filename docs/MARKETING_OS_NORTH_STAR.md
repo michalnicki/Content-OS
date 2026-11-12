@@ -236,6 +236,18 @@ Possible AI Edit profiles:
 
 The profile is a starting strategy, not a destructive preset.
 
+#### Deferred delivery path: Auto-Edit before a full in-app NLE
+
+Future option only, **not an active UI Rewrite or Rolling Autonomy checkpoint**. First validate a narrowly scoped, editable AI rough-cut outcome using an existing desktop editor (CapCut is a candidate), before investing in a full proprietary timeline UI.
+
+- Start with one 30–60-second vertical Reel built from approved Library/ComfyUI media, script, voice-over, aligned captions, music, scene timing, and basic motion.
+- AI prepares an editable multi-track project; a human can inspect and correct individual clips, captions and timing. Human Review and existing publishing safety remain unchanged.
+- Keep the canonical structured `VideoProject`, asset identity, provenance, edit operations and approvals in Content OS; any editor-specific project format is an **export adapter**, not the internal model of truth.
+- Test the generated project in the actual target editor/version on Windows. CapCut project files are not a guaranteed stable public integration contract; record compatibility limits before promising customer support.
+- Success gate: open a generated project in the editor, play it correctly, and edit individual scene/caption/audio layers without rebuilding the timeline. No claim of completion from an MP4-only render.
+- Only after validating this effect, consider native Content OS playback/timeline/export built on the same editing primitives. This is a future decision, not authorization to start Video Studio or divert work from UI quality, core automation, or real-world acceptance.
+
+
 ### 3. Private Creator Studio
 
 The AI creator/modelka workflow is a private/internal vertical for the operator and must be isolated from the standard commercial product surface.
