@@ -337,6 +337,11 @@ with SessionLocal() as db:
         assert mobile.locator(".app-mobile-nav [data-view='dashboard']").is_visible()
         mobile.locator(".app-mobile-nav [data-view='dashboard']").click()
         mobile.locator("#dashboardView").wait_for(state="visible")
+        profile_bounds=mobile.locator("#profileSelect").bounding_box()
+        create_bounds=mobile.locator("#createPostBtn").bounding_box()
+        assert profile_bounds and profile_bounds["width"]>=120, profile_bounds
+        assert create_bounds and create_bounds["width"]>=120, create_bounds
+        assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         mobile_review_image=mobile.locator("#activeReviewCard img").first
         assert mobile_review_image.count() == 1
         assert mobile_review_image.evaluate("el => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0")
