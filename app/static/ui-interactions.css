@@ -2,9 +2,10 @@
 
 /* Native select popup readability on Windows/light native menus. */
 select{color-scheme:dark}
+:root[data-theme="studio-violet"] select{color-scheme:light}
 select option{
-  background:#11161b;
-  color:#edf2f7;
+  background:var(--surface-panel);
+  color:var(--text-primary);
 }
 
 /* Library source badge must never collide with batch-select control. */
@@ -75,7 +76,7 @@ select option{
   animation-delay:var(--ui-load-delay,0ms);
 }
 @keyframes uiLibraryLoadIn{
-  from{opacity:.18;transform:translateY(10px) scale(.988)}
+  from{opacity:1;transform:translateY(10px) scale(.988)}
   to{opacity:1;transform:none}
 }
 .library-detail-pane{
@@ -94,7 +95,7 @@ select option{
   z-index:410;
   inset:0;
   border:0;
-  background:rgba(3,5,7,.76);
+  background:color-mix(in srgb,var(--text-primary) 44%,transparent);
   backdrop-filter:blur(11px) saturate(.8);
   animation:uiFadeIn .18s ease both;
 }
@@ -111,9 +112,9 @@ select option{
   overflow:auto!important;
   transform:translate(-50%,-50%)!important;
   border-radius:20px!important;
-  border-color:rgba(255,255,255,.13)!important;
-  background:rgba(12,16,20,.96)!important;
-  box-shadow:0 36px 120px rgba(0,0,0,.62),inset 0 1px rgba(255,255,255,.045)!important;
+  border-color:var(--border-strong)!important;
+  background:var(--surface-panel)!important;
+  box-shadow:var(--shadow-raised)!important;
   animation:uiFocusIn .28s cubic-bezier(.2,.72,.2,1) both;
 }
 .library-detail-pane.library-focus-mode .library-detail-preview{
@@ -147,11 +148,11 @@ body.library-focus-open{
   bottom:auto!important;
   width:min(920px,calc(100vw - 52px))!important;
   max-height:min(88vh,960px)!important;
-  border:1px solid rgba(255,255,255,.12)!important;
+  border:1px solid var(--border-strong)!important;
   border-radius:20px!important;
   transform:translate(-50%,-50%)!important;
-  background:rgba(12,16,20,.97)!important;
-  box-shadow:0 36px 120px rgba(0,0,0,.62)!important;
+  background:var(--surface-panel)!important;
+  box-shadow:var(--shadow-raised)!important;
   animation:uiFocusIn .28s cubic-bezier(.2,.72,.2,1) both;
 }
 .calendar-modal .calendar-detail-media{
