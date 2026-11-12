@@ -77,8 +77,12 @@ def test_frontend_product_shell_regressions():
     assert re.search(r"(^|[}\s])main\{display:flex;align-items:center;gap:16px;border:1px solid #24302a", styles) is None
     assert ".system-overview-main{display:flex;align-items:center;gap:16px;border:1px solid #24302a" in styles
     assert ".system-overview-.system-overview-main" not in styles
-    assert ".shell{display:grid!important;grid-template-columns:236px minmax(0,1fr)!important" in styles
-    assert ".shell>main{grid-column:2;width:100%;max-width:none;min-width:0" in styles
+    shell=(root/"app"/"static"/"app-shell.css").read_text(encoding="utf-8")
+    dashboard=(root/"app"/"templates"/"dashboard.html").read_text(encoding="utf-8")
+    assert 'class="app-shell"' in dashboard
+    assert ".app-shell{" in shell and "grid-template-columns:15.5rem minmax(0,1fr)" in shell
+    assert ".app-main{" in shell and ".app-mobile-nav" in shell
+    assert ".shell{display:grid!important" not in styles
 
 
 def test_critical_product_ui_layer_is_loaded_last():
@@ -92,8 +96,11 @@ def test_critical_product_ui_layer_is_loaded_last():
     assert "document.querySelectorAll('[data-theme-choice]').forEach" in app_js
     assert 'product-ui.css?v=20261031-ads1' in html
     assert html.index('review.css?v=') < html.index('product-ui.css?v=')
-    assert '.shell>main>.view.active{display:block!important}' in critical
-    assert '.mobile-nav{display:none!important}' in critical
+    shell=(root/"app"/"static"/"app-shell.css").read_text(encoding="utf-8")
+    assert ".app-shell{" in shell and ".app-mobile-nav" in shell
+    assert ".shell>main>.view.active" not in critical
+    assert ".mobile-nav{display:none!important}" not in critical
+    assert ".ads-kpis" in critical and ".onboarding-resource-list" in critical
 
 
 def test_ads_control_plane_endpoints():
