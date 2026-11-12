@@ -285,14 +285,14 @@ function startBackgroundUpdateWatcher(){
 }
 
 function applyTheme(name){
-  const allowed=['soft-ember','sage-berry','terracotta-calm','indigo-mist'];
-  const theme=allowed.includes(name)?name:'soft-ember';
+  const allowed=['studio-violet','soft-ember','sage-berry','terracotta-calm','indigo-mist'];
+  const theme=allowed.includes(name)?name:'studio-violet';
   document.documentElement.dataset.theme=theme;
   try{localStorage.setItem('contentOsTheme',theme);}catch(_){}
   document.querySelectorAll('[data-theme-choice]').forEach(b=>b.classList.toggle('active',b.dataset.themeChoice===theme));
 }
 async function init(){
-  let savedTheme='soft-ember';
+  let savedTheme='studio-violet';
   try{savedTheme=localStorage.getItem('contentOsTheme')||savedTheme;}catch(_){}
   applyTheme(savedTheme);
   [state.workspaces, state.profiles, state.aiStatus] = await Promise.all([
