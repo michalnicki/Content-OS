@@ -96,9 +96,9 @@ function renderCalendarItem(item,compact=false){
   const canDrag=(item.kind==='post'&&['SCHEDULED','APPROVED'].includes(item.status))||(item.kind==='slot'&&!['PUBLISHED','CANCELLED','REJECTED'].includes(item.status));
   return '<button class="calendar-item '+statusClass(item.status)+(compact?' compact':'')+'" draggable="'+canDrag+'" data-kind="'+item.kind+'" data-id="'+item.id+'" data-at="'+esc(item.at)+'" onclick="openCalendarDetail(\''+item.kind+'\','+item.id+')" title="'+esc(item.status+' · '+(item.objective||''))+'">'+
     '<div class="calendar-item-thumb">'+thumb+'</div><div class="calendar-item-copy">'+
-    '<span class="calendar-item-time">'+new Intl.DateTimeFormat('pl-PL',{hour:'2-digit',minute:'2-digit'}).format(new Date(item.at))+'</span>'+
+    '<div class="calendar-item-context"><span class="calendar-item-time">'+new Intl.DateTimeFormat('pl-PL',{hour:'2-digit',minute:'2-digit'}).format(new Date(item.at))+'</span><span class="calendar-item-platform">'+esc(item.platform||'Content OS')+'</span></div>'+
     '<strong>'+esc(item.theme||'Post')+'</strong>'+
-    '<small>'+esc(item.format||'')+' · '+esc(item.meta_scheduled?'Meta':dailyStateLabel(item.status))+'</small></div></button>';
+    '<small class="calendar-item-status">'+esc(item.format||'')+' · '+esc(item.meta_scheduled?'Meta · zaplanowany':dailyStateLabel(item.status))+'</small></div></button>';
 }
 
 window.renderVisualCalendar=function(){
