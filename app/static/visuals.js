@@ -101,6 +101,41 @@ function renderCalendarItem(item,compact=false){
     '<small class="calendar-item-status">'+esc(item.format||'')+' · '+esc(item.meta_scheduled?'Meta · zaplanowany':dailyStateLabel(item.status))+'</small></div></button>';
 }
 
+
+function calendarBacklogPosts(){
+  return (state.posts||[])
+    .filter(post=>post.profile_id===state.profileId&&schedulePostBucket(post)==='unscheduled')
+    .sort((a,b)=>new Date(b.updated_at||b.created_at||0)-new Date(a.updated_at||a.created_at||0));
+}
+
+function renderCalendarBacklog(){
+  const slot=document.querySelector('#calendarView .calendar-backlog-slot');
+  if(!slot)return;
+  const layout=slot.closest('.calendar-planner-layout');
+  const posts=calendarBacklogPosts();
+  if(layout)layout.dataset.backlogReady='true';
+  slot.setAttribute('aria-hidden','false');
+
+  const items=posts.map(post=>{
+    const asset=(post.assets||[])[0]||null;
+    const thumb=asset?'<img src="/api/assets/'+asset.id+'/preview" loading="lazy" alt="">':'<div class="calendar-backlog-placeholder">•</div>';
+    const platforms=Array.isArray(post.platforms)?post.platforms:[];
+    const distributionPlatforms=(post.distributions||[]).map(x=>x.platform).filter(Boolean);
+    const platformLabel=(platforms.length?platforms:distributionPlatforms).join(' · ')||'Content OS';
+    const title=post.title||String(post.caption||'').split('\n')[0]||'Post';
+    return '<button class="calendar-backlog-item" type="button" draggable="true" data-source="backlog" data-kind="post" data-id="'+post.id+'" data-at="" data-backlog-post-id="'+post.id+'" onclick="openDailyPost('+post.id+')">'+
+      '<span class="calendar-backlog-thumb">'+thumb+'</span>'+
+      '<span class="calendar-backlog-copy"><span class="calendar-backlog-meta">'+esc(platformLabel)+' · '+esc(post.format||'post')+'</span><strong>'+esc(title)+'</strong><small>Bez terminu · przeciągnij do kalendarza</small></span>'+
+    '</button>';
+  }).join('');
+
+  slot.innerHTML='<aside class="calendar-backlog-panel" aria-labelledby="calendarBacklogTitle">'+
+    '<header><div><span class="eyebrow">DO ZAPLANOWANIA</span><h3 id="calendarBacklogTitle">Backlog</h3><p>Zatwierdzone treści, które nie mają jeszcze terminu.</p></div><span class="calendar-backlog-count" aria-label="'+posts.length+' pozycji">'+posts.length+'</span></header>'+
+    '<div id="calendarBacklog" class="calendar-backlog-list">'+(items||'<div class="calendar-backlog-empty"><strong>Backlog jest pusty</strong><span>Zatwierdzone treści bez terminu pojawią się tutaj automatycznie.</span></div>')+'</div>'+
+    '<p class="calendar-backlog-help">Przeciągnięcie na dzień tylko przygotowuje termin. Zapis nadal wymaga potwierdzenia w szczegółach posta.</p>'+
+  '</aside>';
+}
+
 window.renderVisualCalendar=function(){
   const root=document.getElementById('calendarGrid');if(!root)return;
   const {start,end}=calendarModeBounds();
@@ -159,6 +194,7 @@ window.renderVisualCalendar=function(){
     root.className='calendar-grid mode-month';
     root.innerHTML=html;
   }
+  renderCalendarBacklog();
   bindCalendarDragDrop(root);
 };
 
@@ -354,14 +390,23 @@ function defaultComposerTime(dateKey){
 }
 function bindCalendarDragDrop(root){
   let payload=null;
-  root.querySelectorAll('.calendar-item[draggable="true"]').forEach(el=>{
+  const backlog=document.getElementById('calendarBacklog');
+  const draggables=[
+    ...root.querySelectorAll('.calendar-item[draggable="true"]'),
+    ...(backlog?[...backlog.querySelectorAll('.calendar-backlog-item[draggable="true"]')]:[])
+  ];
+  draggables.forEach(el=>{
     el.addEventListener('dragstart',e=>{
-      payload={kind:el.dataset.kind,id:Number(el.dataset.id),at:el.dataset.at};
+      payload={kind:el.dataset.kind,id:Number(el.dataset.id),at:el.dataset.at||'',source:el.dataset.source||'calendar'};
       el.classList.add('dragging');
       e.dataTransfer.effectAllowed='move';
       try{e.dataTransfer.setData('text/plain',JSON.stringify(payload));}catch(_){}
     });
-    el.addEventListener('dragend',()=>{el.classList.remove('dragging');root.querySelectorAll('.calendar-day.drag-over').forEach(x=>x.classList.remove('drag-over'));payload=null;});
+    el.addEventListener('dragend',()=>{
+      el.classList.remove('dragging');
+      root.querySelectorAll('[data-date].drag-over').forEach(x=>x.classList.remove('drag-over'));
+      payload=null;
+    });
   });
   root.querySelectorAll('[data-date]').forEach(day=>{
     day.addEventListener('click',e=>{
@@ -372,13 +417,17 @@ function bindCalendarDragDrop(root){
     day.addEventListener('dragleave',()=>day.classList.remove('drag-over'));
     day.addEventListener('drop',async e=>{
       e.preventDefault();day.classList.remove('drag-over');
-      if(!payload)return;
-      const moved={...payload};
-      const nextAt=sameClockOnDate(moved.at,day.dataset.date).slice(0,16);
-      window.openCalendarDetail(moved.kind,moved.id);
+      let moved=payload?{...payload}:null;
+      if(!moved){
+        try{moved=JSON.parse(e.dataTransfer?.getData('text/plain')||'null');}catch(_){}
+      }
+      if(!moved)return;
+      const fromBacklog=moved.source==='backlog';
+      const nextAt=(fromBacklog?defaultComposerTime(day.dataset.date):sameClockOnDate(moved.at,day.dataset.date)).slice(0,16);
+      if(fromBacklog&&moved.kind==='post')await window.openDailyPost(moved.id);
+      else window.openCalendarDetail(moved.kind,moved.id);
       const picker=document.getElementById('calendarPostDate');
       if(picker){picker.value=nextAt;picker.focus();}
-
     });
   });
 }
