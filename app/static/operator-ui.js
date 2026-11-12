@@ -73,25 +73,9 @@
   }
 
   function installSettings(){
-    const appearance=$('.appearance-card');if(!appearance||$('#operatorUiSettings'))return;
-    const box=document.createElement('div');box.id='operatorUiSettings';box.className='operator-settings';
-    box.innerHTML=`
-      <div class="operator-setting-row"><span>Czytelność</span>
-        <button type="button" class="button secondary" data-operator-scale="compact">Kompaktowy</button>
-        <button type="button" class="button secondary" data-operator-scale="comfortable">Wygodny</button>
-        <button type="button" class="button secondary" data-operator-scale="large">Duży tekst</button>
-      </div>
-      <div class="operator-setting-row"><span>Tło</span>
-        <button type="button" class="button secondary" data-operator-bg="auto">Auto</button>
-        <button type="button" class="button secondary" data-operator-bg="gradient">Gradient</button>
-        <button type="button" class="button secondary" data-operator-bg="image">Zdjęcie</button>
-        <button type="button" class="button secondary" data-operator-bg="none">Brak</button>
-      </div>
-      <div class="operator-setting-row"><span>Zdjęcie tła</span><button type="button" class="button secondary" id="operatorBgLibrary">Wybierz z Library</button><button type="button" class="button secondary" id="operatorBgUpload">Dodaj z komputera</button><input id="operatorBgImage" class="developer-only" type="text" placeholder="/api/assets/123/preview lub bezpośredni URL obrazu" value="${prefs.bgImage.replace(/"/g,'&quot;')}"></div>
-      <div class="operator-setting-row"><span>Przyciemnienie</span><input id="operatorBgDim" type="range" min="35" max="96" value="${prefs.bgDim}"></div>
-      <div class="operator-setting-row"><span>Widok dewelopera</span><label><input type="checkbox" data-operator-dev-toggle> Pokaż diagnostykę, surowe statusy i moduły w budowie</label></div>
-      <div class="operator-bg-preview"></div>`;
-    appearance.appendChild(box);
+    const box=$('#operatorUiSettings');if(!box)return;
+    if($('#operatorBgImage'))$('#operatorBgImage').value=prefs.bgImage;
+    if($('#operatorBgDim'))$('#operatorBgDim').value=String(prefs.bgDim);
     box.addEventListener('click',e=>{
       const s=e.target.closest('[data-operator-scale]');if(s){prefs.scale=s.dataset.operatorScale;savePrefs();}
       const b=e.target.closest('[data-operator-bg]');if(b){prefs.bgMode=b.dataset.operatorBg;savePrefs();}
@@ -100,7 +84,7 @@
     $('#operatorBgLibrary')?.addEventListener('click',async()=>{const url=await pickLibraryImage('Wybierz tło');if(url){prefs.bgImage=url;prefs.bgMode='image';savePrefs();}});
     $('#operatorBgUpload')?.addEventListener('click',async()=>{const url=await uploadManagedImage();if(url){prefs.bgImage=url;prefs.bgMode='image';savePrefs();}});
     $('#operatorBgDim')?.addEventListener('input',e=>{prefs.bgDim=Number(e.target.value||82);savePrefs();});
-    box.querySelector('[data-operator-dev-toggle]')?.addEventListener('change',e=>{prefs.dev=!!e.target.checked;savePrefs();});
+    document.querySelector('#settingsAdvanced [data-operator-dev-toggle]')?.addEventListener('change',e=>{prefs.dev=!!e.target.checked;savePrefs();});
   }
   function installMobileMore(){
     const nav=$('.app-mobile-nav');if(!nav||$('#mobileMoreBtn'))return;
