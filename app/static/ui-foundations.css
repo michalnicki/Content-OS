@@ -35,6 +35,18 @@
   --shadow-raised:0 1rem 3rem color-mix(in srgb,var(--surface-app) 72%,transparent);
 }
 
+/* Light studio palette refinements live in the semantic layer, not screen overrides. */
+:root[data-theme="studio-violet"]{
+  --surface-hover:#f1eefb;
+  --surface-selected:#ede7ff;
+  --text-secondary:#544c69;
+  --border-strong:#bdb2d7;
+  --state-warning:#9a661b;
+  --state-info:#5d51ae;
+  --focus-ring:#8a70f5;
+  --shadow-raised:0 1rem 3rem rgba(54,38,94,.105);
+}
+
 .app-shell{
   color:var(--text-primary);
   font:400 var(--font-body)/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
