@@ -105,6 +105,10 @@ class BrandKitUpdate(BaseModel):
     heading_font: str = Field(default="Manrope", max_length=120)
     body_font: str = Field(default="Inter", max_length=120)
     brand_voice: str = Field(default="", max_length=4000)
+    visual_direction: str = Field(default="", max_length=4000)
+    content_pillars: list[str] = Field(default_factory=list, max_length=12)
+    target_audience: str = Field(default="", max_length=4000)
+    reference_asset_ids: list[int] = Field(default_factory=list, max_length=24)
     logo_path: str = Field(default="", max_length=1000)
     source: Literal["manual","suggested","imported"] = "manual"
 
