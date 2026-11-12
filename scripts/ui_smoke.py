@@ -99,6 +99,10 @@ with SessionLocal() as db:
         assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")=="#7352e8"
         assert page.evaluate("getComputedStyle(document.querySelector('.app-shell')).backgroundColor")=="rgb(247, 246, 252)"
         assert page.evaluate("getComputedStyle(document.querySelector('.app-sidebar')).backgroundColor")=="rgb(255, 255, 255)"
+        assert page.locator("#editProfileBtn").is_visible()
+        assert page.locator("#editProfileBtn").evaluate("el=>getComputedStyle(el,'::after').content") in ('none','normal')
+        assert page.locator(".app-sidebar-footer .system-pill strong").evaluate("el=>getComputedStyle(el).color")=="rgb(33, 27, 54)"
+        assert page.locator("#profileSelect").bounding_box()["x"]+page.locator("#profileSelect").bounding_box()["width"]<=page.locator("#editProfileBtn").bounding_box()["x"]+2
         page.evaluate("applyTheme('soft-ember')")
         assert page.locator("html").get_attribute("data-theme")=="soft-ember"
         page.evaluate("applyTheme('studio-violet')")
