@@ -5,7 +5,7 @@ from statistics import median
 from sqlalchemy import select, or_, and_
 from sqlalchemy.orm import Session
 
-from ..models import BusinessEvent, EditorialSlot, PerformanceSnapshot, Post, ProfilePolicy, ResearchSignal
+from ..models import BusinessEvent, EditorialSlot, PerformanceSnapshot, Post, PostAsset, ProfilePolicy, ResearchSignal
 from . import strategy_engine
 from .time_utils import local_now, utc_naive_to_local
 
@@ -53,6 +53,46 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
             "median_shares":round(median(t["shares"]),1) if t["shares"] else 0,
         })
     theme_rows.sort(key=lambda x:(x["median_views"]+x["median_reach"]+x["median_engagement"]),reverse=True)
+
+
+    # Rank only real, latest measured snapshots; preserve unavailable metrics as NULL.
+    # Link to the canonical Post/Asset only when the snapshot belongs to this profile.
+    post_ids={row.post_id for row in posts if row.post_id is not None}
+    post_lookup={}
+    thumbnails={}
+    if post_ids:
+        post_lookup={p.id:p for p in db.scalars(
+            select(Post).where(Post.profile_id==profile_id,Post.id.in_(post_ids))
+        )}
+        links=db.scalars(select(PostAsset).where(
+            PostAsset.post_id.in_(post_lookup.keys())
+        ).order_by(PostAsset.post_id,PostAsset.position,PostAsset.asset_id)).all() if post_lookup else []
+        for link in links:
+            thumbnails.setdefault(link.post_id,link.asset_id)
+
+    def content_sort_key(row):
+        interactions=sum(int(value or 0) for value in
+                         (row.likes,row.comments,row.shares,row.saves))
+        return (row.views is not None,int(row.views or 0),
+                row.reach is not None,int(row.reach or 0),interactions)
+
+    measured=[row for row in posts if any(value is not None for value in
+             (row.views,row.reach,row.likes,row.comments,row.shares,row.saves))]
+    top_content=[]
+    for row in sorted(measured,key=content_sort_key,reverse=True)[:20]:
+        linked=post_lookup.get(row.post_id)
+        top_content.append({
+            "post_id":linked.id if linked else None,
+            "asset_id":thumbnails.get(linked.id) if linked else None,
+            "title":(linked.title if linked and linked.title else row.theme) or "Opublikowana treść",
+            "platform":row.platform,
+            "format":row.format or (linked.format if linked else ""),
+            "published_at":row.published_at.isoformat() if row.published_at else None,
+            "metrics":{
+                "views":row.views,"reach":row.reach,"likes":row.likes,
+                "comments":row.comments,"shares":row.shares,"saves":row.saves
+            },
+        })
 
     policy=db.get(ProfilePolicy,profile_id)
     profile_timezone=(policy.audience_timezone or policy.timezone) if policy else None
@@ -165,6 +205,7 @@ def build_analytics(db:Session,profile_id:str,days:int=90)->dict:
             "avg_views":_avg(posts,"views"),
             "avg_reach":_avg(posts,"reach"),
         },
+        "top_content":top_content,
         "top_themes":theme_rows[:10],
         "weekly":weekly_rows if days>90 else weekly_rows[-12:],
         "upcoming_status":dict(upcoming),

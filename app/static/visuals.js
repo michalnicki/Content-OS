@@ -548,8 +548,54 @@ window.closeTrendDetail=function(){
   document.getElementById('trendModal')?.classList.remove('open');
   document.getElementById('trendModal')?.setAttribute('aria-hidden','true');
 };
+window.renderAnalyticsContent=function(){
+  const root=document.getElementById('analyticsContentRanking');
+  const filter=document.getElementById('analyticsPlatformFilter');
+  const context=document.getElementById('analyticsContentContext');
+  if(!root||!filter)return;
+  const items=state.analytics?.top_content||[];
+  const platforms=[...new Set(items.map(x=>String(x.platform||'').trim()).filter(Boolean))].sort();
+  const selected=filter.value;
+  filter.innerHTML='<option value="all">Wszystkie platformy</option>'+
+    platforms.map(p=>'<option value="'+esc(p)+'">'+esc(p)+'</option>').join('');
+  filter.value=platforms.includes(selected)?selected:'all';
+  filter.disabled=!platforms.length;
+  filter.onchange=()=>window.renderAnalyticsContent?.();
+  const rows=filter.value==='all'?items:items.filter(x=>x.platform===filter.value);
+  const value=n=>n==null?'—':Number(n).toLocaleString('pl-PL');
+  const formattedDate=raw=>{
+    const date=raw?new Date(raw):null;
+    return date&&!Number.isNaN(date.getTime())
+      ?new Intl.DateTimeFormat('pl-PL',{day:'2-digit',month:'short',year:'numeric'}).format(date)
+      :'Data niedostępna';
+  };
+  if(context)context.textContent=items.length
+    ?rows.length+' publikacji z dostępnymi danymi · ranking wg wyświetleń, następnie zasięgu'
+    :'Brak wystarczających danych o wynikach pojedynczych publikacji.';
+  root.innerHTML=rows.length?rows.map((item,index)=>{
+    const postId=Number(item.post_id);
+    const linked=Number.isInteger(postId)&&postId>0;
+    const assetId=Number(item.asset_id);
+    const thumb=Number.isInteger(assetId)&&assetId>0
+      ?'<img src="/api/assets/'+assetId+'/preview" alt="" loading="lazy">'
+      :'<span class="analytics-content-placeholder" aria-hidden="true">▧</span>';
+    const metrics=item.metrics||{};
+    const inner='<span class="analytics-content-rank">'+(index+1)+'</span>'+
+      '<span class="analytics-content-media">'+thumb+'</span>'+
+      '<span class="analytics-content-info"><strong>'+esc(item.title||'Opublikowana treść')+'</strong>'+
+        '<small>'+esc(item.platform||'Platforma nieznana')+' · '+esc(item.format||'Format nieznany')+' · '+esc(formattedDate(item.published_at))+'</small></span>'+
+      '<span class="analytics-content-metrics"><span><b>'+esc(value(metrics.views))+'</b> wyśw.</span>'+
+      '<span><b>'+esc(value(metrics.reach))+'</b> zasięg</span>'+
+      '<span><b>'+esc(value(metrics.likes))+'</b> reakcje</span></span>';
+    return linked
+      ?'<button type="button" class="analytics-content-row" onclick="openDailyPost('+postId+')">'+inner+'</button>'
+      :'<article class="analytics-content-row">'+inner+'</article>';
+  }).join(''):'<div class="analytics-content-empty"><strong>Brak danych dla tego zakresu</strong><p>Po synchronizacji platformy pojawią się tu publikacje, dla których dostępne są rzeczywiste metryki.</p></div>';
+};
+
 window.renderAnalyticsDashboard=function(){
   const data=state.analytics;if(!data)return;
+  window.renderAnalyticsContent?.();
   const insight=document.getElementById('analyticsInsight');
   if(insight){
     const s=data.strategy||{},themes=data.top_themes||[];
@@ -570,7 +616,8 @@ window.renderAnalyticsDashboard=function(){
   const businessRoot=document.getElementById('businessAnalytics');
   if(businessPanel&&businessRoot){
     const business=data.business||{},funnel=business.funnel||{},revenue=business.revenue_by_currency||{};
-    const show=state.profileId==='modelka'||Number(business.events||0)>0;
+    const profile=(state.profiles||[]).find(p=>p.id===state.profileId);
+    const show=state.profileId==='modelka'||profile?.profile_type==='creator';
     businessPanel.hidden=!show;
     if(show){
       const steps=[

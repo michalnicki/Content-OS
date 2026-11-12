@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="/static/brand.css?v=20261112-phase7" />
   <link rel="stylesheet" href="/static/integrations.css?v=20261112-phase8" />
   <link rel="stylesheet" href="/static/settings.css?v=20261112-phase9" />
+  <link rel="stylesheet" href="/static/analytics.css?v=20261112-phase10" />
 </head>
 <body>
   <div class="app-shell">
@@ -423,8 +424,7 @@
 
       <section id="analyticsView" class="view">
         <div class="analytics-hero">
-          <div><span class="eyebrow">PERFORMANCE + STRATEGY</span><h2>Analityka</h2><p>Nie tylko wyniki. Tak Content OS interpretuje dane i zmienia strategię.</p></div>
-          <div id="analyticsInsight" class="analytics-insight"></div>
+          <div><span class="eyebrow">PERFORMANCE</span><h2>Analityka</h2><p>Wyniki publikacji, skuteczność treści i dane, które pomagają podjąć kolejną decyzję.</p></div>
         </div>
         <div class="facebook-history-toolbar">
           <label>Zakres analizy <select id="facebookAnalyticsRange"><option value="7">7 dni</option><option value="30">30 dni</option><option value="90" selected>90 dni</option><option value="180">6 miesięcy</option><option value="365">Rok</option><option value="36500">Cała dostępna historia</option></select></label>
@@ -432,6 +432,25 @@
           <span id="facebookHistoryStatus" role="status" aria-live="polite">Synchronizacja jest automatyczna i wyłącznie do odczytu. Przycisk służy do ręcznego odświeżenia.</span>
         </div>
         <div id="analyticsKpis" class="stats analytics-kpis"></div>
+        <section class="analytics-panel analytics-trend-panel" aria-labelledby="analyticsTrendHeading">
+          <div class="panel-head"><div><h3 id="analyticsTrendHeading">Wyniki w czasie</h3><p>Widok tygodniowy dla dostępnych danych o publikacjach.</p></div></div>
+          <div id="weeklyChart" class="weekly-bars"></div>
+        </section>
+        <section class="analytics-panel analytics-content-panel" aria-labelledby="analyticsContentHeading">
+          <div class="panel-head analytics-content-head">
+            <div><h3 id="analyticsContentHeading">Najlepsze treści</h3><p>Ranking rzeczywiście zmierzonych publikacji. Brak metryki nie oznacza zera.</p></div>
+            <label class="analytics-platform-control">Platforma
+              <select id="analyticsPlatformFilter"><option value="all">Wszystkie platformy</option></select>
+            </label>
+          </div>
+          <div id="analyticsContentContext" class="analytics-content-context" role="status"></div>
+          <div id="analyticsContentRanking" class="analytics-content-ranking"></div>
+        </section>
+        <article class="analytics-panel analytics-insight-panel">
+          <div class="panel-head"><h3>Interpretacja i strategia</h3></div>
+          <div id="analyticsInsight" class="analytics-insight"></div>
+        </article>
+
         <section id="businessAnalyticsPanel" class="analytics-panel business-analytics-panel" hidden>
           <div class="panel-head">
             <div><h3>Business funnel</h3><p>Od zasięgu do przychodu dla tego profilu.</p></div>
@@ -459,10 +478,7 @@
             <div class="panel-head"><h3>Najmocniejsze tematy</h3><span>ostatnie 90 dni</span></div>
             <div id="themeChart" class="bar-list"></div>
           </article>
-          <article class="analytics-panel">
-            <div class="panel-head"><h3>Tempo i zasięg</h3><span>tygodniowo</span></div>
-            <div id="weeklyChart" class="weekly-bars"></div>
-          </article>
+
         </div>
         <article class="analytics-panel">
           <div class="panel-head"><h3>Aktualne sygnały researchu</h3><span>14 dni</span></div>
