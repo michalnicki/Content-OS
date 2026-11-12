@@ -24,9 +24,6 @@ body:not(.developer-mode) .nav-experimental{display:none!important}
 body:not(.developer-mode) .system-section.advanced{display:none!important}
 body:not(.developer-mode) .system-tabs button[data-system-target="advanced"]{display:none!important}
 
-.sidebar{font-size:var(--ui-body)}
-.sidebar .nav{font-size:14px;min-height:44px}
-.sidebar-footer{font-size:var(--ui-small)}
 .profile-head-meta p,.profile-head-name{font-size:var(--ui-small)}
 .eyebrow{font-size:var(--ui-meta)!important;letter-spacing:.08em}
 p,li,label,input,textarea,select,button,td,th{font-size:var(--ui-body)}
@@ -37,8 +34,6 @@ th,td{font-size:var(--ui-small)!important;padding:13px 14px}
 .button,select,input,textarea{min-height:42px}
 .button{padding:10px 14px}
 .view{max-width:1500px;margin-inline:auto}
-.topbar{gap:16px}
-.topbar .actions{gap:8px}
 #createPostBtn,#newProfileBtn{display:none}
 body[data-operator-view="dashboard"] #createPostBtn,
 body[data-operator-view="calendar"] #createPostBtn{display:inline-flex}
@@ -74,12 +69,7 @@ body:not(.developer-mode) .pipeline-sessions{display:none}
 body:not(.developer-mode) .operator-dev-badge{display:none}
 
 @media(max-width:850px){
-  .shell>main{padding:16px 14px 86px!important}
-  .topbar{position:relative!important;top:0!important}
-  .topbar .actions{width:100%;overflow-x:auto;flex-wrap:nowrap!important}
   .profile-switcher{flex:0 0 auto}
-  .mobile-nav{grid-template-columns:repeat(6,minmax(0,1fr))!important}
-  .mobile-nav .nav[data-view="ads"],.mobile-nav .nav[data-view="settings"]{display:none!important}
   #characterLibrary .character-fields{grid-template-columns:1fr}
   .operator-notifications{top:auto;bottom:82px;left:12px;right:12px;width:auto}
 }
