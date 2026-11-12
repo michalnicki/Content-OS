@@ -335,8 +335,8 @@ async function init(){
     input.focus();
   }));
   $$('.nav').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
-  $('.system-tabs button').forEach(b=>b.addEventListener('click',()=>setSystemTab(b.dataset.systemTarget||'overview')));
-  $('[data-settings-category-select]').forEach(b=>b.addEventListener('click',()=>selectSettingsCategory(b.dataset.settingsCategorySelect)));
+  $$('.system-tabs button').forEach(b=>b.addEventListener('click',()=>setSystemTab(b.dataset.systemTarget||'overview')));
+  $$('[data-settings-category-select]').forEach(b=>b.addEventListener('click',()=>selectSettingsCategory(b.dataset.settingsCategorySelect)));
   $$('[data-theme-choice]').forEach(b=>b.addEventListener('click',()=>applyTheme(b.dataset.themeChoice)));
   $('#libraryPrepareReview')?.addEventListener('click',prepareSelectedForReview);
   $('#libraryAnalyzeSelected')?.addEventListener('click',analyzeSelectedAssets);

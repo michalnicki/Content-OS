@@ -25,7 +25,8 @@ def test_operator_ui_static_contract():
     assert 'id="brandView"' in dashboard
     assert 'id="ccBrief"' in command and 'cc-workspace' in command and 'cc-continuations' in command
     assert 'developer-only' in command
-    assert 'Widok dewelopera' in operator
+    assert 'Widok dewelopera' in dashboard
+    assert "document.querySelector('#settingsAdvanced [data-operator-dev-toggle]')" in operator
     assert 'operatorBell' in operator
     assert 'contentos.ui.scale' in operator
     assert 'choosePickContext' in operator
