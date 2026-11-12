@@ -247,11 +247,12 @@
   #commandView .cc-advanced .cc-context-list{grid-template-columns:1fr}
 }
 @media(max-width:600px){
-  #commandView .cc-heading{margin:2rem auto 1.5rem}
+  #commandView .cc-heading{margin:2rem auto 1.5rem;flex-direction:column;align-items:center;gap:1rem}
+  #commandView #ccRefresh{position:static;align-self:center}
   #commandView .cc-heading h2{font-size:2.25rem}
   #commandView .cc-heading p{font-size:var(--font-control)}
   #commandView .cc-prompt-surface{padding:1rem}
-  #commandView #ccBrief{min-height:8rem;font-size:1rem}
+  #commandView #ccBrief{min-height:9.25rem;font-size:1rem}
   #commandView .cc-composer-context{padding:1rem}
   #commandView .cc-request-options{padding:.8rem 1rem}
   #commandView .cc-boundary{padding:.6rem 1rem 0}
