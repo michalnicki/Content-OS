@@ -94,6 +94,10 @@ with SessionLocal() as db:
         assert main_box["x"]>=sidebar_box["width"]-2, (main_box,sidebar_box)
         assert page.locator("[data-view='dashboard']").first.is_visible()
         assert page.locator("[data-theme-choice='soft-ember']").count()>=1
+        assert page.locator("[data-theme-choice='studio-violet']").count()==1
+        assert page.locator("html").get_attribute("data-theme")=="studio-violet"
+        assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")=="#7352e8"
+        assert page.evaluate("getComputedStyle(document.querySelector('.app-main')).backgroundColor")=="rgba(0, 0, 0, 0)"
         assert page.locator("#profileSelect").input_value() == "preview_demo"
         assert_rendered_image(page, "#activeReviewCard img")
         page.screenshot(path="artifacts/ui-desktop-review.png",full_page=True)
