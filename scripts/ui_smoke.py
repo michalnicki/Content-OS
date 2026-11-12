@@ -97,7 +97,11 @@ with SessionLocal() as db:
         assert page.locator("[data-theme-choice='studio-violet']").count()==1
         assert page.locator("html").get_attribute("data-theme")=="studio-violet"
         assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")=="#7352e8"
-        assert page.evaluate("getComputedStyle(document.querySelector('.app-main')).backgroundColor")=="rgba(0, 0, 0, 0)"
+        assert page.evaluate("getComputedStyle(document.querySelector('.app-shell')).backgroundColor")=="rgb(247, 246, 252)"
+        assert page.evaluate("getComputedStyle(document.querySelector('.app-sidebar')).backgroundColor")=="rgb(255, 255, 255)"
+        page.evaluate("applyTheme('soft-ember')")
+        assert page.locator("html").get_attribute("data-theme")=="soft-ember"
+        page.evaluate("applyTheme('studio-violet')")
         assert page.locator("#profileSelect").input_value() == "preview_demo"
         assert_rendered_image(page, "#activeReviewCard img")
         page.screenshot(path="artifacts/ui-desktop-review.png",full_page=True)
