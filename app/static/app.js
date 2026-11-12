@@ -335,7 +335,8 @@ async function init(){
     input.focus();
   }));
   $$('.nav').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
-  $$('.system-tabs button').forEach(b=>b.addEventListener('click',()=>setSystemTab(b.dataset.systemTarget||'overview')));
+  $('.system-tabs button').forEach(b=>b.addEventListener('click',()=>setSystemTab(b.dataset.systemTarget||'overview')));
+  $('[data-settings-category-select]').forEach(b=>b.addEventListener('click',()=>selectSettingsCategory(b.dataset.settingsCategorySelect)));
   $$('[data-theme-choice]').forEach(b=>b.addEventListener('click',()=>applyTheme(b.dataset.themeChoice)));
   $('#libraryPrepareReview')?.addEventListener('click',prepareSelectedForReview);
   $('#libraryAnalyzeSelected')?.addEventListener('click',analyzeSelectedAssets);
@@ -364,17 +365,32 @@ async function init(){
   window.dispatchEvent(new Event('contentos:ready'));
 }
 
-function setSystemTab(name){
+let settingsCategory='appearance';
+function setSystemTab(name,preserveCategory=false){
+  if(!preserveCategory&&name!=='connections')settingsCategory=name==='advanced'?'advanced':'appearance';
   document.querySelectorAll('.system-tabs button').forEach(
     b=>b.classList.toggle('active',b.dataset.systemTarget===name)
   );
   document.querySelectorAll('.system-section').forEach(
     x=>x.classList.toggle('system-hidden',!x.classList.contains(name))
   );
+  document.querySelectorAll('#settingsView [data-settings-panel]').forEach(
+    panel=>{panel.hidden=panel.dataset.settingsPanel!==settingsCategory;}
+  );
+  document.querySelectorAll('#settingsView [data-settings-category-select]').forEach(button=>{
+    const active=button.dataset.settingsCategorySelect===settingsCategory;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',String(active));
+  });
   const settings=$('#settingsView');
   settings?.classList.toggle('integrations-mode',name==='connections');
   if($('#viewTitle')&&settings?.classList.contains('active'))$('#viewTitle').textContent=name==='connections'?'Integrations':'System';
   if(name==='connections')renderIntegrationDetail();
+}
+function selectSettingsCategory(category){
+  if(!['appearance','updates','policy','advanced'].includes(category))return;
+  settingsCategory=category;
+  setSystemTab(category==='advanced'?'advanced':'overview',true);
 }
 
 let metaCalendarSyncing=false;
