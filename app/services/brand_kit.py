@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from sqlalchemy.orm import Session
 
 from ..models import BrandKit
@@ -69,6 +71,10 @@ def serialize(row: BrandKit | None, profile_id: str) -> dict:
             "heading_font": "Manrope",
             "body_font": "Inter",
             "brand_voice": "",
+            "visual_direction": "",
+            "content_pillars": [],
+            "target_audience": "",
+            "reference_asset_ids": [],
             "logo_path": "",
             "source": "manual",
         }
@@ -83,6 +89,10 @@ def serialize(row: BrandKit | None, profile_id: str) -> dict:
         "heading_font": row.heading_font,
         "body_font": row.body_font,
         "brand_voice": row.brand_voice,
+        "visual_direction": row.visual_direction,
+        "content_pillars": json.loads(row.content_pillars_json or "[]"),
+        "target_audience": row.target_audience,
+        "reference_asset_ids": json.loads(row.reference_asset_ids_json or "[]"),
         "logo_path": row.logo_path,
         "source": row.source,
     }
@@ -99,6 +109,10 @@ def suggest(*, category: str, name: str = "", description: str = "") -> dict:
         "website_url": "",
         "tagline": tagline,
         **preset,
+        "visual_direction": "",
+        "content_pillars": [],
+        "target_audience": "",
+        "reference_asset_ids": [],
         "logo_path": "",
         "source": "suggested",
     }
@@ -110,10 +124,20 @@ def upsert(db: Session, context: TenantContext, profile_id: str, values: dict) -
     row=db.get(BrandKit, profile_id) or BrandKit(profile_id=profile_id)
     for key in (
         "category","website_url","tagline","primary_color","secondary_color","accent_color",
-        "heading_font","body_font","brand_voice","logo_path","source"
+        "heading_font","body_font","brand_voice","visual_direction","target_audience","logo_path","source"
     ):
         if key in values and values[key] is not None:
             setattr(row,key,values[key])
+    if "content_pillars" in values and values["content_pillars"] is not None:
+        pillars=[str(x).strip()[:250] for x in values["content_pillars"] if str(x).strip()][:12]
+        row.content_pillars_json=json.dumps(pillars,ensure_ascii=False)
+    if "reference_asset_ids" in values and values["reference_asset_ids"] is not None:
+        asset_ids=[]
+        for value in values["reference_asset_ids"]:
+            try: asset_id=int(value)
+            except (TypeError,ValueError): continue
+            if asset_id>0 and asset_id not in asset_ids: asset_ids.append(asset_id)
+        row.reference_asset_ids_json=json.dumps(asset_ids[:24])
     db.add(row)
     workspace_scope.record_audit(
         db, context, action="brand_kit.updated", entity_type="profile",
