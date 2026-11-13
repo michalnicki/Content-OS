@@ -218,6 +218,16 @@ with SessionLocal() as db:
         page.locator('#libraryVisualEvaluation details').first.locator('summary').click()
         expect(page.locator('#libraryVisualEvaluation')).to_contain_text('Obserwacja nie jest automatycznie wadą.')
         page.screenshot(path='artifacts/visual-intelligence-1440.png',full_page=True)
+        # One canonical detail-close function must also dismiss the focus-mode overlay.
+        page.locator("#assetGrid .library-media-open").first.dblclick()
+        expect(page.locator("#libraryDetailPane")).to_have_class(re.compile(r"\blibrary-focus-mode\b"))
+        assert page.locator(".library-focus-backdrop").count() == 1
+        page.evaluate("closeAssetDetail()")
+        expect(page.locator("#libraryDetailPane")).not_to_have_class(re.compile(r"\blibrary-focus-mode\b"))
+        assert page.locator(".library-focus-backdrop").count() == 0
+        assert not page.evaluate("document.body.classList.contains('library-focus-open')")
+        # Restore the selected asset before validating the post creation entrypoint.
+        page.locator("#assetGrid .library-media-open").first.click()
         page.locator("#assetCreatePostBtn").wait_for(state="visible")
         page.once("dialog", lambda dialog: dialog.accept())
         page.locator("#assetCreatePostBtn").click()
