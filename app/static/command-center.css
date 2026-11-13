@@ -1,360 +1,349 @@
-/* Command Center A+D. Replaced in full: one owned stylesheet, semantic palette only.
-   Intent first when idle, active work/results first when Content Runs exist. */
+/* Command Center: conversation only. Production owns operational surfaces. */
 #commandView{
-  width:min(100%,72rem);
-  min-width:0;
-  margin-inline:auto;
+  width:min(100%,70rem);margin-inline:auto;min-width:0;
   color:var(--text-primary);
 }
-#commandView :where(button,input,select,textarea){font:inherit}
-#commandView :where(input:not([type="checkbox"]),select){
+#commandView .cc-conversation{
+  width:min(100%,58rem);margin-inline:auto;min-height:min(70vh,46rem);
+  display:flex;flex-direction:column;justify-content:center;
+}
+#commandView .cc-heading{text-align:center;margin:2rem auto 1.65rem}
+#commandView .cc-heading-copy{max-width:47rem;margin:auto}
+#commandView .cc-eyebrow{
+  display:inline-block;margin:0 0 1rem;color:var(--action-primary);
+  font-size:var(--font-meta);font-weight:700;letter-spacing:.11em;text-transform:uppercase;
+}
+#commandView .cc-heading h2{
+  margin:0;font-size:clamp(2rem,4.4vw,3.3rem);line-height:1.12;
+  font-weight:750;letter-spacing:-.055em;color:var(--text-primary);
+}
+#commandView .cc-heading p{
+  max-width:34rem;margin:.75rem auto 0;
+  font-size:var(--font-control);line-height:1.55;color:var(--text-secondary);
+}
+#commandView .cc-advisor{width:min(100%,55rem);margin-inline:auto}
+#commandView .cc-advisor-history{
+  display:grid;gap:1rem;max-height:min(49vh,34rem);overflow:auto;
+  overscroll-behavior:contain;padding:.4rem 0 1.25rem;
+}
+#commandView .cc-advisor-history:empty{display:none}
+#commandView .cc-advisor-message{
+  max-width:min(100%,42rem);padding:.9rem 1.1rem;border-radius:var(--radius-lg);
+  background:var(--surface-raised);overflow-wrap:anywhere;
+}
+#commandView .cc-advisor-message strong{font-size:var(--font-meta);color:var(--text-secondary)}
+#commandView .cc-advisor-message p{
+  margin:.45rem 0 0;white-space:pre-wrap;line-height:1.65;
+  font-size:var(--font-body);color:var(--text-primary);
+}
+#commandView .cc-advisor-user{justify-self:end;background:var(--surface-selected)}
+#commandView .cc-advisor-assistant{justify-self:start}
+#commandView .cc-advisor-form{margin:0}
+#commandView .cc-advisor-label{
+  display:block;margin:0 0 .65rem;font-size:var(--font-meta);
+  color:var(--text-secondary);font-weight:650;
+}
+#commandView .cc-prompt-box{
+  border:1px solid var(--border-strong);border-radius:var(--radius-lg);
+  background:var(--surface-panel);padding:1.1rem 1.25rem .9rem;box-shadow:var(--shadow-raised);
+}
+#commandView .cc-prompt-box:focus-within{outline:2px solid var(--focus-ring);outline-offset:2px}
+#commandView #ccAdvisorInput{
+  display:block;width:100%;min-height:6.5rem;max-height:19rem;
+  padding:0;margin:0 0 .85rem;border:0;background:transparent;
+  color:var(--text-primary);font:inherit;font-size:var(--font-body);
+  line-height:1.6;resize:vertical;
+}
+#commandView #ccAdvisorInput:focus-visible{outline:0}
+#commandView #ccAdvisorInput::placeholder{color:var(--text-muted)}
+#commandView .cc-advisor-foot{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+#commandView .cc-advisor-foot span{color:var(--text-muted);font-size:var(--font-meta);line-height:1.45}
+#commandView #ccAdvisorSend{min-height:2.75rem;min-width:6.5rem}
+#commandView .cc-muted{color:var(--text-muted);font-size:var(--font-meta);line-height:1.5}
+#commandView #ccAdvisorStatus{margin:.6rem 0 0;min-height:1.15rem}
+#commandView .cc-quick-starts{
+  width:min(100%,55rem);display:grid;justify-items:center;gap:.7rem;margin:1rem auto 0;
+}
+#commandView .cc-quick-starts>span{font-size:var(--font-meta);color:var(--text-muted)}
+#commandView .cc-quick-buttons{display:flex;justify-content:center;gap:.55rem;flex-wrap:wrap}
+#commandView .cc-quick-prompt{
+  min-height:2.5rem;padding:.5rem 1rem;border:1px solid var(--border-default);
+  border-radius:999px;background:var(--surface-panel);color:var(--text-secondary);
+  font:inherit;font-size:var(--font-control);cursor:pointer;
+}
+#commandView .cc-quick-prompt:hover{background:var(--surface-hover);color:var(--text-primary)}
+#commandView .cc-chat-next{
+  display:flex;align-items:center;justify-content:center;gap:.8rem;flex-wrap:wrap;
+  margin:1.15rem auto 0;color:var(--text-muted);font-size:var(--font-meta);
+}
+#commandView .cc-chat-next .button{min-height:2.5rem}
+#commandView.cc-has-messages .cc-conversation{justify-content:flex-start;min-height:0}
+#commandView.cc-has-messages .cc-heading{margin:.5rem auto 1rem}
+#commandView.cc-has-messages .cc-heading h2{font-size:clamp(1.45rem,2.5vw,2rem)}
+#commandView.cc-has-messages .cc-heading p,#commandView.cc-has-messages .cc-eyebrow{display:none}
+#commandView.cc-has-messages .cc-quick-starts{display:none}
+
+/* Existing production widgets were moved here without new data models. */
+#contentView .cc-production-intake,
+#contentView .cc-production-overview{max-width:75rem;margin:1.4rem 0}
+#contentView .cc-production-intake{
+  border:1px solid var(--border-default);border-radius:var(--radius-lg);
+  padding:1rem 1.15rem;background:var(--surface-panel);
+}
+#contentView .cc-production-intake>summary,
+#contentView .cc-operator-details>summary{
+  cursor:pointer;font-weight:650;color:var(--text-primary);font-size:var(--font-control);
+}
+#contentView .cc-production-intake>.cc-muted{color:var(--text-muted);font-size:var(--font-control)}
+#contentView .cc-operator-details{padding:1rem 0;border-top:1px solid var(--border-default)}
+#contentView .cc-operator-details>#ccRefresh{margin:.8rem 0}
+#contentView .cc-operator-details .cc-workspace{margin:1.2rem 0}
+#contentView .cc-composer :where(input,select,textarea){font:inherit}
+#contentView .cc-composer :where(input:not([type="checkbox"]),select){
   width:100%;min-width:0;min-height:2.75rem;padding:.7rem .85rem;
   border:1px solid var(--border-default);border-radius:var(--radius-md);
   background:var(--surface-panel);color:var(--text-primary);
 }
-#commandView :where(input,select,textarea):focus-visible{
+#contentView .cc-composer :where(input,select,textarea):focus-visible{
   outline:2px solid var(--focus-ring);outline-offset:2px;
 }
-#commandView input[type="checkbox"]{accent-color:var(--action-primary)}
-#commandView button{white-space:normal}
-#commandView .cc-muted{margin:.5rem 0;color:var(--text-muted);font-size:var(--font-control);line-height:1.55}
-#commandView .cc-error,#commandView #ccStatus.cc-error{color:var(--state-danger)}
-#commandView .cc-heading{
-  position:relative;display:flex;justify-content:center;align-items:center;
-  margin:clamp(3rem,9vh,7rem) auto 2rem;text-align:center;
-}
-#commandView .cc-heading-copy{width:min(100%,47rem)}
-#commandView .cc-eyebrow{
-  display:inline-flex;align-items:center;gap:.65rem;
-  margin-bottom:1.2rem;color:var(--action-primary);
-  font-size:var(--font-meta);font-weight:750;letter-spacing:.13em;text-transform:uppercase;
-}
-#commandView .cc-eyebrow::before{
-  content:"";width:.55rem;height:.55rem;border-radius:50%;background:currentColor;
-}
-#commandView .cc-heading h2{
-  margin:0;color:var(--text-primary);
-  font-size:clamp(2.2rem,4.7vw,4rem);font-weight:750;line-height:1.08;letter-spacing:-.055em;
-}
-#commandView .cc-heading p{
-  width:min(100%,35rem);margin:1.2rem auto 0;
-  color:var(--text-secondary);font-size:clamp(.98rem,1.3vw,1.15rem);line-height:1.65;
-}
-#commandView #ccRefresh{position:absolute;top:0;right:0}
-#commandView .cc-composer{
+#contentView .cc-composer input[type="checkbox"]{accent-color:var(--action-primary)}
+#contentView .cc-muted{margin:.5rem 0;color:var(--text-muted);font-size:var(--font-control);line-height:1.55}
+#contentView #ccStatus.cc-error,#contentView .cc-error{color:var(--state-danger)}
+#contentView .cc-composer{
   width:min(100%,55rem);margin-inline:auto;
   overflow:hidden;border:1px solid var(--border-strong);
   border-radius:1.5rem;background:var(--surface-panel);
   box-shadow:var(--shadow-raised);
 }
-#commandView .cc-composer:focus-within{border-color:var(--action-primary)}
-#commandView .cc-prompt-surface{padding:1.4rem 1.5rem 1.2rem;min-width:0}
-#commandView .cc-composer-intro{
+#contentView .cc-composer:focus-within{border-color:var(--action-primary)}
+#contentView .cc-prompt-surface{padding:1.4rem 1.5rem 1.2rem;min-width:0}
+#contentView .cc-composer-intro{
   display:flex;align-items:center;justify-content:space-between;gap:1rem;
 }
-#commandView .cc-composer-label{color:var(--text-secondary);font-size:var(--font-control);font-weight:700}
-#commandView .cc-prompt-safety{
+#contentView .cc-composer-label{color:var(--text-secondary);font-size:var(--font-control);font-weight:700}
+#contentView .cc-prompt-safety{
   display:inline-flex;align-items:center;gap:.45rem;color:var(--text-muted);
   font-size:var(--font-meta);
 }
-#commandView .cc-prompt-safety::before{
+#contentView .cc-prompt-safety::before{
   content:"✓";display:grid;place-items:center;width:1.15rem;height:1.15rem;
   border-radius:50%;background:var(--surface-selected);color:var(--state-success);font-weight:800;
 }
-#commandView #ccBrief{
+#contentView #ccBrief{
   display:block;width:100%;min-height:10rem;max-height:30rem;
   padding:.45rem 0;margin:1.1rem 0 .7rem;border:0;resize:vertical;
   background:transparent;color:var(--text-primary);
   font-size:clamp(1.1rem,1.55vw,1.28rem);line-height:1.6;letter-spacing:-.012em;
 }
-#commandView #ccBrief:focus-visible{outline:0}
-#commandView #ccBrief::placeholder{color:var(--text-muted)}
-#commandView .cc-prompt-surface:focus-within{outline:2px solid var(--focus-ring);outline-offset:-5px;border-radius:1.25rem}
-#commandView .cc-composer-footer{display:flex;justify-content:space-between;align-items:center;gap:1rem}
-#commandView .cc-prompt-tip{color:var(--text-muted);font-size:var(--font-meta);line-height:1.45}
-#commandView .cc-actions{display:flex;align-items:center;gap:.65rem}
-#commandView #ccSubmit,#commandView #ccNew{
+#contentView #ccBrief:focus-visible{outline:0}
+#contentView #ccBrief::placeholder{color:var(--text-muted)}
+#contentView .cc-prompt-surface:focus-within{outline:2px solid var(--focus-ring);outline-offset:-5px;border-radius:1.25rem}
+#contentView .cc-composer-footer{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+#contentView .cc-prompt-tip{color:var(--text-muted);font-size:var(--font-meta);line-height:1.45}
+#contentView .cc-actions{display:flex;align-items:center;gap:.65rem}
+#contentView #ccSubmit,#contentView #ccNew{
   min-height:2.75rem;padding:.7rem 1.25rem;border-radius:var(--radius-md);
   border:1px solid var(--border-default);font-size:var(--font-control);font-weight:700;
   cursor:pointer;transition:background .16s ease,border-color .16s ease,transform .16s ease;
 }
-#commandView #ccSubmit{
+#contentView #ccSubmit{
   border-color:var(--action-primary);
   background:var(--action-primary);color:var(--action-on-primary);
 }
-#commandView #ccSubmit:hover{background:var(--action-primary-hover)}
-#commandView #ccSubmit:disabled{opacity:.55;cursor:not-allowed}
-#commandView #ccNew{background:var(--surface-panel);color:var(--text-secondary)}
-#commandView #ccNew:hover{background:var(--surface-hover);color:var(--text-primary)}
-#commandView .cc-composer-context{
+#contentView #ccSubmit:hover{background:var(--action-primary-hover)}
+#contentView #ccSubmit:disabled{opacity:.55;cursor:not-allowed}
+#contentView #ccNew{background:var(--surface-panel);color:var(--text-secondary)}
+#contentView #ccNew:hover{background:var(--surface-hover);color:var(--text-primary)}
+#contentView .cc-composer-context{
   display:grid;grid-template-columns:minmax(0,1.4fr) minmax(15rem,.8fr);
   gap:1.5rem;align-items:end;
   padding:1.1rem 1.5rem 1.25rem;
   border-top:1px solid var(--border-default);background:var(--surface-raised);
 }
-#commandView fieldset{min-width:0;margin:0;padding:0;border:0}
-#commandView .cc-composer-context label>span,
-#commandView legend{
+#contentView fieldset{min-width:0;margin:0;padding:0;border:0}
+#contentView .cc-composer-context label>span,
+#contentView legend{
   display:block;margin:0 0 .65rem;color:var(--text-muted);
   font-size:var(--font-meta);font-weight:700;
 }
-#commandView .cc-targets{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
-#commandView .cc-targets label{
+#contentView .cc-targets{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+#contentView .cc-targets label{
   display:flex;align-items:center;gap:.5rem;min-height:2.4rem;
   padding:.4rem .85rem;border:1px solid var(--border-default);border-radius:999px;
   background:var(--surface-panel);color:var(--text-secondary);
   cursor:pointer;font-size:var(--font-meta);line-height:1.35;
 }
-#commandView .cc-targets label:has(input:checked){
+#contentView .cc-targets label:has(input:checked){
   color:var(--text-primary);border-color:var(--action-primary);background:var(--surface-selected);
 }
-#commandView .cc-targets input{flex:none;width:1rem;height:1rem}
-#commandView .cc-core-fields,#commandView .cc-fields{
+#contentView .cc-targets input{flex:none;width:1rem;height:1rem}
+#contentView .cc-core-fields,#contentView .cc-fields{
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;
 }
-#commandView .cc-request-options{
+#contentView .cc-request-options{
   padding:.85rem 1.5rem;border-top:1px solid var(--border-default);
 }
-#commandView .cc-request-options summary{
+#contentView .cc-request-options summary{
   display:inline-flex;align-items:center;gap:.5rem;cursor:pointer;
   font-size:var(--font-control);font-weight:650;color:var(--text-secondary);
 }
-#commandView .cc-request-options .cc-fields{max-width:33rem;margin:1rem 0 .4rem}
-#commandView .cc-request-options label>span{
+#contentView .cc-request-options .cc-fields{max-width:33rem;margin:1rem 0 .4rem}
+#contentView .cc-request-options label>span{
   display:block;margin:0 0 .5rem;font-size:var(--font-meta);color:var(--text-muted);
 }
-#commandView .cc-boundary{
+#contentView .cc-boundary{
   margin:0;padding:.65rem 1.5rem .25rem;color:var(--text-muted);
   font-size:var(--font-meta);line-height:1.55;
 }
-#commandView .cc-receipt{
+#contentView .cc-receipt{
   margin:0;min-height:1.25rem;padding:.3rem 1.5rem 1rem;
   color:var(--text-secondary);font-size:var(--font-meta);line-height:1.5;
 }
-#commandView .cc-quick-starts{
-  display:grid;justify-items:center;gap:.85rem;
-  width:min(100%,55rem);margin:1.5rem auto 0;
-}
-#commandView .cc-quick-starts>span{color:var(--text-muted);font-size:var(--font-meta);font-weight:650}
-#commandView .cc-quick-buttons{display:flex;justify-content:center;flex-wrap:wrap;gap:.65rem}
-#commandView .cc-quick-prompt{
-  min-height:2.45rem;padding:.5rem 1rem;border-radius:999px;
-  border:1px solid var(--border-default);background:var(--surface-panel);
-  color:var(--text-secondary);cursor:pointer;font-size:var(--font-control);
-}
-#commandView .cc-quick-prompt:hover{
-  border-color:var(--border-strong);background:var(--surface-hover);color:var(--text-primary);
-}
 /* Runs are a working area with prominent progress, not an analytics dashboard. */
-#commandView .cc-workspace{
+#contentView .cc-workspace{
   margin:clamp(3.75rem,8vh,6rem) 0 2.25rem;padding-top:1.5rem;
   border-top:1px solid var(--border-default);
 }
-#commandView .cc-section-heading{
+#contentView .cc-section-heading{
   display:flex;align-items:end;justify-content:space-between;gap:1rem;margin-bottom:1.3rem;
 }
-#commandView .cc-section-heading h3{
+#contentView .cc-section-heading h3{
   margin:.35rem 0 0;font-size:clamp(1.25rem,2vw,1.65rem);letter-spacing:-.035em;line-height:1.2;
 }
-#commandView .cc-section-heading .ui-label{color:var(--text-muted);font-size:var(--font-meta)}
-#commandView #ccStatus{margin:0;color:var(--text-muted);text-align:right;font-size:var(--font-meta)}
-#commandView .cc-workspace-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
-#commandView.cc-has-attention .cc-workspace-layout{
+#contentView .cc-section-heading .ui-label{color:var(--text-muted);font-size:var(--font-meta)}
+#contentView #ccStatus{margin:0;color:var(--text-muted);text-align:right;font-size:var(--font-meta)}
+#contentView .cc-workspace-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
+#contentView.cc-has-attention .cc-workspace-layout{
   grid-template-columns:minmax(0,1fr) minmax(16rem,.34fr);
 }
-#commandView .cc-runs{min-width:0;display:grid;gap:.85rem}
-#commandView .cc-run{
+#contentView .cc-runs{min-width:0;display:grid;gap:.85rem}
+#contentView .cc-run{
   min-width:0;padding:1.4rem 1.5rem;
   border:1px solid var(--border-default);border-radius:var(--radius-lg);
   background:var(--surface-panel);overflow-wrap:anywhere;
 }
-#commandView .cc-run-primary{border-color:var(--border-strong);box-shadow:var(--shadow-raised)}
-#commandView .cc-run-secondary{background:var(--surface-raised)}
-#commandView .cc-run-head{display:flex;align-items:start;justify-content:space-between;gap:1rem}
-#commandView .cc-run-kicker{
+#contentView .cc-run-primary{border-color:var(--border-strong);box-shadow:var(--shadow-raised)}
+#contentView .cc-run-secondary{background:var(--surface-raised)}
+#contentView .cc-run-head{display:flex;align-items:start;justify-content:space-between;gap:1rem}
+#contentView .cc-run-kicker{
   display:block;margin-bottom:.55rem;color:var(--text-muted);font-size:var(--font-meta);
 }
-#commandView .cc-run h4{
+#contentView .cc-run h4{
   margin:0;max-width:47rem;font-size:clamp(1.1rem,2.1vw,1.45rem);
   font-weight:720;line-height:1.3;letter-spacing:-.025em;
 }
-#commandView .cc-run-status{
+#contentView .cc-run-status{
   flex:none;padding:.35rem .7rem;border:1px solid var(--border-default);
   border-radius:999px;background:var(--surface-raised);color:var(--text-secondary);
   font-size:var(--font-meta);font-weight:700;
 }
-#commandView .cc-stage{
+#contentView .cc-stage{
   display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem .8rem;
   align-items:end;margin:1.35rem 0 1rem;
 }
-#commandView .cc-stage strong{display:block;margin:.2rem 0 0;font-weight:720;color:var(--text-primary)}
-#commandView .cc-stage>span{color:var(--text-muted);font-size:var(--font-meta)}
-#commandView .cc-progress{
+#contentView .cc-stage strong{display:block;margin:.2rem 0 0;font-weight:720;color:var(--text-primary)}
+#contentView .cc-stage>span{color:var(--text-muted);font-size:var(--font-meta)}
+#contentView .cc-progress{
   grid-column:1/-1;height:.45rem;border-radius:999px;overflow:hidden;background:var(--surface-raised);
 }
-#commandView .cc-progress>span{
+#contentView .cc-progress>span{
   display:block;height:100%;width:var(--cc-progress);
   border-radius:inherit;background:var(--action-primary);transition:width .3s ease;
 }
-#commandView .cc-run-metrics{
+#contentView .cc-run-metrics{
   display:flex;flex-wrap:wrap;gap:1.25rem;margin:1rem 0 0;padding:1rem 0;
   border-top:1px solid var(--border-default);
 }
-#commandView .cc-run-metrics div{display:grid;gap:.2rem;min-width:6.5rem}
-#commandView .cc-run-metrics strong{
+#contentView .cc-run-metrics div{display:grid;gap:.2rem;min-width:6.5rem}
+#contentView .cc-run-metrics strong{
   color:var(--text-primary);font-size:1.15rem;line-height:1.25;font-variant-numeric:tabular-nums;
 }
-#commandView .cc-run-metrics span{color:var(--text-muted);font-size:var(--font-meta)}
-#commandView .cc-run-warning{
+#contentView .cc-run-metrics span{color:var(--text-muted);font-size:var(--font-meta)}
+#contentView .cc-run-warning{
   margin:.85rem 0;padding:.8rem 1rem;
   background:color-mix(in srgb,var(--state-warning) 8%,var(--surface-panel));
   border-left:3px solid var(--state-warning);border-radius:0 var(--radius-sm) var(--radius-sm) 0;
   font-size:var(--font-control);
 }
-#commandView .cc-run .cc-actions{margin-top:1rem;flex-wrap:wrap}
-#commandView .cc-run-context,#commandView .cc-diagnostics{
+#contentView .cc-run .cc-actions{margin-top:1rem;flex-wrap:wrap}
+#contentView .cc-run-context,#contentView .cc-diagnostics{
   margin-top:1.2rem;padding-top:.85rem;border-top:1px solid var(--border-default);
 }
-#commandView .cc-run-context summary,#commandView .cc-diagnostics summary{
+#contentView .cc-run-context summary,#contentView .cc-diagnostics summary{
   color:var(--text-secondary);font-size:var(--font-control);cursor:pointer;
 }
-#commandView .cc-run-context-body{margin-top:.8rem}
-#commandView .cc-diagnostics pre{
+#contentView .cc-run-context-body{margin-top:.8rem}
+#contentView .cc-diagnostics pre{
   max-height:14rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;
   color:var(--text-muted);font-size:var(--font-meta);
 }
-#commandView .cc-row{padding:.8rem 0;border-top:1px solid var(--border-default);font-size:var(--font-control)}
-#commandView .cc-row:first-child{border-top:0}
-#commandView .cc-row p{margin:.4rem 0;color:var(--text-secondary);font-size:var(--font-control)}
-#commandView .cc-attention{
+#contentView .cc-row{padding:.8rem 0;border-top:1px solid var(--border-default);font-size:var(--font-control)}
+#contentView .cc-row:first-child{border-top:0}
+#contentView .cc-row p{margin:.4rem 0;color:var(--text-secondary);font-size:var(--font-control)}
+#contentView .cc-attention{
   padding:1.3rem;border:1px solid var(--border-default);
   border-radius:var(--radius-lg);background:var(--surface-raised);
 }
-#commandView .cc-attention[hidden]{display:none}
-#commandView .cc-attention h3{margin:0 0 .7rem;font-size:1rem;letter-spacing:-.015em}
-#commandView .cc-attention-item+.cc-attention-item{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border-default)}
-#commandView .cc-attention-item p{margin:.35rem 0;color:var(--text-secondary);font-size:var(--font-control)}
-#commandView .cc-continuations{
+#contentView .cc-attention[hidden]{display:none}
+#contentView .cc-attention h3{margin:0 0 .7rem;font-size:1rem;letter-spacing:-.015em}
+#contentView .cc-attention-item+.cc-attention-item{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border-default)}
+#contentView .cc-attention-item p{margin:.35rem 0;color:var(--text-secondary);font-size:var(--font-control)}
+#contentView .cc-continuations{
   margin-bottom:2rem;padding:1.35rem 0 0;border-top:1px solid var(--border-default);
 }
-#commandView .cc-continuation-list{
+#contentView .cc-continuation-list{
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;
 }
-#commandView .cc-continuation-list article{
+#contentView .cc-continuation-list article{
   min-width:0;padding:1.1rem 1.2rem;border:1px solid var(--border-default);
   border-radius:var(--radius-lg);background:var(--surface-panel);
 }
-#commandView .cc-continuation-list h4{margin:0 0 .65rem;font-size:1rem}
-#commandView .cc-continuation-list p{margin:.4rem 0;color:var(--text-secondary)}
-#commandView .cc-continuation-list .button{margin-top:.7rem}
-#commandView .cc-operational,#commandView .cc-advanced{
+#contentView .cc-continuation-list h4{margin:0 0 .65rem;font-size:1rem}
+#contentView .cc-continuation-list p{margin:.4rem 0;color:var(--text-secondary)}
+#contentView .cc-continuation-list .button{margin-top:.7rem}
+#contentView .cc-operational,#contentView .cc-advanced{
   padding:1rem 0;border-top:1px solid var(--border-default);
 }
-#commandView .cc-operational summary,#commandView .cc-advanced summary{
+#contentView .cc-operational summary,#contentView .cc-advanced summary{
   cursor:pointer;color:var(--text-secondary);font-size:var(--font-control);font-weight:650;
 }
-#commandView .cc-context-list{
+#contentView .cc-context-list{
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.35rem;margin-top:1.2rem;
 }
-#commandView .cc-context-list section{min-width:0}
-#commandView .cc-context-list h3{margin:0 0 .7rem;font-size:1rem}
-#commandView .cc-advanced .cc-context-list{grid-template-columns:repeat(3,minmax(0,1fr))}
-/* Running or recent work switches from hero to an editorial canvas. */
-#commandView.cc-has-runs .cc-heading{
-  justify-content:flex-start;margin:1rem 0 1.1rem;text-align:left;
-}
-#commandView.cc-has-runs .cc-heading-copy{width:auto;max-width:none}
-#commandView.cc-has-runs .cc-eyebrow{margin-bottom:.5rem}
-#commandView.cc-has-runs .cc-heading h2{font-size:clamp(1.65rem,2.5vw,2.15rem)}
-#commandView.cc-has-runs .cc-heading p{margin:.45rem 0 0;max-width:none;font-size:var(--font-control)}
-#commandView.cc-has-runs .cc-composer{
-  width:100%;margin:0;box-shadow:none;border-color:var(--border-default);
-}
-#commandView.cc-has-runs .cc-workspace{margin:2rem 0 2.25rem}
-#commandView.cc-has-runs .cc-quick-starts{display:none}
-#commandView.cc-has-runs:not(.cc-compose-expanded) .cc-composer-context,
-#commandView.cc-has-runs:not(.cc-compose-expanded) .cc-request-options,
-#commandView.cc-has-runs:not(.cc-compose-expanded) .cc-boundary,
-#commandView.cc-has-runs:not(.cc-compose-expanded) .cc-composer-intro,
-#commandView.cc-has-runs:not(.cc-compose-expanded) .cc-prompt-tip{display:none}
-#commandView.cc-has-runs:not(.cc-compose-expanded) .cc-prompt-surface{
-  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1rem;align-items:center;
-  padding:1rem 1.1rem;
-}
-#commandView.cc-has-runs:not(.cc-compose-expanded) #ccBrief{
-  min-height:3.4rem;max-height:6rem;margin:0;padding:.5rem .25rem;resize:none;
-  font-size:1rem;line-height:1.5;
-}
-#commandView.cc-has-runs:not(.cc-compose-expanded) .cc-composer-footer{min-width:max-content}
-#commandView.cc-compose-expanded .cc-quick-starts{display:none}
+#contentView .cc-context-list section{min-width:0}
+#contentView .cc-context-list h3{margin:0 0 .7rem;font-size:1rem}
+#contentView .cc-advanced .cc-context-list{grid-template-columns:repeat(3,minmax(0,1fr))}
+
 @media(max-width:1100px){
-  #commandView.cc-has-attention .cc-workspace-layout{grid-template-columns:1fr}
-  #commandView .cc-composer-context{grid-template-columns:1fr}
-  #commandView .cc-advanced .cc-context-list{grid-template-columns:1fr}
+  #contentView.cc-has-attention .cc-workspace-layout{grid-template-columns:1fr}
+  #contentView .cc-composer-context{grid-template-columns:1fr}
+  #contentView .cc-advanced .cc-context-list{grid-template-columns:1fr}
 }
 @media(max-width:600px){
-  #commandView .cc-heading{margin:2.4rem 0 1.5rem;text-align:left;justify-content:flex-start}
-  #commandView .cc-heading h2{font-size:2.25rem}
-  #commandView .cc-heading p{margin:.85rem 0 0;font-size:var(--font-control)}
-  #commandView #ccRefresh{position:static;align-self:flex-start}
-  #commandView .cc-composer{border-radius:1.15rem}
-  #commandView .cc-prompt-surface{padding:1rem}
-  #commandView #ccBrief{min-height:9rem;font-size:1.05rem}
-  #commandView .cc-composer-intro{align-items:flex-start;flex-wrap:wrap}
-  #commandView .cc-prompt-safety{font-size:var(--font-meta)}
-  #commandView .cc-prompt-tip{display:none}
-  #commandView .cc-composer-footer{align-items:stretch}
-  #commandView .cc-composer-footer .cc-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}
-  #commandView .cc-composer-footer .cc-actions button{width:100%}
-  #commandView .cc-composer-context{padding:1rem}
-  #commandView .cc-request-options{padding:1rem}
-  #commandView .cc-core-fields,#commandView .cc-fields{grid-template-columns:1fr 1fr}
-  #commandView .cc-boundary{padding:.8rem 1rem 0}
-  #commandView .cc-receipt{padding:.3rem 1rem .8rem}
-  #commandView .cc-section-heading{align-items:flex-start;flex-direction:column}
-  #commandView #ccStatus{text-align:left}
-  #commandView .cc-run{padding:1rem}
-  #commandView .cc-run-head{display:flex;flex-wrap:wrap}
-  #commandView .cc-run-status{margin-top:.3rem}
-  #commandView .cc-stage{grid-template-columns:1fr}
-  #commandView .cc-stage>span{grid-row:2}
-  #commandView .cc-run-metrics{gap:.8rem}
-  #commandView .cc-run-metrics div{min-width:calc(50% - .4rem)}
-  #commandView .cc-continuation-list,#commandView .cc-context-list{grid-template-columns:1fr}
-  #commandView.cc-has-runs:not(.cc-compose-expanded) .cc-prompt-surface{grid-template-columns:1fr}
-  #commandView.cc-has-runs:not(.cc-compose-expanded) .cc-composer-footer .cc-actions{display:flex;gap:.5rem}
-  #commandView.cc-has-runs:not(.cc-compose-expanded) .cc-composer-footer .cc-actions button{flex:1 1 auto}
+  /* The fixed mobile navigation must not cover the final chat actions. */
+  #commandView{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
+  #commandView .cc-conversation{min-height:0;justify-content:flex-start}
+  #commandView .cc-heading{margin:.5rem auto 1rem}
+  #commandView .cc-heading h2{font-size:2rem}
+  #commandView .cc-prompt-box{padding:1rem}
+  #commandView #ccAdvisorInput{min-height:6.25rem}
+  #commandView .cc-advisor-foot{align-items:stretch;flex-direction:column}
+  #commandView #ccAdvisorSend{width:100%;min-height:2.75rem}
+  #commandView.cc-has-messages .cc-conversation{min-height:0;justify-content:flex-start}
+  #contentView .cc-production-intake{padding:.9rem}
+  #contentView .cc-composer{border-radius:1rem}
+  #contentView .cc-prompt-surface{padding:1rem}
+  #contentView #ccBrief{min-height:8rem;font-size:1.05rem}
+  #contentView .cc-composer-intro{flex-wrap:wrap}
+  #contentView .cc-composer-footer{flex-wrap:wrap;gap:.8rem}
+  #contentView .cc-composer-context{padding:1rem}
+  #contentView .cc-core-fields,#contentView .cc-fields{grid-template-columns:1fr}
+  #contentView .cc-continuation-list,#contentView .cc-context-list{grid-template-columns:1fr}
+  #contentView .cc-run-head{flex-wrap:wrap}
+  #contentView .cc-run{padding:1rem}
+  #contentView .cc-stage{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){
-  #commandView .cc-progress>span{transition:none}
-  #commandView #ccSubmit,#commandView #ccNew{transition:none}
-}
-
-/* Command Center conversational-first module; legacy run controls stay explicit. */
-#commandView .cc-advisor{width:min(100%,55rem);margin:0 auto 1.5rem;border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--surface-panel);overflow:hidden}
-#commandView .cc-advisor-head{padding:1.1rem 1.4rem;border-bottom:1px solid var(--border-default)}
-#commandView .cc-advisor-head h3{margin:0;font-size:1.2rem;letter-spacing:-.025em}
-#commandView .cc-advisor-head p{margin:.4rem 0 0;color:var(--text-secondary);font-size:var(--font-control);line-height:1.5}
-#commandView .cc-advisor-history{display:grid;gap:1rem;max-height:26rem;min-height:5rem;overflow:auto;padding:1.2rem 1.4rem;overscroll-behavior:contain}
-#commandView .cc-advisor-message{width:min(100%,38rem);padding:.8rem 1rem;border-radius:var(--radius-md);border:1px solid var(--border-default);overflow-wrap:anywhere}
-#commandView .cc-advisor-message strong{font-size:var(--font-meta)}
-#commandView .cc-advisor-message p{font-size:var(--font-control);line-height:1.65;white-space:pre-wrap;margin:.4rem 0 0}
-#commandView .cc-advisor-user{justify-self:end;background:var(--surface-selected)}
-#commandView .cc-advisor-assistant{justify-self:start;background:var(--surface-raised)}
-#commandView .cc-advisor-form{display:grid;gap:.7rem;padding:1rem 1.4rem;border-top:1px solid var(--border-default)}
-#commandView .cc-advisor-form label{font-size:var(--font-meta);font-weight:700;color:var(--text-secondary)}
-#commandView #ccAdvisorInput{display:block;min-height:5.8rem;width:100%;resize:vertical;border:1px solid var(--border-default);background:var(--surface-panel);border-radius:var(--radius-md);padding:.8rem 1rem;color:var(--text-primary);font-size:var(--font-control);line-height:1.6}
-#commandView #ccAdvisorInput:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
-#commandView .cc-advisor-foot{display:flex;align-items:center;justify-content:space-between;gap:1rem}
-#commandView .cc-advisor-foot span{color:var(--text-muted);font-size:var(--font-meta);line-height:1.5}
-#commandView #ccAdvisorSend{flex:none;min-height:2.75rem}
-#commandView .cc-manual-run{width:min(100%,55rem);margin:0 auto}
-#commandView .cc-manual-run>summary{display:list-item;padding:.8rem;color:var(--text-secondary);font-weight:650;cursor:pointer}
-#commandView .cc-manual-run>.cc-muted{margin:.2rem 0 .7rem}
-#commandView .cc-manual-run .cc-composer{width:100%;margin:0}
-#commandView .cc-manual-run:not([open])+.cc-quick-starts{display:none}
-@media(max-width:600px){
-  #commandView .cc-advisor-head,#commandView .cc-advisor-history,#commandView .cc-advisor-form{padding:1rem}
-  #commandView .cc-advisor-foot{align-items:stretch;flex-direction:column}
-  #commandView #ccAdvisorSend{width:100%}
+  #contentView .cc-progress>span{transition:none}
 }

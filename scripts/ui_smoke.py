@@ -166,8 +166,20 @@ with SessionLocal() as db:
         expect(page.locator(".app-nav-developer [data-view='campaigns']")).to_be_visible()
         page.locator("[data-view='command']").first.click()
         page.locator("#commandView").wait_for(state="visible")
-        expect(page.locator("#ccRuns")).to_contain_text("Brak Content Runs")
+        expect(page.locator("#ccAdvisorInput")).to_be_visible()
+        expect(page.locator("#ccOpenProduction")).to_be_visible()
+        assert page.locator("#commandView .cc-workspace, #commandView .cc-continuations").count() == 0
+        assert page.locator("#contentView #ccRuns").count() == 1
         assert "Black Friday" not in page.locator("#commandView").inner_text()
+        page.locator("[data-cc-example='posts']").click()
+        assert "pięciu postów" in page.locator("#ccAdvisorInput").input_value()
+        assert page.locator("#ccBrief").input_value() == ""
+        page.locator("#ccOpenProduction").click()
+        expect(page.locator("#contentView")).to_be_visible()
+        expect(page.locator("#ccProductionIntake")).to_have_attribute("open", "")
+        expect(page.locator("#ccBrief")).to_be_visible()
+        page.locator("[data-view='command']").first.click()
+        expect(page.locator("#ccAdvisorInput")).to_be_visible()
         page.screenshot(path="artifacts/ui-desktop-showcase.png",full_page=True)
         for view, selector, text_value in (
             ("campaigns", "#campaignsView", "Kampania jako centrum pracy"),
@@ -423,7 +435,11 @@ with SessionLocal() as db:
         mobile.screenshot(path="artifacts/calendar-390.png",full_page=True)
         mobile.locator(".app-mobile-nav [data-view='command']").click()
         mobile.locator("#commandView").wait_for(state="visible")
-        expect(mobile.locator("#ccRuns")).to_contain_text("Brak Content Runs")
+        expect(mobile.locator("#ccAdvisorInput")).to_be_visible()
+        expect(mobile.locator("#ccOpenProduction")).to_be_visible()
+        assert mobile.locator("#commandView .cc-workspace, #commandView .cc-continuations").count() == 0
+        assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        mobile.screenshot(path="artifacts/command-center-390.png",full_page=True)
         mobile.locator("#mobileMoreBtn").click()
         mobile.locator("#mobileMorePanel [data-mobile-view='analytics']").click()
         mobile.locator("#analyticsView").wait_for(state="visible")

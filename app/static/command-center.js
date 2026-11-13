@@ -95,7 +95,7 @@
   const sections=['Attention','Runs','Review','Production','Calendar','Autonomy','System','Research','Learnings'];
   const outputs=['SOCIAL_POST_CANDIDATE','SCRIPT','STORYBOARD','SHOT_LIST','PHOTO_BRIEF','VIDEO_BRIEF','VOICEOVER','PRODUCTION_NOTES'];
   let timer=null, busy=false, submitting=false, workspace='', data=null, draft=null, failed=false;
-  const c=()=>window.contentOS, active=()=>$('commandView')?.classList.contains('active')&&document.visibilityState!=='hidden';
+  const c=()=>window.contentOS, chatActive=()=>$('commandView')?.classList.contains('active')&&document.visibilityState!=='hidden', active=()=>(chatActive()||$('contentView')?.classList.contains('active'))&&document.visibilityState!=='hidden';
   const storageKey=()=>`contentos:command:${workspace}`;
   const label=value=>{const key='state.'+value;const text=t(key);return text==='cc.'+key?String(value||''):text;};
   const date=value=>value?new Intl.DateTimeFormat(i18n.getLocale(),{dateStyle:'short',timeStyle:'short'}).format(new Date(/[zZ]$|[+-]\d\d:\d\d$/.test(value)?value:value+'Z')):'';
@@ -123,9 +123,7 @@
     const name=id=>data.workspace.profiles.find(p=>p.id===id)?.name||id;
     const expanded=new Set([...$('ccRuns').querySelectorAll('.cc-diagnostics[open]')].map(el=>el.dataset.run));
     const runs=data.content_runs.items;
-    $('commandView').classList.toggle('cc-has-runs',runs.length>0);
-    if(!runs.length)$('commandView').classList.remove('cc-compose-expanded');
-    $('commandView').classList.toggle('cc-has-attention',data.blockers.items.length>0);
+    $('contentView').classList.toggle('cc-has-attention',data.blockers.items.length>0);
     $('ccAttentionPanel').hidden=!data.blockers.items.length;
     $('ccAttention').innerHTML=data.blockers.items.map(b=>`<div class="cc-attention-item"><strong>${esc(t(b.code))}</strong><p>${esc(b.title||'')} ${b.run_id?'#'+b.run_id:''} ${esc(b.profile_id?name(b.profile_id):(b.profile_ids||[]).map(name).join(', '))}</p><p>${esc(b.reason||label(b.state)||(b.reasons||[]).map(r=>t(r)).join(' · ')||(b.states||[]).map(label).join(' · '))} ${b.count!=null?esc(t('gaps',{count:b.count})):''}</p>${link(b.action,b.profile_id,b.run_id)}</div>`).join('')||empty('noAttention');
     $('ccRuns').innerHTML=runs.map((r,index)=>{
@@ -149,7 +147,7 @@
     busy=true;const requestedWorkspace=c().state.workspaceId;
     if(requestedWorkspace!==workspace){$('ccProfiles').innerHTML=empty('loading');$('ccSubmit').disabled=true;}
     if(!data)sections.forEach(s=>$('cc'+s).innerHTML=empty('loading'));
-    $('commandView').setAttribute('aria-busy','true');
+    $('ccProductionOverview').setAttribute('aria-busy','true');
     try{
       const next=await c().api(`/api/workspaces/${encodeURIComponent(requestedWorkspace)}/command-center`);
       if(c().state.workspaceId!==requestedWorkspace)return;
@@ -159,7 +157,7 @@
       $('ccStatus').textContent=t('error');$('ccStatus').classList.add('cc-error');
       if(!data)sections.forEach(s=>$('cc'+s).innerHTML=`<p class="cc-error">${esc(t('error'))}</p>`);
       if(!failed||manual)window.showError(error,{title:t('error'),context:'Command Center'});failed=true;
-    }finally{busy=false;$('commandView').setAttribute('aria-busy','false');if(active())timer=setTimeout(refresh,8000);}
+    }finally{busy=false;$('ccProductionOverview').setAttribute('aria-busy','false');if(active())timer=setTimeout(refresh,8000);}
   }
   $('ccForm').addEventListener('submit',async event=>{
     event.preventDefault();if(submitting||!data?.can_mutate)return;
@@ -174,28 +172,31 @@
       try{localStorage.setItem(storageKey(),JSON.stringify(draft));}catch(_){throw new Error(t('storageError'));}
       $('ccReceipt').textContent=t('pending');
       const result=await c().api('/api/content-runs',{method:'POST',body:JSON.stringify({...payload,request_key:draft.key})});
-      $('ccReceipt').textContent=t('created',{id:result.id});$('commandView').classList.remove('cc-compose-expanded');await refresh();
+      $('ccReceipt').textContent=t('created',{id:result.id});await refresh();
     }catch(error){$('ccReceipt').textContent=t('requestError');window.showError(error,{title:t('requestError'),context:'Command Center'});}
     finally{submitting=false;$('ccSubmit').disabled=!data?.can_mutate;}
   });
-  $('ccNew').addEventListener('click',()=>{if(submitting)return;draft=null;try{localStorage.removeItem(storageKey());}catch(_){}$('ccReceipt').textContent='';$('commandView').classList.add('cc-compose-expanded');$('ccBrief').focus();});
+  $('ccNew').addEventListener('click',()=>{if(submitting)return;draft=null;try{localStorage.removeItem(storageKey());}catch(_){}$('ccReceipt').textContent='';$('ccBrief').focus();});
   $('ccRefresh').addEventListener('click',()=>refresh(true));
-  $('commandView').addEventListener('click',async event=>{
+  $('commandView').addEventListener('click',event=>{
+    const button=event.target.closest('[data-cc-example]');
+    if(!button||!['posts','product','video'].includes(button.dataset.ccExample))return;
+    $('ccAdvisorInput').value=t('example.'+button.dataset.ccExample);
+    $('ccAdvisorInput').focus();
+  });
+  $('ccOpenProduction').addEventListener('click',()=>{
+    c()?.switchView('content');
+    $('ccProductionIntake').open=true;
+    $('ccBrief').focus();
+  });
+  $('contentView').addEventListener('click',async event=>{
     const button=event.target.closest('button');if(!button)return;
-    if(button.dataset.ccExample){
-      const key=button.dataset.ccExample;
-      if(!['posts','product','video'].includes(key))return;
-      $('ccBrief').value=t('example.'+key);
-      $('ccOutput').value=button.dataset.ccOutput;
-      $('ccBrief').focus();
-      return;
-    }
     if(button.dataset.ccView){
       if(button.dataset.ccProfile&&button.dataset.ccProfile!==c().state.profileId){$('profileSelect').value=button.dataset.ccProfile;$('profileSelect').dispatchEvent(new Event('change'));}
       c().switchView(button.dataset.ccView);
       if(button.dataset.ccRunTarget){
         const card=$('ccRuns').querySelector(`[data-run-id="${button.dataset.ccRunTarget}"]`);
-        if(card){card.querySelector('.cc-diagnostics').open=true;card.scrollIntoView({block:'start',behavior:'smooth'});}
+        if(card){$('ccOperatorDetails').open=true;card.querySelector('.cc-diagnostics').open=true;card.scrollIntoView({block:'start',behavior:'smooth'});}
       }
     }
     if(button.dataset.ccControl){
@@ -209,6 +210,7 @@
   const advisorThread=$('ccAdvisorHistory');
   const advisorStatus=$('ccAdvisorStatus');
   function displayAdvisorMessage(message){
+    $('commandView').classList.add('cc-has-messages');
     const element=document.createElement('article');
     element.className='cc-advisor-message '+(message.role==='user'?'cc-advisor-user':'cc-advisor-assistant');
     const who=document.createElement('strong');
@@ -220,11 +222,12 @@
   }
   async function loadAdvisor(){
     const profile=c()?.state.profileId,space=c()?.state.workspaceId;
-    if(!active()||!profile||!space)return;
+    if(!chatActive()||!profile||!space)return;
     const key=space+':'+profile;
     if(key===advisorKey)return;
     advisorKey=key;
     advisorThread.replaceChildren();
+    $('commandView').classList.remove('cc-has-messages');
     advisorStatus.textContent='Wczytywanie rozmowy…';
     try{
       const history=await c().api('/api/workspaces/'+encodeURIComponent(space)+'/advisor/'+encodeURIComponent(profile));
@@ -259,8 +262,8 @@
       advisorStatus.textContent='Nie udało się uzyskać odpowiedzi. Nie uruchomiono produkcji ani publikacji.';
     }finally{advisorBusy=false;$('ccAdvisorSend').disabled=false;}
   });
-  $('profileSelect')?.addEventListener('change',()=>{advisorKey='';if(active())loadAdvisor();});
-  const activate=()=>{clearTimeout(timer);if(active()){refresh();loadAdvisor();}};
+  $('profileSelect')?.addEventListener('change',()=>{advisorKey='';if(chatActive())loadAdvisor();});
+  const activate=()=>{clearTimeout(timer);if(active())refresh();if(chatActive())loadAdvisor();};
   window.addEventListener('contentos:viewchange',activate);
   window.addEventListener('contentos:workspacechange',()=>{if(c().state.workspaceId!==workspace){data=null;advisorKey='';}activate();});
   document.addEventListener('visibilitychange',activate);

@@ -166,9 +166,11 @@ Required composition:
 - one obvious main instruction field;
 - compact contextual controls for profile, model/output type or other immediately relevant choices;
 - advanced controls are secondary/contextual;
-- after a run starts or results exist, the main area can transition into a visual canvas/results workspace;
+- **later explicit operator decision (2026-11-13):** Command Center remains a conversation before, during and after execution; run canvases, progress details, errors, and follow-up production panels belong in the existing Content Run / Production view, not inside the chat;
 - active run state/progress must be visible, but not as a wall of KPI cards;
 - real persisted backend state only, no decorative demo metrics.
+- a deliberate action may open Content Run; chat messages, examples and brief discussion never start production or publication implicitly;
+- chat history and composer remain visible and usable regardless of the number or state of Content Runs.
 
 Do not:
 - turn Command Center into a generic analytics dashboard;

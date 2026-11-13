@@ -45,7 +45,18 @@ with SessionLocal() as db:
         page.route('**/command-center',lambda route:pending.append(route))
         page.locator('.nav[data-view="command"]:visible').click()
         expect(page.locator('#ccRuns')).to_contain_text('Ładowanie')
-        expect(page.locator('#commandView')).to_have_attribute('aria-busy','true')
+        expect(page.locator('#ccProductionOverview')).to_have_attribute('aria-busy','true')
+        expect(page.locator('#ccAdvisorForm')).to_be_visible()
+        expect(page.locator('#ccAdvisorInput')).to_be_visible()
+        assert page.locator('#commandView #ccRuns, #commandView #ccBrief').count()==0
+        assert page.locator('.nav[data-view="command"]:visible').count()==1
+        assert 'Black Friday' not in page.locator('#commandView').inner_text()
+        page.screenshot(path=f'artifacts/command-empty-{width}.png',full_page=True)
+        page.locator('#ccOpenProduction').click()
+        expect(page.locator('#contentView')).to_be_visible()
+        expect(page.locator('#ccProductionIntake')).to_have_attribute('open','')
+        page.locator('#ccOperatorDetails > summary').click()
+        expect(page.locator('#ccOperatorDetails')).to_have_attribute('open','')
         page.screenshot(path=f'artifacts/command-loading-{width}.png',full_page=True)
         page.locator('#ccRefresh').click();page.locator('#ccRefresh').click()
         assert len(pending)==1
@@ -54,12 +65,13 @@ with SessionLocal() as db:
         expect(page.locator('#ccProduction')).to_contain_text('Brak aktywnej produkcji')
         expect(page.locator('#ccReview')).to_contain_text('0 elementów')
         expect(page.locator('#ccAutonomy')).to_contain_text('Wyłączona')
-        assert 'Black Friday' not in page.locator('#commandView').inner_text()
-        assert 'covered' not in page.locator('#commandView').inner_text()
-        assert page.locator('.nav[data-view="command"]:visible').count()==1
+        page.locator('.nav[data-view="command"]:visible').click()
         expect(page.locator('#ccAdvisorForm')).to_be_visible()
         expect(page.locator('#ccAdvisorInput')).to_be_visible()
-        assert not page.locator('.cc-manual-run').evaluate('el=>el.open')
+        # Starter ideas belong to the empty chat. They never configure or start a run.
+        page.locator('[data-cc-example="video"]').click()
+        expect(page.locator('#ccAdvisorInput')).to_have_value('Przygotuj brief do 45-sekundowego pionowego wideo z mocnym początkiem, planem scen i zakończeniem.')
+        assert page.locator('#ccBrief').input_value()==''
         # Simulated persisted replies test conversation UX without external model
         # credentials, and must never trigger the Content Run endpoint.
         advisor_threads={};advisor_posts=[];advisor_fail=[False]
@@ -104,25 +116,30 @@ with SessionLocal() as db:
         advisor_fail[0]=False;expected_failure[0]=False
         page.unroute('**/advisor/**',fake_advisor)
         page.screenshot(path=f'artifacts/command-advisor-{width}.png',full_page=True)
-        page.locator('.cc-manual-run > summary').click()
+        expect(page.locator('#commandView .cc-heading')).to_be_visible()
+        expect(page.locator('#commandView .cc-prompt-box')).to_be_visible()
+        expect(page.locator('#commandView .cc-quick-buttons')).to_have_count(1)
+        expect(page.locator('#commandView #commandTitle')).to_contain_text('Co chcesz stworzyć?')
+        assert page.locator('#commandView [data-cc-control],#commandView #ccBrief').count()==0
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.locator('#ccOpenProduction').click()
+        page.locator('#ccOperatorDetails').evaluate('el=>el.open=true')
         composer_box=page.locator('#ccForm').bounding_box();workspace_box=page.locator('.cc-workspace').bounding_box()
         assert composer_box and workspace_box and composer_box['y']<workspace_box['y']
-        assert page.locator('#ccBrief').bounding_box()['height']>=140
-        expect(page.locator('#commandView .cc-heading')).to_be_visible()
-        expect(page.locator('#commandView .cc-prompt-surface')).to_be_visible()
-        expect(page.locator('#commandView .cc-quick-buttons')).to_be_visible()
-        expect(page.locator('#commandView .cc-eyebrow')).to_contain_text('STUDIO KREATYWNE')
+        # The mobile composer is deliberately denser (8rem min-height vs 10rem desktop).
+        assert page.locator('#ccBrief').bounding_box()['height'] >= (120 if width==390 else 140)
+        expect(page.locator('#contentView .cc-prompt-surface')).to_be_visible()
         assert page.locator('#ccForm').bounding_box()['width']<=950
-        assert page.locator('#commandView .cc-heading').bounding_box()['y']<page.locator('#ccForm').bounding_box()['y']
         assert not page.locator('.cc-request-options').evaluate('el=>el.open')
-        assert page.locator('#commandView [data-cc-control="approve"],#commandView [data-cc-control="reject"],#commandView [data-cc-control="publish"],#commandView [data-cc-control="schedule"]').count()==0
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-        page.screenshot(path=f'artifacts/command-empty-{width}.png',full_page=True)
         pages.append(page)
     desktop,mobile=pages
-    desktop.locator('[data-cc-example="video"]').click()
-    expect(desktop.locator('#ccOutput')).to_have_value('VIDEO_BRIEF')
-    expect(desktop.locator('#ccBrief')).to_have_value('Przygotuj brief do 45-sekundowego pionowego wideo z mocnym początkiem, planem scen i zakończeniem.')
+    desktop.locator('.nav[data-view="command"]:visible').click()
+    # Existing conversation correctly hides empty-chat starter suggestions.
+    expect(desktop.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
+    assert not desktop.locator('[data-cc-example="video"]').is_visible()
+    assert len(desktop.request.get(base+'/api/content-runs').json())==0
+    desktop.locator('#ccOpenProduction').click()
+    desktop.locator('#ccOperatorDetails').evaluate('el=>el.open=true')
     desktop.locator('#ccBrief').fill('Przygotuj sześć skryptów o pracy w studiu na kolejne trzy tygodnie.')
     desktop.locator('#ccProfiles input').first.check()
     # The second check is explicit: 6 is total, not 6 per profile.
@@ -136,15 +153,18 @@ with SessionLocal() as db:
     group=roots[0]['id']
     assert sum(roots[0]['allocation'].values())==6
     expect(desktop.locator('#ccRuns [data-run-id]')).to_have_count(1)
-    assert desktop.locator('#commandView').evaluate("el=>el.classList.contains('cc-has-runs')")
+    assert desktop.locator('#commandView .cc-workspace').count()==0
+    assert desktop.locator('#contentView #ccRuns').count()==1
     expect(desktop.locator('#ccRuns .cc-run-primary')).to_have_count(1)
     expect(desktop.locator('#ccRuns .cc-run-primary .cc-stage')).to_be_visible()
     expect(desktop.locator('#ccRuns .cc-run-primary .cc-run-metrics')).to_contain_text('Gotowe do Review')
     assert not desktop.locator('#ccRuns .cc-diagnostics').first.evaluate('el=>el.open')
-    assert desktop.locator('#ccForm').bounding_box()['height']<260
+    expect(desktop.locator('#ccForm')).to_be_visible()
     # Same body/key after a page restart is the same durable request.
     desktop.reload(wait_until='networkidle');desktop.locator('.nav[data-view="command"]:visible').click()
-    desktop.locator('.cc-manual-run > summary').click()
+    expect(desktop.locator('#ccAdvisorInput')).to_be_visible()
+    desktop.locator('#ccOpenProduction').click()
+    desktop.locator('#ccOperatorDetails').evaluate('el=>el.open=true')
     expect(desktop.locator('#ccBrief')).to_have_value('Przygotuj sześć skryptów o pracy w studiu na kolejne trzy tygodnie.')
     desktop.locator('#ccSubmit').click();expect(desktop.locator('#ccReceipt')).to_contain_text(f'#{group}')
     assert len(desktop.request.get(base+'/api/content-runs').json())==1
@@ -152,7 +172,7 @@ with SessionLocal() as db:
         desktop.locator(f'[data-cc-control="{action}"]').click()
         expect(desktop.locator('#ccRuns')).to_contain_text(state)
     desktop.locator('#ccNew').click();desktop.locator('#ccBrief').fill('Przygotuj trzy propozycje zdjęć do Review.')
-    assert desktop.locator('#commandView').evaluate("el=>el.classList.contains('cc-compose-expanded')")
+    expect(desktop.locator('#ccBrief')).to_be_focused()
     if not desktop.locator('.cc-request-options').evaluate('el=>el.open'):
         desktop.locator('.cc-request-options > summary').click()
     desktop.locator('#ccProfiles input').nth(1).uncheck();desktop.locator('#ccCount').fill('3');desktop.locator('#ccOutput').select_option('SOCIAL_POST_CANDIDATE')
@@ -185,7 +205,7 @@ with SessionLocal() as db:
         expect(page.locator('#ccSystem')).to_contain_text('Ograniczone działanie')
         expect(page.locator('#ccResearch')).to_contain_text('Sezonowe przepisy')
         expect(page.locator('#ccRuns [data-run-id]')).to_have_count(2)
-        assert page.locator('#ccForm').bounding_box()['height']<320
+        expect(page.locator('#ccForm')).to_be_visible()
         if page.viewport_size['width']==390:
             assert page.locator('#ccRuns .cc-run-primary').bounding_box()['width'] <= 390
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -220,6 +240,8 @@ with SessionLocal() as db:
     desktop.locator('#ccReview [data-cc-view="dashboard"]').first.click()
     expect(desktop.locator('#dashboardView')).to_be_visible()
     desktop.locator('.nav[data-view="command"]:visible').click()
+    desktop.locator('#ccOpenProduction').click()
+    desktop.locator('#ccOperatorDetails').evaluate('el=>el.open=true')
     desktop.locator('#ccProduction [data-cc-view="content"]').first.click()
     expect(desktop.locator('#productionBoard')).to_be_visible()
     # Viewer state enforced server-side as well as disabled composer controls.
