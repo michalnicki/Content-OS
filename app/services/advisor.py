@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import re
+import os
+from uuid import uuid4
 
 import httpx
 from datetime import datetime, timedelta
@@ -13,7 +15,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import ChatMessage, ResearchSignal
+from ..models import AdvisorThread, ChatMessage, ResearchSignal
 from . import copy_agent, lmstudio_manager, workspace_scope
 from .openai_copy import api_status, generate_reply
 
@@ -73,6 +75,56 @@ def history(db: Session, context, profile_id: str, *, limit: int = 60) -> list[C
         ChatMessage.profile_id == profile_id,
         ChatMessage.channel == CHANNEL,
         ChatMessage.actor_user_id == context.user_id,
+    ).order_by(ChatMessage.id.desc()).limit(limit)).all()
+    return list(reversed(rows))
+
+
+
+def threads(db: Session, context, profile_id: str) -> list[AdvisorThread]:
+    workspace_scope.require_profile(db, context, profile_id)
+    return db.scalars(select(AdvisorThread).where(
+        AdvisorThread.profile_id == profile_id,
+        AdvisorThread.actor_user_id == context.user_id
+    ).order_by(AdvisorThread.updated_at.desc(), AdvisorThread.created_at.desc()).limit(100)).all()
+
+
+def thread(db: Session, context, profile_id: str, thread_id: str) -> AdvisorThread:
+    workspace_scope.require_profile(db, context, profile_id)
+    row=db.get(AdvisorThread, thread_id)
+    if not row or row.profile_id != profile_id or row.actor_user_id != context.user_id:
+        raise workspace_scope.TenantAccessDenied("Thread not found")
+    return row
+
+
+def create_thread(db: Session, context, profile_id: str) -> AdvisorThread:
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    workspace_scope.require_profile(db, context, profile_id)
+    row=AdvisorThread(id=str(uuid4()), profile_id=profile_id, actor_user_id=context.user_id,
+                      title="Nowa rozmowa")
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def rename_thread(db: Session, context, profile_id: str, thread_id: str, title: str) -> AdvisorThread:
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    row=thread(db,context,profile_id,thread_id)
+    title=title.strip()
+    if not 1 <= len(title) <= 140:
+        raise ValueError("Tytuł rozmowy musi mieć od 1 do 140 znaków")
+    row.title=title
+    row.updated_at=datetime.utcnow()
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def thread_history(db: Session, context, profile_id: str, thread_id: str, *, limit: int=100) -> list[ChatMessage]:
+    thread(db,context,profile_id,thread_id)
+    rows=db.scalars(select(ChatMessage).where(
+        ChatMessage.profile_id==profile_id,ChatMessage.actor_user_id==context.user_id,
+        ChatMessage.channel==CHANNEL,ChatMessage.advisor_thread_id==thread_id
     ).order_by(ChatMessage.id.desc()).limit(limit)).all()
     return list(reversed(rows))
 
@@ -142,7 +194,7 @@ def _generate_advice(instructions: str, messages: list[dict]) -> tuple[str, dict
     )
 
 
-def _prepare_reply(db: Session, context, profile_id: str, message: str):
+def _prepare_reply(db: Session, context, profile_id: str, message: str, thread_id: str | None = None):
     """The same profile/policy/evidence boundary for ordinary and live replies."""
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     profile = workspace_scope.require_profile(db, context, profile_id)
@@ -150,7 +202,7 @@ def _prepare_reply(db: Session, context, profile_id: str, message: str):
     if not message or len(message) > 4000:
         raise ValueError("Message must be 1–4000 characters")
     warnings = classify(message)
-    prior = history(db, context, profile_id, limit=28)
+    prior = thread_history(db, context, profile_id, thread_id, limit=28) if thread_id else history(db, context, profile_id, limit=28)
     recent = db.scalars(select(ResearchSignal).where(
         ResearchSignal.profile_id == profile_id,
         ResearchSignal.observed_at >= datetime.utcnow() - timedelta(days=30),
@@ -173,17 +225,23 @@ def _prepare_reply(db: Session, context, profile_id: str, message: str):
 
 
 def _persist_reply(db: Session, context, profile, message: str,
-                   response: str, usage: dict, model: str, warnings: list[dict]) -> dict:
+                   response: str, usage: dict, model: str, warnings: list[dict], thread_id: str | None = None) -> dict:
     """Persist both sides atomically, and keep Human Review / provider writes untouched."""
     if not response or not response.strip():
         raise RuntimeError("Model nie zwrócił odpowiedzi. Niczego nie uruchomiono.")
     user = ChatMessage(profile_id=profile.id, actor_user_id=context.user_id, channel=CHANNEL,
-                       role="user", content=message.strip())
+                       role="user", content=message.strip(), advisor_thread_id=thread_id)
     displayed_answer = ("\n\n".join(w["message"] for w in warnings) + "\n\n" + response.strip()) if warnings else response.strip()
     answer = ChatMessage(profile_id=profile.id, actor_user_id=context.user_id, channel=CHANNEL,
-                         role="assistant", content=displayed_answer, model=model,
+                         role="assistant", content=displayed_answer, model=model, advisor_thread_id=thread_id,
                          input_tokens=usage.get("input_tokens"), output_tokens=usage.get("output_tokens"))
     try:
+        if thread_id:
+            row=thread(db,context,profile.id,thread_id)
+            if row.title=="Nowa rozmowa":
+                row.title=message.strip()[:110] or row.title
+            row.updated_at=datetime.utcnow()
+            db.add(row)
         db.add_all([user, answer])
         db.flush()
         for warning in warnings:
@@ -202,10 +260,10 @@ def _persist_reply(db: Session, context, profile, message: str,
             "warnings": warnings, "usage": usage}
 
 
-def reply(db: Session, context, profile_id: str, message: str) -> dict:
-    profile, warnings, instructions, messages = _prepare_reply(db, context, profile_id, message)
+def reply(db: Session, context, profile_id: str, message: str, thread_id: str | None = None) -> dict:
+    profile, warnings, instructions, messages = _prepare_reply(db, context, profile_id, message, thread_id)
     response, usage, model = _generate_advice(instructions, messages)
-    return _persist_reply(db, context, profile, message, response, usage, model, warnings)
+    return _persist_reply(db, context, profile, message, response, usage, model, warnings, thread_id)
 
 
 def _local_stream(instructions: str, messages: list[dict]):
@@ -253,9 +311,9 @@ def _local_stream(instructions: str, messages: list[dict]):
         raise RuntimeError(f"LM Studio odrzuciło generowanie (HTTP {exc.response.status_code}). Sprawdź model.") from exc
 
 
-def stream_reply(db: Session, context, profile_id: str, message: str):
+def stream_reply(db: Session, context, profile_id: str, message: str, thread_id: str | None = None):
     """NDJSON events: real backend milestones and answer deltas, no hidden reasoning."""
-    profile, warnings, instructions, messages = _prepare_reply(db, context, profile_id, message)
+    profile, warnings, instructions, messages = _prepare_reply(db, context, profile_id, message, thread_id)
     yield {"type": "status", "stage": "context",
            "message": "Sprawdzono kontekst profilu, historię rozmowy i zapisane sygnały."}
     cfg = copy_agent._cfg()
@@ -277,7 +335,7 @@ def stream_reply(db: Session, context, profile_id: str, message: str):
         yield {"type": "delta", "text": answer}
     response = "".join(pieces).strip()
     yield {"type": "status", "stage": "saving", "message": "Zapisuję odpowiedź w rozmowie…"}
-    saved = _persist_reply(db, context, profile, message, response, usage, model, warnings)
+    saved = _persist_reply(db, context, profile, message, response, usage, model, warnings, thread_id)
     # The final event is an acknowledgement of durable storage, not an execution receipt.
     yield {"type": "complete", "user_message_id": saved["user_message"].id,
            "assistant_message_id": saved["assistant_message"].id,
