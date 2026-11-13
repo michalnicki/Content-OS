@@ -111,7 +111,8 @@ with SessionLocal() as db:
         advisor_fail[0]=True;expected_failure[0]=True
         page.locator('#ccAdvisorInput').fill('Na Facebooku konkurs, wymagaj oznaczenia 20 znajomych')
         page.locator('#ccAdvisorSend').click()
-        expect(page.locator('#ccAdvisorStatus')).to_contain_text('Nie udało się uzyskać odpowiedzi')
+        expect(page.locator('#ccAdvisorStatus')).to_contain_text('Controlled model failure')
+        expect(page.locator('#ccAdvisorStatus')).to_contain_text('Nie uruchomiono produkcji ani publikacji')
         expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
         advisor_fail[0]=False;expected_failure[0]=False
         page.unroute('**/advisor/**',fake_advisor)
