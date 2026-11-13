@@ -1,5 +1,6 @@
 from __future__ import annotations
 from datetime import datetime, timezone
+from uuid import uuid4
 from typing import Callable
 
 from sqlalchemy import Engine, text
@@ -371,6 +372,42 @@ def _advisor_chat_scope(conn):
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_chat_messages_actor_user_id ON chat_messages(actor_user_id)"))
 
 
+def _advisor_threads(conn):
+    conn.execute(text("""CREATE TABLE IF NOT EXISTS advisor_threads (
+        id VARCHAR(36) PRIMARY KEY,
+        profile_id VARCHAR(64) NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        actor_user_id VARCHAR(64) NOT NULL REFERENCES users(id),
+        title VARCHAR(140) NOT NULL,
+        created_at DATETIME,
+        updated_at DATETIME
+    )"""))
+    if "advisor_thread_id" not in _column_names(conn, "chat_messages"):
+        conn.execute(text("ALTER TABLE chat_messages ADD COLUMN advisor_thread_id VARCHAR(36) REFERENCES advisor_threads(id)"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_chat_messages_advisor_thread_id ON chat_messages(advisor_thread_id)"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_advisor_threads_profile_id ON advisor_threads(profile_id)"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_advisor_threads_actor_user_id ON advisor_threads(actor_user_id)"))
+    # Preserve older advisor conversations as one retrievable thread per actor/profile.
+    pairs=conn.execute(text("""SELECT profile_id, actor_user_id FROM chat_messages
+        WHERE channel='advisor' AND actor_user_id IS NOT NULL AND advisor_thread_id IS NULL
+        GROUP BY profile_id, actor_user_id""")).all()
+    for profile_id, actor_user_id in pairs:
+        thread_id=str(uuid4())
+        first=conn.execute(text("""SELECT content,created_at FROM chat_messages
+            WHERE channel='advisor' AND profile_id=:p AND actor_user_id=:u
+              AND advisor_thread_id IS NULL ORDER BY id LIMIT 1"""),
+            {"p":profile_id,"u":actor_user_id}).first()
+        title=str(first[0] if first else "Poprzednia rozmowa").strip()[:110] or "Poprzednia rozmowa"
+        now=datetime.utcnow()
+        conn.execute(text("""INSERT INTO advisor_threads
+            (id, profile_id, actor_user_id, title, created_at, updated_at)
+            VALUES (:id,:p,:u,:title,:now,:now)"""),
+            {"id":thread_id,"p":profile_id,"u":actor_user_id,"title":title,"now":now})
+        conn.execute(text("""UPDATE chat_messages SET advisor_thread_id=:id
+            WHERE channel='advisor' AND profile_id=:p AND actor_user_id=:u
+              AND advisor_thread_id IS NULL"""),
+            {"id":thread_id,"p":profile_id,"u":actor_user_id})
+
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
@@ -388,6 +425,7 @@ MIGRATIONS: list[Migration] = [
     (14,"multi_profile_orchestration",_multi_profile_orchestration),
     (15,"brand_identity_workspace",_brand_identity_workspace),
     (16,"advisor_chat_scope",_advisor_chat_scope),
+    (17,"advisor_threads",_advisor_threads),
 ]
 
 def apply(engine:Engine)->dict:
