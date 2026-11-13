@@ -5,13 +5,15 @@ Advisory messages cannot create Content Runs, Posts or provider writes.
 from __future__ import annotations
 
 import re
+
+import httpx
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import ChatMessage, ResearchSignal
-from . import workspace_scope
+from . import copy_agent, lmstudio_manager, workspace_scope
 from .openai_copy import api_status, generate_reply
 
 CHANNEL = "advisor"
@@ -74,15 +76,77 @@ def history(db: Session, context, profile_id: str, *, limit: int = 60) -> list[C
     return list(reversed(rows))
 
 
+def _generate_advice(instructions: str, messages: list[dict]) -> tuple[str, dict, str]:
+    """Use the canonical local planner model, with existing OpenAI fallback only if no local model is configured."""
+    cfg = copy_agent._cfg()
+    if cfg["model"]:
+        model = cfg["model"]
+        try:
+            lmstudio_manager.restore_for_ai_stage("plan")
+            response = httpx.post(
+                cfg["base_url"] + "/chat/completions",
+                json={
+                    "model": model,
+                    "messages": [{"role": "system", "content": instructions}, *messages],
+                    "temperature": 0.55,
+                    "max_tokens": 1600,
+                },
+                timeout=90,
+            )
+            response.raise_for_status()
+        except httpx.TimeoutException as exc:
+            raise RuntimeError(
+                "LM Studio nie odpowiedziało. Sprawdź, czy wybrany model jest załadowany i ma wystarczająco pamięci."
+            ) from exc
+        except httpx.RequestError as exc:
+            raise RuntimeError(
+                "Nie można połączyć się z LM Studio. Uruchom jego serwer i załaduj model do rozmowy."
+            ) from exc
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in (400, 404, 422):
+                raise RuntimeError(
+                    "LM Studio odrzuciło żądanie do modelu. Sprawdź CONTENT_OS_PLANNER_MODEL i załadowany model."
+                ) from exc
+            raise RuntimeError(
+                f"LM Studio zwróciło HTTP {exc.response.status_code}. Sprawdź serwer i model."
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise RuntimeError("Nie udało się załadować modelu w LM Studio. Sprawdź serwer i wybrany model.") from exc
+        except RuntimeError as exc:
+            raise RuntimeError("Nie udało się załadować modelu w LM Studio: " + str(exc)) from exc
+
+        try:
+            payload = response.json()
+            raw = payload["choices"][0]["message"]["content"]
+            if isinstance(raw, list):
+                raw = "".join(str(part.get("text") or "") for part in raw if isinstance(part, dict))
+            text = str(raw or "").strip()
+            token_usage = payload.get("usage") or {}
+        except (KeyError, TypeError, ValueError, IndexError) as exc:
+            raise RuntimeError("LM Studio zwróciło niepoprawną odpowiedź. Sprawdź model i log serwera.") from exc
+        if not text:
+            raise RuntimeError("Model w LM Studio nie zwrócił tekstu. Spróbuj ponownie po sprawdzeniu modelu.")
+        return text, {
+            "input_tokens": token_usage.get("prompt_tokens"),
+            "output_tokens": token_usage.get("completion_tokens"),
+            "total_tokens": token_usage.get("total_tokens"),
+        }, model
+
+    if api_status()["connected"]:
+        answer, usage = generate_reply(instructions=instructions, messages=messages)
+        return answer, usage, api_status()["model"]
+
+    raise RuntimeError(
+        "Nie skonfigurowano modelu rozmowy. Ustaw CONTENT_OS_PLANNER_MODEL w .env i uruchom LM Studio."
+    )
+
+
 def reply(db: Session, context, profile_id: str, message: str) -> dict:
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     profile = workspace_scope.require_profile(db, context, profile_id)
     message = message.strip()
     if not message or len(message) > 4000:
         raise ValueError("Message must be 1–4000 characters")
-    if not api_status()["connected"]:
-        raise RuntimeError("Model tekstowy nie jest skonfigurowany. Nie wygenerowano doradztwa.")
-
     warnings = classify(message)
     prior = history(db, context, profile_id, limit=28)
     # Stored signals have provenance and dates; they do not certify trending status.
@@ -105,7 +169,7 @@ def reply(db: Session, context, profile_id: str, message: str) -> dict:
     )
     messages = [{"role": item.role, "content": item.content} for item in prior]
     messages.append({"role": "user", "content": message})
-    response, usage = generate_reply(instructions=instructions, messages=messages)
+    response, usage, model = _generate_advice(instructions, messages)
     if not response or not response.strip():
         raise RuntimeError("Model nie zwrócił odpowiedzi. Niczego nie uruchomiono.")
     # Warnings are rendered independently of the LLM's output.
@@ -113,7 +177,7 @@ def reply(db: Session, context, profile_id: str, message: str) -> dict:
                        role="user", content=message)
     displayed_answer = ("\n\n".join(w["message"] for w in warnings) + "\n\n" + response.strip()) if warnings else response.strip()
     answer = ChatMessage(profile_id=profile.id, actor_user_id=context.user_id, channel=CHANNEL,
-                         role="assistant", content=displayed_answer, model=api_status()["model"],
+                         role="assistant", content=displayed_answer, model=model,
                          input_tokens=usage.get("input_tokens"),output_tokens=usage.get("output_tokens"))
     try:
         db.add_all([user, answer])

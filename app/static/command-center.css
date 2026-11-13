@@ -4,7 +4,8 @@
   color:var(--text-primary);
 }
 #commandView .cc-conversation{
-  width:min(100%,58rem);margin-inline:auto;min-height:min(70vh,46rem);
+  width:min(100%,58rem);margin-inline:auto;
+  min-height:max(25rem,calc(100dvh - 13rem));
   display:flex;flex-direction:column;justify-content:center;
 }
 #commandView .cc-heading{text-align:center;margin:2rem auto 1.65rem}
@@ -61,6 +62,7 @@
 #commandView #ccAdvisorSend{min-height:2.75rem;min-width:6.5rem}
 #commandView .cc-muted{color:var(--text-muted);font-size:var(--font-meta);line-height:1.5}
 #commandView #ccAdvisorStatus{margin:.6rem 0 0;min-height:1.15rem}
+#commandView #ccAdvisorStatus.cc-error{color:var(--state-danger)}
 #commandView .cc-quick-starts{
   width:min(100%,55rem);display:grid;justify-items:center;gap:.7rem;margin:1rem auto 0;
 }
@@ -323,11 +325,13 @@
 @media(max-width:600px){
   /* The fixed mobile navigation must not cover the final chat actions. */
   #commandView{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
-  #commandView .cc-conversation{min-height:0;justify-content:flex-start}
+  #commandView .cc-conversation{min-height:max(22rem,calc(100dvh - 15rem));justify-content:center}
   #commandView .cc-heading{margin:.5rem auto 1rem}
   #commandView .cc-heading h2{font-size:2rem}
   #commandView .cc-prompt-box{padding:1rem}
   #commandView #ccAdvisorInput{min-height:6.25rem}
+  #commandView .cc-chat-next{order:1;margin:.85rem auto}
+  #commandView .cc-quick-starts{order:2;margin:.15rem auto 0}
   #commandView .cc-advisor-foot{align-items:stretch;flex-direction:column}
   #commandView #ccAdvisorSend{width:100%;min-height:2.75rem}
   #commandView.cc-has-messages .cc-conversation{min-height:0;justify-content:flex-start}
