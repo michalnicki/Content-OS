@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/static/ui-interactions.css?v=20261113-library-owner" />
   <link rel="stylesheet" href="/static/library.css?v=20261113-library-owner" />
   <link rel="stylesheet" href="/static/calendar.css?v=20261113-calendar-details-and-more" />
-  <link rel="stylesheet" href="/static/command-center.css?v=20261113-live-chat1" />
+  <link rel="stylesheet" href="/static/command-center.css?v=20261113-conversation-v2" />
   <link rel="stylesheet" href="/static/operator-ui.css?v=20261113-replacement2" />
   <link rel="stylesheet" href="/static/brand.css?v=20261112-phase7" />
   <link rel="stylesheet" href="/static/integrations.css?v=20261112-phase8" />
@@ -88,6 +88,14 @@
 
       <section id="commandView" class="view cc-chat" aria-labelledby="commandTitle">
         <div class="cc-conversation">
+          <div class="cc-thread-toolbar">
+            <label class="cc-thread-label" for="ccThreadSelect">Rozmowa</label>
+            <select id="ccThreadSelect" aria-label="Wybierz rozmowę">
+              <option value="">Nowa rozmowa</option>
+            </select>
+            <button id="ccThreadNew" class="button secondary" type="button" aria-label="Nowa rozmowa" title="Nowa rozmowa">＋</button>
+            <button id="ccThreadRename" class="button secondary" type="button" aria-label="Zmień nazwę rozmowy" title="Zmień nazwę rozmowy" disabled>✎</button>
+          </div>
           <header class="cc-heading">
             <div class="cc-heading-copy">
               <span class="cc-eyebrow" data-cc-text="heroEyebrow"></span>
@@ -100,9 +108,9 @@
             <form id="ccAdvisorForm" class="cc-advisor-form">
               <label class="cc-advisor-label" for="ccAdvisorInput">Napisz do Content OS</label>
               <div class="cc-prompt-box">
-                <textarea id="ccAdvisorInput" rows="3" minlength="1" maxlength="4000" aria-keyshortcuts="Enter" placeholder="Opisz pomysł, zadaj pytanie lub poproś o pomoc w stworzeniu treści…"></textarea>
+                <textarea id="ccAdvisorInput" rows="1" minlength="1" maxlength="4000" aria-keyshortcuts="Enter" placeholder="Opisz pomysł, zadaj pytanie lub poproś o pomoc w stworzeniu treści…"></textarea>
                 <div class="cc-advisor-foot">
-                  <span>Enter: wyślij · Shift+Enter: nowa linia</span>
+                  <span class="cc-composer-note">Wiadomość do Content OS</span>
                   <button id="ccAdvisorSend" type="submit" class="button primary">Wyślij</button>
                 </div>
               </div>
@@ -899,7 +907,7 @@
   <script src="/static/facebook-history-ui.js?v=20261109-meta-history-v2"></script>
   <script src="/static/ui-shell.js?v=20261109-shell-v1"></script>
   <script src="/static/ui-interactions.js?v=20261113-library-close-owner"></script>
-  <script src="/static/command-center.js?v=20261113-live-chat1"></script>
+  <script src="/static/command-center.js?v=20261113-conversation-v2"></script>
   <script src="/static/operator-ui.js?v=20261113-library-filter-owner"></script>
 </body>
 </html>

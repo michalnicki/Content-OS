@@ -299,7 +299,7 @@ def test_migration_ledger_is_idempotent_on_actual_pre_review_column_schema(db):
         conn.execute(text('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY,name TEXT,applied_at TEXT)'))
         for version in range(1,7):
             conn.execute(text("INSERT INTO schema_migrations VALUES (:v,'previous','now')"), {'v':version})
-    assert db_migrations.apply(db.bind)['applied']==[7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    assert db_migrations.apply(db.bind)['applied']==[7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     assert db_migrations.apply(db.bind)['applied']==[]
     db.expire_all()
     assert db.get(Post,obj.id).caption=='Carbonara'

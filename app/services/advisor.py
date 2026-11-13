@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import re
+import os
+from uuid import uuid4
 
 import httpx
 from datetime import datetime, timedelta
@@ -13,7 +15,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import ChatMessage, ResearchSignal
+from ..models import AdvisorThread, ChatMessage, ResearchSignal
 from . import copy_agent, lmstudio_manager, workspace_scope
 from .openai_copy import api_status, generate_reply
 
@@ -73,6 +75,56 @@ def history(db: Session, context, profile_id: str, *, limit: int = 60) -> list[C
         ChatMessage.profile_id == profile_id,
         ChatMessage.channel == CHANNEL,
         ChatMessage.actor_user_id == context.user_id,
+    ).order_by(ChatMessage.id.desc()).limit(limit)).all()
+    return list(reversed(rows))
+
+
+
+def threads(db: Session, context, profile_id: str) -> list[AdvisorThread]:
+    workspace_scope.require_profile(db, context, profile_id)
+    return db.scalars(select(AdvisorThread).where(
+        AdvisorThread.profile_id == profile_id,
+        AdvisorThread.actor_user_id == context.user_id
+    ).order_by(AdvisorThread.updated_at.desc(), AdvisorThread.created_at.desc()).limit(100)).all()
+
+
+def thread(db: Session, context, profile_id: str, thread_id: str) -> AdvisorThread:
+    workspace_scope.require_profile(db, context, profile_id)
+    row=db.get(AdvisorThread, thread_id)
+    if not row or row.profile_id != profile_id or row.actor_user_id != context.user_id:
+        raise workspace_scope.TenantAccessDenied("Thread not found")
+    return row
+
+
+def create_thread(db: Session, context, profile_id: str) -> AdvisorThread:
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    workspace_scope.require_profile(db, context, profile_id)
+    row=AdvisorThread(id=str(uuid4()), profile_id=profile_id, actor_user_id=context.user_id,
+                      title="Nowa rozmowa")
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def rename_thread(db: Session, context, profile_id: str, thread_id: str, title: str) -> AdvisorThread:
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    row=thread(db,context,profile_id,thread_id)
+    title=title.strip()
+    if not 1 <= len(title) <= 140:
+        raise ValueError("Tytuł rozmowy musi mieć od 1 do 140 znaków")
+    row.title=title
+    row.updated_at=datetime.utcnow()
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def thread_history(db: Session, context, profile_id: str, thread_id: str, *, limit: int=100) -> list[ChatMessage]:
+    thread(db,context,profile_id,thread_id)
+    rows=db.scalars(select(ChatMessage).where(
+        ChatMessage.profile_id==profile_id,ChatMessage.actor_user_id==context.user_id,
+        ChatMessage.channel==CHANNEL,ChatMessage.advisor_thread_id==thread_id
     ).order_by(ChatMessage.id.desc()).limit(limit)).all()
     return list(reversed(rows))
 
@@ -142,7 +194,7 @@ def _generate_advice(instructions: str, messages: list[dict]) -> tuple[str, dict
     )
 
 
-def _prepare_reply(db: Session, context, profile_id: str, message: str):
+def _prepare_reply(db: Session, context, profile_id: str, message: str, thread_id: str | None = None):
     """The same profile/policy/evidence boundary for ordinary and live replies."""
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     profile = workspace_scope.require_profile(db, context, profile_id)
@@ -150,7 +202,7 @@ def _prepare_reply(db: Session, context, profile_id: str, message: str):
     if not message or len(message) > 4000:
         raise ValueError("Message must be 1–4000 characters")
     warnings = classify(message)
-    prior = history(db, context, profile_id, limit=28)
+    prior = thread_history(db, context, profile_id, thread_id, limit=28) if thread_id else history(db, context, profile_id, limit=28)
     recent = db.scalars(select(ResearchSignal).where(
         ResearchSignal.profile_id == profile_id,
         ResearchSignal.observed_at >= datetime.utcnow() - timedelta(days=30),
@@ -173,17 +225,23 @@ def _prepare_reply(db: Session, context, profile_id: str, message: str):
 
 
 def _persist_reply(db: Session, context, profile, message: str,
-                   response: str, usage: dict, model: str, warnings: list[dict]) -> dict:
+                   response: str, usage: dict, model: str, warnings: list[dict], thread_id: str | None = None) -> dict:
     """Persist both sides atomically, and keep Human Review / provider writes untouched."""
     if not response or not response.strip():
         raise RuntimeError("Model nie zwrócił odpowiedzi. Niczego nie uruchomiono.")
     user = ChatMessage(profile_id=profile.id, actor_user_id=context.user_id, channel=CHANNEL,
-                       role="user", content=message.strip())
+                       role="user", content=message.strip(), advisor_thread_id=thread_id)
     displayed_answer = ("\n\n".join(w["message"] for w in warnings) + "\n\n" + response.strip()) if warnings else response.strip()
     answer = ChatMessage(profile_id=profile.id, actor_user_id=context.user_id, channel=CHANNEL,
-                         role="assistant", content=displayed_answer, model=model,
+                         role="assistant", content=displayed_answer, model=model, advisor_thread_id=thread_id,
                          input_tokens=usage.get("input_tokens"), output_tokens=usage.get("output_tokens"))
     try:
+        if thread_id:
+            row=thread(db,context,profile.id,thread_id)
+            if row.title=="Nowa rozmowa":
+                row.title=message.strip()[:110] or row.title
+            row.updated_at=datetime.utcnow()
+            db.add(row)
         db.add_all([user, answer])
         db.flush()
         for warning in warnings:
@@ -202,64 +260,136 @@ def _persist_reply(db: Session, context, profile, message: str,
             "warnings": warnings, "usage": usage}
 
 
-def reply(db: Session, context, profile_id: str, message: str) -> dict:
-    profile, warnings, instructions, messages = _prepare_reply(db, context, profile_id, message)
+def reply(db: Session, context, profile_id: str, message: str, thread_id: str | None = None) -> dict:
+    profile, warnings, instructions, messages = _prepare_reply(db, context, profile_id, message, thread_id)
     response, usage, model = _generate_advice(instructions, messages)
-    return _persist_reply(db, context, profile, message, response, usage, model, warnings)
+    return _persist_reply(db, context, profile, message, response, usage, model, warnings, thread_id)
 
 
 def _local_stream(instructions: str, messages: list[dict]):
-    """Yield only user-visible answer tokens, never model reasoning fields."""
+    """Native LM Studio events where available; OpenAI-compatible stream for older servers."""
     cfg = copy_agent._cfg()
     model = cfg["model"]
-    try:
-        lmstudio_manager.restore_for_ai_stage("plan")
-        with httpx.stream(
-            "POST", cfg["base_url"] + "/chat/completions",
-            json={
-                "model": model,
-                "messages": [{"role": "system", "content": instructions}, *messages],
-                "temperature": 0.55, "max_tokens": 1600, "stream": True,
-                "stream_options": {"include_usage": True},
-            },
-            timeout=90,
-        ) as response:
+    native = os.getenv("LM_STUDIO_NATIVE_BASE_URL", "").strip().rstrip("/")
+    if not native:
+        native = cfg["base_url"].removesuffix("/v1").rstrip("/")
+
+    # LM Studio native API takes a user-input string (not assistant-role history).
+    # Keep the canonical transcript in Content OS and pass a bounded conversation recap.
+    transcript = "\n\n".join(
+        f"{'Użytkownik' if item['role']=='user' else 'Asystent'}:\n{item['content']}"
+        for item in messages
+    )[-26000:]
+    payload = {
+        "model": model, "system_prompt": instructions,
+        "input": "Dotychczasowa rozmowa, kontynuuj odpowiedź na ostatnią wiadomość:\n\n"+transcript,
+        "stream": True, "store": False, "reasoning": "off",
+        "temperature": 0.55, "max_output_tokens": 1800,
+    }
+    token = os.getenv("LM_STUDIO_API_TOKEN", "").strip()
+    headers = {"Authorization": "Bearer "+token} if token else {}
+    timeout = httpx.Timeout(connect=12, read=max(90, min(600, int(os.getenv("CONTENT_OS_ADVISOR_READ_TIMEOUT", "240")))), write=30, pool=30)
+
+    def compatible():
+        with httpx.stream("POST", cfg["base_url"]+"/chat/completions",
+                          json={"model": model,
+                                "messages": [{"role": "system", "content": instructions}, *messages],
+                                "temperature": 0.55, "max_tokens": 1800, "stream": True},
+                          headers=headers, timeout=timeout) as response:
             response.raise_for_status()
+            finished=False
             for line in response.iter_lines():
                 if not line.startswith("data:"):
                     continue
-                payload = line[5:].strip()
-                if not payload or payload == "[DONE]":
+                data=line[5:].strip()
+                if data=="[DONE]":
+                    finished=True
                     continue
-                try:
-                    event = json.loads(payload)
-                except (ValueError, TypeError):
+                if not data:
                     continue
-                usage = event.get("usage") or {}
+                event=json.loads(data)
+                usage=event.get("usage") or {}
                 if usage:
-                    yield {"type": "usage", "input_tokens": usage.get("prompt_tokens"),
-                           "output_tokens": usage.get("completion_tokens")}
+                    yield {"type":"usage","input_tokens":usage.get("prompt_tokens"),
+                           "output_tokens":usage.get("completion_tokens")}
                 for choice in event.get("choices") or []:
-                    delta = (choice.get("delta") or {}).get("content")
-                    if isinstance(delta, list):
-                        delta = "".join(str(x.get("text") or "") for x in delta if isinstance(x, dict))
-                    if isinstance(delta, str) and delta:
-                        yield {"type": "delta", "text": delta}
+                    delta=(choice.get("delta") or {}).get("content")
+                    if isinstance(delta,list):
+                        delta="".join(str(part.get("text") or "") for part in delta if isinstance(part,dict))
+                    if isinstance(delta,str) and delta:
+                        yield {"type":"delta","text":delta}
+            if not finished:
+                raise RuntimeError("LM Studio przerwało odpowiedź przed zakończeniem transmisji.")
+
+    def native_events(request_payload):
+        with httpx.stream("POST",native+"/api/v1/chat",json=request_payload,
+                          headers=headers,timeout=timeout) as response:
+            if response.status_code in (404,405):
+                yield from compatible()
+                return
+            if response.status_code==400 and "reasoning" in response.read().decode("utf-8",errors="replace").lower() and "reasoning" in request_payload:
+                retry={k:v for k,v in request_payload.items() if k!="reasoning"}
+                yield from native_events(retry)
+                return
+            response.raise_for_status()
+            produced=False
+            ended=False
+            for line in response.iter_lines():
+                if not line.startswith("data:"):
+                    continue
+                raw=line[5:].strip()
+                if not raw or raw=="[DONE]":
+                    continue
+                event=json.loads(raw)
+                typ=event.get("type")
+                if typ=="model_load.start":
+                    yield {"type":"status","stage":"load","message":"Ładowanie modelu w LM Studio…"}
+                elif typ=="model_load.progress":
+                    progress=event.get("progress")
+                    if isinstance(progress,(float,int)):
+                        yield {"type":"status","stage":"load","message":f"Ładowanie modelu: {round(progress*100)}%"}
+                elif typ=="prompt_processing.start":
+                    yield {"type":"status","stage":"prompt","message":"Model przetwarza kontekst rozmowy…"}
+                elif typ=="message.delta":
+                    chunk=event.get("content")
+                    if isinstance(chunk,str) and chunk:
+                        produced=True
+                        yield {"type":"delta","text":chunk}
+                elif typ=="error":
+                    raise RuntimeError("LM Studio zgłosiło błąd generowania. Sprawdź model i pamięć GPU.")
+                elif typ=="chat.end":
+                    ended=True
+                    stats=event.get("stats") or {}
+                    yield {"type":"usage","input_tokens":stats.get("input_tokens"),
+                           "output_tokens":stats.get("total_output_tokens")}
+                    if not produced:
+                        for part in event.get("output") or []:
+                            if isinstance(part,dict) and part.get("type")=="message" and part.get("content"):
+                                produced=True
+                                yield {"type":"delta","text":str(part["content"])}
+            if not ended:
+                raise RuntimeError("LM Studio przerwało transmisję bez zakończenia odpowiedzi.")
+            if not produced:
+                raise RuntimeError("LM Studio nie zwróciło treści. Sprawdź, czy model potrafi odpowiadać bez trybu reasoning.")
+
+    try:
+        yield from native_events(payload)
     except httpx.TimeoutException as exc:
-        raise RuntimeError("LM Studio nie odpowiedziało w czasie. Sprawdź model i zasoby pamięci.") from exc
+        raise RuntimeError("LM Studio nie zwróciło danych przez zbyt długi czas. Sprawdź model, VRAM i log serwera.") from exc
     except httpx.RequestError as exc:
-        raise RuntimeError("Nie można połączyć się z LM Studio. Sprawdź serwer i załadowany model.") from exc
+        raise RuntimeError("Nie można połączyć się z LM Studio. Sprawdź uruchomiony serwer i model.") from exc
     except httpx.HTTPStatusError as exc:
-        raise RuntimeError(f"LM Studio odrzuciło generowanie (HTTP {exc.response.status_code}). Sprawdź model.") from exc
+        code=exc.response.status_code
+        raise RuntimeError(f"LM Studio odmówiło odpowiedzi (HTTP {code}). Sprawdź wybrany model w LM Studio.") from exc
 
 
-def stream_reply(db: Session, context, profile_id: str, message: str):
+def stream_reply(db: Session, context, profile_id: str, message: str, thread_id: str | None = None):
     """NDJSON events: real backend milestones and answer deltas, no hidden reasoning."""
-    profile, warnings, instructions, messages = _prepare_reply(db, context, profile_id, message)
+    profile, warnings, instructions, messages = _prepare_reply(db, context, profile_id, message, thread_id)
     yield {"type": "status", "stage": "context",
            "message": "Sprawdzono kontekst profilu, historię rozmowy i zapisane sygnały."}
     cfg = copy_agent._cfg()
-    yield {"type": "status", "stage": "model", "message": "Przygotowuję odpowiedź modelu…"}
+    yield {"type": "status", "stage": "model", "message": "Oczekiwanie na LM Studio…"}
     pieces = []
     usage = {}
     if cfg["model"]:
@@ -268,8 +398,10 @@ def stream_reply(db: Session, context, profile_id: str, message: str):
             if event["type"] == "usage":
                 usage = {"input_tokens": event.get("input_tokens"),
                          "output_tokens": event.get("output_tokens")}
-            else:
+            elif event["type"] == "delta":
                 pieces.append(event["text"])
+                yield event
+            elif event["type"] == "status":
                 yield event
     else:
         answer, usage, model = _generate_advice(instructions, messages)
@@ -277,7 +409,7 @@ def stream_reply(db: Session, context, profile_id: str, message: str):
         yield {"type": "delta", "text": answer}
     response = "".join(pieces).strip()
     yield {"type": "status", "stage": "saving", "message": "Zapisuję odpowiedź w rozmowie…"}
-    saved = _persist_reply(db, context, profile, message, response, usage, model, warnings)
+    saved = _persist_reply(db, context, profile, message, response, usage, model, warnings, thread_id)
     # The final event is an acknowledgement of durable storage, not an execution receipt.
     yield {"type": "complete", "user_message_id": saved["user_message"].id,
            "assistant_message_id": saved["assistant_message"].id,

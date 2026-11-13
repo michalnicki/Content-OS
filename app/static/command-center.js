@@ -205,153 +205,182 @@
       catch(error){window.showError(error,{title:t('controlError'),context:'Command Center'});button.disabled=false;}
     }
   });
-  // Conversation is the primary view. Only persisted replies enter canonical history.
-  let advisorKey='',advisorBusy=false;
-  const advisorThread=$('ccAdvisorHistory');
-  const advisorStatus=$('ccAdvisorStatus');
-  const advisorInput=$('ccAdvisorInput');
-  const renderChatState=()=>{
-    const hasHistory=advisorThread.children.length>0;
-    $('commandView').classList.toggle('cc-has-messages',hasHistory);
+  // One scoped, durable conversation at a time. No parallel browser-owned chat store.
+  let advisorBusy=false,advisorKey='',currentThread='',threadList=[];
+  const threadPicker=$('ccThreadSelect'),historyBox=$('ccAdvisorHistory');
+  const status=$('ccAdvisorStatus'),input=$('ccAdvisorInput');
+  const currentScope=()=>[c()?.state.workspaceId,c()?.state.profileId].join(':');
+  const url=()=>'/api/workspaces/'+encodeURIComponent(c().state.workspaceId)+'/advisor/'+encodeURIComponent(c().state.profileId);
+  const resizeInput=()=>{
+    input.style.height='auto';
+    input.style.height=Math.min(input.scrollHeight,180)+'px';
   };
-  const scrollChat=()=>{advisorThread.scrollTop=advisorThread.scrollHeight;};
-  function displayAdvisorMessage(message){
-    const element=document.createElement('article');
-    element.className='cc-advisor-message '+(message.role==='user'?'cc-advisor-user':'cc-advisor-assistant');
-    const who=document.createElement('strong');
-    who.textContent=message.role==='user'?'Ty':'Content OS';
-    const content=document.createElement('p');
-    content.textContent=message.content||'';
-    element.append(who,content);
-    advisorThread.appendChild(element);
-    renderChatState();
-    scrollChat();
-    return element;
+  input.addEventListener('input',resizeInput);
+  const scrollChat=()=>{historyBox.scrollTop=historyBox.scrollHeight;};
+  const chatState=()=>$('commandView').classList.toggle('cc-has-messages',historyBox.children.length>0);
+  function bubble(role,content){
+    const el=document.createElement('article');
+    el.className='cc-advisor-message '+(role==='user'?'cc-advisor-user':'cc-advisor-assistant');
+    const p=document.createElement('p');p.textContent=content||'';
+    el.appendChild(p);historyBox.appendChild(el);chatState();scrollChat();
+    return el;
   }
-  async function loadAdvisor(){
-    const profile=c()?.state.profileId,space=c()?.state.workspaceId;
-    if(advisorBusy||!chatActive()||!profile||!space)return;
-    const key=space+':'+profile;
-    if(key===advisorKey)return;
-    advisorKey=key;
-    advisorThread.replaceChildren();
-    renderChatState();
-    advisorStatus.textContent='Wczytywanie rozmowy…';
+  const updatePicker=()=>{
+    threadPicker.replaceChildren();
+    const empty=document.createElement('option');
+    empty.value='';empty.textContent='Nowa rozmowa';threadPicker.append(empty);
+    threadList.forEach(t=>{
+      const option=document.createElement('option');
+      option.value=t.id;option.textContent=t.title||'Rozmowa';
+      threadPicker.append(option);
+    });
+    threadPicker.value=currentThread;
+    $('ccThreadRename').disabled=!currentThread||advisorBusy;
+  };
+  async function getThreads(keep=false){
+    const key=currentScope();
+    const list=await c().api(url()+'/threads');
+    if(key!==currentScope())return;
+    threadList=list;
+    if(!keep||(!list.some(t=>t.id===currentThread)&&currentThread)){
+      currentThread=list[0]?.id||'';
+    }
+    updatePicker();
+  }
+  async function loadHistory(){
+    const key=currentScope(),thread=currentThread;
+    historyBox.replaceChildren();chatState();status.textContent='';
+    if(!thread)return;
     try{
-      const history=await c().api('/api/workspaces/'+encodeURIComponent(space)+'/advisor/'+encodeURIComponent(profile));
-      if(advisorKey!==key||advisorBusy)return;
-      history.forEach(displayAdvisorMessage);
-      advisorStatus.textContent=history.length?'':'Opisz swój cel albo poproś o ocenę koncepcji.';
-    }catch(error){
-      if(advisorKey!==key)return;
-      advisorKey='';
-      advisorStatus.textContent='Nie udało się wczytać rozmowy. Spróbuj ponownie po zmianie widoku.';
+      const messages=await c().api(url()+'/threads/'+encodeURIComponent(thread));
+      if(key!==currentScope()||thread!==currentThread||advisorBusy)return;
+      messages.forEach(m=>bubble(m.role,m.content));scrollChat();
+    }catch(err){
+      if(key===currentScope()&&thread===currentThread)status.textContent='Nie udało się wczytać rozmowy.';
     }
   }
-  advisorInput.addEventListener('keydown',event=>{
+  async function activateConversation(){
+    if(!chatActive()||advisorBusy||!c()?.state?.workspaceId||!c()?.state?.profileId)return;
+    const key=currentScope();
+    if(advisorKey===key)return;
+    advisorKey=key;
+    currentThread='';
+    historyBox.replaceChildren();chatState();
+    try{
+      await getThreads();
+      if(key===currentScope())await loadHistory();
+    }catch(err){if(key===currentScope())status.textContent='Nie udało się wczytać listy rozmów.';}
+  }
+  threadPicker.addEventListener('change',()=>{if(advisorBusy)return;currentThread=threadPicker.value;updatePicker();loadHistory();});
+  $('ccThreadNew').addEventListener('click',()=>{
+    if(advisorBusy)return;
+    currentThread='';updatePicker();historyBox.replaceChildren();chatState();input.value='';resizeInput();
+    status.textContent='';input.focus();
+  });
+  $('ccThreadRename').addEventListener('click',()=>{
+    if(advisorBusy||!currentThread)return;
+    const existing=threadList.find(t=>t.id===currentThread);
+    const title=window.prompt('Nazwa rozmowy',existing?.title||'');
+    if(title===null||!title.trim())return;
+    c().api(url()+'/threads/'+encodeURIComponent(currentThread),{
+      method:'PATCH',body:JSON.stringify({title:title.trim().slice(0,140)})
+    }).then(()=>getThreads(true)).catch(err=>{status.textContent=err.message;status.classList.add('cc-error');});
+  });
+  input.addEventListener('keydown',event=>{
     if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&event.keyCode!==229){
-      event.preventDefault();
-      if(!advisorBusy)$('ccAdvisorForm').requestSubmit();
+      event.preventDefault();if(!advisorBusy)$('ccAdvisorForm').requestSubmit();
     }
   });
-  async function readAdvisorStream(response,onEvent){
-    if(!response.ok){
-      let detail=await response.text();
-      try{detail=JSON.parse(detail).detail||detail;}catch(_){}
-      throw new Error(typeof detail==='string'?detail:'Błąd serwera rozmowy.');
-    }
-    if(!response.body)throw new Error('Przeglądarka nie obsługuje odpowiedzi strumieniowej.');
-    const reader=response.body.getReader();
-    const decoder=new TextDecoder();
-    let buffered='',done=false;
-    while(!done){
-      const next=await reader.read();
-      done=next.done;
-      buffered+=decoder.decode(next.value||new Uint8Array(),{stream:!done});
-      let index;
-      while((index=buffered.indexOf('\n'))!==-1){
-        const line=buffered.slice(0,index).trim();
-        buffered=buffered.slice(index+1);
+  async function readStream(response,onEvent){
+    if(!response.ok)throw new Error((await response.json().catch(()=>({}))).detail||'Serwer odmówił odpowiedzi.');
+    if(!response.body)throw new Error('Przeglądarka nie obsługuje strumieniowania.');
+    const reader=response.body.getReader(),decoder=new TextDecoder();
+    let buffer='';
+    for(;;){
+      const {value,done}=await reader.read();
+      buffer+=decoder.decode(value||new Uint8Array(),{stream:!done});
+      let nl;
+      while((nl=buffer.indexOf('\n'))>=0){
+        const line=buffer.slice(0,nl).trim();buffer=buffer.slice(nl+1);
         if(line)onEvent(JSON.parse(line));
       }
+      if(done)break;
     }
-    if(buffered.trim())onEvent(JSON.parse(buffered.trim()));
+    if(buffer.trim())onEvent(JSON.parse(buffer.trim()));
   }
   $('ccAdvisorForm').addEventListener('submit',async event=>{
     event.preventDefault();
-    const profile=c()?.state.profileId,space=c()?.state.workspaceId;
-    const text=advisorInput.value.trim();
-    if(advisorBusy||!text||!profile||!space)return;
-    const key=space+':'+profile;
-    advisorBusy=true;
-    $('ccAdvisorSend').disabled=true;
-    advisorStatus.classList.remove('cc-error');
-    advisorStatus.textContent='';
-    const userBubble=displayAdvisorMessage({role:'user',content:text});
-    userBubble.classList.add('cc-pending');
-    const assistantBubble=displayAdvisorMessage({role:'assistant',content:''});
-    assistantBubble.classList.add('cc-pending');
-    const assistantText=assistantBubble.querySelector('p');
-    const progress=document.createElement('div');
-    progress.className='cc-live-progress';
-    progress.setAttribute('role','status');
-    progress.setAttribute('aria-live','polite');
-    progress.textContent='Łączę z modelem…';
-    assistantBubble.insertBefore(progress,assistantText);
-    advisorInput.value='';
-    advisorInput.focus();
-    let completed=false;
-    let answer='';
+    const message=input.value.trim(),scope=currentScope();
+    if(!message||advisorBusy||!c()?.state.workspaceId||!c()?.state.profileId)return;
+    advisorBusy=true;$('ccAdvisorSend').disabled=true;threadPicker.disabled=true;
+    $('ccThreadNew').disabled=true;$('ccThreadRename').disabled=true;
+    status.classList.remove('cc-error');status.textContent='';
+    // A failed attempt was never stored; remove only its provisional display on retry.
+    historyBox.querySelectorAll('.cc-failed').forEach(el=>el.remove());
+    let thread=currentThread,completed=false,answer='',lastStatus='Łączę z LM Studio…';
+    const user=bubble('user',message),assistant=bubble('assistant','');
+    user.classList.add('cc-pending');assistant.classList.add('cc-pending');
+    const p=assistant.querySelector('p'),working=document.createElement('div');
+    working.className='cc-live-progress';working.setAttribute('role','status');
+    working.textContent=lastStatus;assistant.prepend(working);
+    input.value='';resizeInput();
+    const started=Date.now();let lastEvent=started;
+    const elapsedTimer=setInterval(()=>{
+      if(completed||scope!==currentScope()||!working.isConnected)return;
+      const seconds=Math.floor((Date.now()-started)/1000);
+      if(seconds>=12&&Date.now()-lastEvent>=10000)
+        working.textContent=lastStatus+' · '+seconds+' s oczekiwania';
+    },1000);
     try{
-      const response=await fetch('/api/workspaces/'+encodeURIComponent(space)+'/advisor/'+encodeURIComponent(profile)+'/stream',{
-        method:'POST',
-        headers:{'Content-Type':'application/json','X-Workspace-ID':space},
-        body:JSON.stringify({message:text})
+      if(!thread){
+        const created=await c().api(url()+'/threads',{method:'POST'});
+        thread=created.id;currentThread=thread;
+        await getThreads(true);
+      }
+      const response=await fetch('/api/workspaces/'+encodeURIComponent(scope.split(':')[0])+
+        '/advisor/'+encodeURIComponent(scope.split(':').slice(1).join(':'))+
+        '/stream?thread_id='+encodeURIComponent(thread),{
+        method:'POST',headers:{'Content-Type':'application/json','X-Workspace-ID':scope.split(':')[0]},
+        body:JSON.stringify({message})
       });
-      await readAdvisorStream(response,item=>{
-        if(item.type==='error')throw new Error(item.message||'Model nie zakończył odpowiedzi.');
-        if(item.type==='status'){
-          progress.textContent=item.message||'Przygotowuję odpowiedź…';
-        }else if(item.type==='delta'){
-          answer+=item.text||'';
-          assistantText.textContent=answer;
-          progress.textContent='Odpowiedź w trakcie…';
-          scrollChat();
-        }else if(item.type==='complete'){
+      await readStream(response,event=>{
+        lastEvent=Date.now();
+        if(event.type==='error')throw new Error(event.message||'Nie udało się wygenerować odpowiedzi.');
+        if(scope!==currentScope()||thread!==currentThread)return;
+        if(event.type==='status'){
+          lastStatus=event.message||'Model pracuje';
+          working.textContent=lastStatus;
+        }else if(event.type==='delta'){
+          answer+=event.text||'';p.textContent=answer;working.textContent='';scrollChat();
+        }else if(event.type==='complete'){
           completed=true;
-          assistantText.textContent=item.content||answer;
-          assistantBubble.classList.remove('cc-pending');
-          userBubble.classList.remove('cc-pending');
-          progress.remove();
-          advisorStatus.textContent=item.warnings?.length?'W odpowiedzi znajduje się ostrzeżenie wymagające uwagi.':'';
+          p.textContent=event.content||answer;working.remove();
+          user.classList.remove('cc-pending');assistant.classList.remove('cc-pending');
         }
       });
-      if(!completed)throw new Error('Połączenie przerwano przed zapisaniem odpowiedzi.');
-    }catch(error){
-      const detail=String(error?.message||'Nie udało się uzyskać odpowiedzi.');
-      assistantBubble.classList.remove('cc-pending');
-      assistantBubble.classList.add('cc-failed');
-      assistantText.textContent='Nie udało się dokończyć odpowiedzi. '+detail;
-      progress.textContent='Odpowiedź nie została zapisana';
-      userBubble.classList.add('cc-failed');
-      advisorInput.value=text;
-      advisorStatus.textContent='Wiadomość pozostała w polu wpisywania. Możesz ponowić próbę. Produkcja ani publikacja nie zostały uruchomione.';
-      advisorStatus.classList.add('cc-error');
-    }finally{
-      advisorBusy=false;
-      $('ccAdvisorSend').disabled=false;
-      if(key!==c()?.state.workspaceId+':'+c()?.state.profileId){
-        advisorKey='';
-        advisorThread.replaceChildren();
-        renderChatState();
-        loadAdvisor();
-      }else{
-        scrollChat();
+      if(!completed)throw new Error('Model zakończył połączenie bez potwierdzenia odpowiedzi.');
+      if(scope===currentScope()){
+        await getThreads(true);status.textContent='';
       }
+    }catch(error){
+      if(scope===currentScope()){
+        assistant.classList.remove('cc-pending');assistant.classList.add('cc-failed');
+        user.classList.add('cc-failed');
+        working.textContent='Nie udało się uzyskać odpowiedzi';
+        p.textContent=String(error.message||error);
+        input.value=message;resizeInput();status.classList.add('cc-error');
+        status.textContent='Wiadomość nie została zapisana. Możesz spróbować ponownie.';
+      }
+    }finally{
+      clearInterval(elapsedTimer);advisorBusy=false;
+      $('ccAdvisorSend').disabled=false;threadPicker.disabled=false;$('ccThreadNew').disabled=false;
+      updatePicker();
+      if(scope!==currentScope()){advisorKey='';activateConversation();}
+      else scrollChat();
     }
   });
-  $('profileSelect')?.addEventListener('change',()=>{advisorKey='';if(!advisorBusy&&chatActive())loadAdvisor();});
-  const activate=()=>{clearTimeout(timer);if(active())refresh();if(chatActive())loadAdvisor();};
+  $('profileSelect')?.addEventListener('change',()=>{advisorKey='';if(!advisorBusy)activateConversation();});
+  const activate=()=>{clearTimeout(timer);if(active())refresh();if(chatActive())activateConversation();};
   window.addEventListener('contentos:viewchange',activate);
   window.addEventListener('contentos:workspacechange',()=>{if(c().state.workspaceId!==workspace){data=null;advisorKey='';}activate();});
   document.addEventListener('visibilitychange',activate);
