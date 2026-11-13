@@ -88,6 +88,14 @@ def test_frontend_product_shell_regressions():
     assert ".topbar{" not in styles and ".mobile-nav{" not in styles
     assert ".profile-switcher{" not in styles
     assert ".app-context-actions .view-actions.active{" in shell
+    library_css=(root/"app"/"static"/"library.css").read_text(encoding="utf-8")
+    interactions=(root/"app"/"static"/"ui-interactions.css").read_text(encoding="utf-8")
+    assert ".library-v2-grid.list-view" not in styles
+    assert ".library-media-card:hover{" not in styles
+    assert ".library-media-card:hover{" not in interactions
+    assert ".library-media-card .media-select{" not in interactions
+    assert ".library-media-card .media-select{" in library_css
+
     operator_js=(root/"app"/"static"/"operator-ui.js").read_text(encoding="utf-8")
     assert "contentos:library-filters-changed" in app_js
     assert "contentos:library-filters-changed" in operator_js
