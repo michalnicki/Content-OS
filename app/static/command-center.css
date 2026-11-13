@@ -79,11 +79,37 @@
   margin:1.15rem auto 0;color:var(--text-muted);font-size:var(--font-meta);
 }
 #commandView .cc-chat-next .button{min-height:2.5rem}
-#commandView.cc-has-messages .cc-conversation{justify-content:flex-start;min-height:0}
-#commandView.cc-has-messages .cc-heading{margin:.5rem auto 1rem}
-#commandView.cc-has-messages .cc-heading h2{font-size:clamp(1.45rem,2.5vw,2rem)}
-#commandView.cc-has-messages .cc-heading p,#commandView.cc-has-messages .cc-eyebrow{display:none}
+/* Once a message is sent, the canvas becomes a real full-height conversation. */
+#commandView.cc-has-messages .cc-conversation{
+  justify-content:flex-start;
+  min-height:max(30rem,calc(100dvh - 13rem));
+}
+#commandView.cc-has-messages .cc-heading{display:none}
+#commandView.cc-has-messages .cc-advisor{
+  flex:1;display:flex;flex-direction:column;min-height:26rem;
+}
+#commandView.cc-has-messages .cc-advisor-history{
+  flex:1;min-height:13rem;max-height:calc(100dvh - 24rem);
+  overflow-y:auto;scrollbar-gutter:stable;
+  padding:1rem .35rem 1.5rem;
+}
+#commandView.cc-has-messages .cc-advisor-form{margin-top:auto}
+#commandView.cc-has-messages #ccAdvisorInput{min-height:3.5rem;max-height:10rem}
 #commandView.cc-has-messages .cc-quick-starts{display:none}
+#commandView.cc-has-messages .cc-chat-next{font-size:var(--font-meta);opacity:.88}
+#commandView .cc-advisor-message{width:fit-content;min-width:min(16rem,100%)}
+#commandView .cc-advisor-message.cc-pending{border:1px solid var(--border-default)}
+#commandView .cc-advisor-message.cc-failed{border:1px solid var(--state-danger)}
+#commandView .cc-live-progress{
+  margin:.2rem 0 .75rem;color:var(--text-secondary);font-size:var(--font-meta);
+  line-height:1.5;display:flex;align-items:center;gap:.6rem;
+}
+#commandView .cc-advisor-message.cc-pending .cc-live-progress::before{
+  content:"";width:.6rem;height:.6rem;border-radius:100%;background:var(--action-primary);
+  animation:cc-live-pulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes cc-live-pulse{from{opacity:.3}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#commandView .cc-live-progress::before{animation:none}}
 
 /* Existing production widgets were moved here without new data models. */
 #contentView .cc-production-intake,
@@ -334,7 +360,10 @@
   #commandView .cc-quick-starts{order:2;margin:.15rem auto 0}
   #commandView .cc-advisor-foot{align-items:stretch;flex-direction:column}
   #commandView #ccAdvisorSend{width:100%;min-height:2.75rem}
-  #commandView.cc-has-messages .cc-conversation{min-height:0;justify-content:flex-start}
+  #commandView.cc-has-messages .cc-conversation{min-height:calc(100dvh - 12rem);justify-content:flex-start}
+  #commandView.cc-has-messages .cc-advisor{min-height:calc(100dvh - 17rem)}
+  #commandView.cc-has-messages .cc-advisor-history{min-height:12rem;max-height:calc(100dvh - 25rem)}
+  #commandView.cc-has-messages #ccAdvisorInput{min-height:3.25rem}
   #contentView .cc-production-intake{padding:.9rem}
   #contentView .cc-composer{border-radius:1rem}
   #contentView .cc-prompt-surface{padding:1rem}
