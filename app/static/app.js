@@ -297,10 +297,10 @@ async function init(){
     savedTheme=localStorage.getItem('contentOsTheme')||savedTheme;
     // Existing installs recorded Soft Ember as their former default.
     // Migrate that default once, without overriding other chosen themes or later choices.
-    if(savedTheme==='soft-ember'&&!localStorage.getItem('contentOsStudioVioletMigrationV1')){
+    if(savedTheme==='soft-ember'&&!localStorage.getItem('contentOsStudioVioletMigrationV2')){
       savedTheme='studio-violet';
     }
-    localStorage.setItem('contentOsStudioVioletMigrationV1','1');
+    localStorage.setItem('contentOsStudioVioletMigrationV2','1');
   }catch(_){}
   applyTheme(savedTheme);
   [state.workspaces, state.profiles, state.aiStatus] = await Promise.all([
