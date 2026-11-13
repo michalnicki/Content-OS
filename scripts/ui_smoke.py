@@ -282,6 +282,11 @@ with SessionLocal() as db:
         assert page.request.get(BASE+f"/api/posts/{backlog_post_id}").json()["publish_at"] is None
         page.evaluate("closeCalendarDetail()")
         assert_rendered_image(page,"#calendarGrid .calendar-item img")
+        # Migrated Calendar semantics must win over the old global rules.
+        calendar_card=page.locator("#calendarGrid .calendar-item").first
+        assert calendar_card.evaluate("el=>getComputedStyle(el).backgroundColor") == "rgb(247, 246, 252)"
+        assert calendar_card.evaluate("el=>getComputedStyle(el).display") == "grid"
+
         assert page.locator("#terminarzTabs > .ui-segment-indicator, #calendarViewTabs > .ui-segment-indicator").count() == 0
         page.screenshot(path="artifacts/calendar-1440.png",full_page=True)
         page.locator('[data-calendar-mode="14"]').click()
