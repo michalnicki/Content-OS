@@ -349,6 +349,8 @@ body:has(#commandView.active) .app-context-actions{margin-left:auto}
   #commandView .cc-heading{margin:1rem auto}
   #commandView .cc-heading h2{font-size:2rem}
   #commandView .cc-prompt-box{padding:.7rem .8rem}
+  #commandView #ccAdvisorInput{min-height:3.3rem}
+  #commandView .cc-advisor-foot{justify-content:flex-end}
   #commandView .cc-composer-note{display:none}
   #commandView .cc-chat-next{order:2;margin:.6rem auto}
   #commandView .cc-quick-starts{order:1}
