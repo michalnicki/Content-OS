@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/static/ui-interactions.css?v=20261113-library-owner" />
   <link rel="stylesheet" href="/static/library.css?v=20261113-library-owner" />
   <link rel="stylesheet" href="/static/calendar.css?v=20261113-calendar-details-and-more" />
-  <link rel="stylesheet" href="/static/command-center.css?v=20261113-advisor1" />
+  <link rel="stylesheet" href="/static/command-center.css?v=20261113-chat-only1" />
   <link rel="stylesheet" href="/static/operator-ui.css?v=20261113-replacement2" />
   <link rel="stylesheet" href="/static/brand.css?v=20261112-phase7" />
   <link rel="stylesheet" href="/static/integrations.css?v=20261112-phase8" />
@@ -86,69 +86,29 @@
         </div>
       </header>
 
-      <section id="commandView" class="view" aria-labelledby="commandTitle">
-        <header class="cc-heading">
-          <div class="cc-heading-copy">
-            <span class="cc-eyebrow" data-cc-text="heroEyebrow"></span>
-            <h2 id="commandTitle" data-cc-text="newRun"></h2>
-            <p data-cc-text="heroHelp"></p>
-          </div>
-          <button type="button" class="button secondary developer-only" id="ccRefresh" data-cc-text="refresh"></button>
-        </header>
-        <section class="cc-advisor" aria-labelledby="ccAdvisorTitle">
-          <div class="cc-advisor-head">
-            <div><h3 id="ccAdvisorTitle">Twój doradca kreatywny</h3><p>Porozmawiaj o pomyśle, sprawdź założenia i dopracuj kierunek przed produkcją.</p></div>
-          </div>
-          <div id="ccAdvisorHistory" class="cc-advisor-history" role="log" aria-live="polite" aria-relevant="additions text"></div>
-          <form id="ccAdvisorForm" class="cc-advisor-form">
-            <label for="ccAdvisorInput">Co chcesz osiągnąć?</label>
-            <textarea id="ccAdvisorInput" rows="3" minlength="1" maxlength="4000" placeholder="Np. Potrzebuję zdjęcia dania, które teraz przyciągnie uwagę na Instagramie..."></textarea>
-            <div class="cc-advisor-foot">
-              <span>Rozmowa nie tworzy postów ani niczego nie publikuje. Doradca może zakwestionować Twój pomysł.</span>
-              <button id="ccAdvisorSend" type="submit" class="button primary">Wyślij</button>
+      <section id="commandView" class="view cc-chat" aria-labelledby="commandTitle">
+        <div class="cc-conversation">
+          <header class="cc-heading">
+            <div class="cc-heading-copy">
+              <span class="cc-eyebrow" data-cc-text="heroEyebrow"></span>
+              <h2 id="commandTitle" data-cc-text="newRun"></h2>
+              <p data-cc-text="heroHelp"></p>
             </div>
-            <p id="ccAdvisorStatus" class="cc-muted" role="status"></p>
-          </form>
-        </section>
-        <details class="cc-manual-run">
-          <summary>Masz gotowy brief? Uruchom Content Run</summary>
-          <p class="cc-muted">To osobny krok produkcyjny. Zatwierdzenie koncepcji w rozmowie nie uruchamia produkcji.</p>
-        <form id="ccForm" class="cc-composer">
-          <div class="cc-prompt-surface">
-            <div class="cc-composer-intro">
-              <label for="ccBrief" class="cc-composer-label" data-cc-text="intent"></label>
-              <span class="cc-prompt-safety" data-cc-text="safe"></span>
-            </div>
-            <textarea id="ccBrief" required minlength="3" maxlength="4000" rows="4" data-cc-placeholder="briefPlaceholder"></textarea>
-            <footer class="cc-composer-footer">
-              <span class="cc-prompt-tip" data-cc-text="promptTip"></span>
-              <div class="cc-actions">
-                <button id="ccSubmit" type="submit" class="button primary" data-cc-text="create"></button>
-                <button id="ccNew" type="button" class="button secondary" data-cc-text="newRequest"></button>
+          </header>
+          <section class="cc-advisor" aria-label="Rozmowa z Content OS">
+            <div id="ccAdvisorHistory" class="cc-advisor-history" role="log" aria-live="polite" aria-relevant="additions text"></div>
+            <form id="ccAdvisorForm" class="cc-advisor-form">
+              <label class="cc-advisor-label" for="ccAdvisorInput">Napisz do Content OS</label>
+              <div class="cc-prompt-box">
+                <textarea id="ccAdvisorInput" rows="3" minlength="1" maxlength="4000" placeholder="Opisz pomysł, zadaj pytanie lub poproś o pomoc w stworzeniu treści…"></textarea>
+                <div class="cc-advisor-foot">
+                  <span>Rozmowa nie uruchamia produkcji ani publikacji.</span>
+                  <button id="ccAdvisorSend" type="submit" class="button primary">Wyślij</button>
+                </div>
               </div>
-            </footer>
-          </div>
-          <div class="cc-composer-context">
-            <fieldset class="cc-profile-targets">
-              <legend data-cc-text="profiles"></legend>
-              <div id="ccProfiles" class="cc-targets"></div>
-            </fieldset>
-            <div class="cc-core-fields">
-              <label><span data-cc-text="output"></span><select id="ccOutput"></select></label>
-              <label><span data-cc-text="count"></span><input id="ccCount" type="number" min="1" max="20" value="5" required></label>
-            </div>
-          </div>
-          <details class="cc-request-options">
-            <summary data-cc-text="planningOptions"></summary>
-            <div class="cc-fields">
-              <label><span data-cc-text="horizon"></span><input id="ccHorizon" type="number" min="1" max="90" value="21" required></label>
-              <label><span data-cc-text="start"></span><input id="ccStart" type="date"></label>
-            </div>
-          </details>
-          <p class="cc-boundary" data-cc-text="boundary"></p>
-          <p id="ccReceipt" class="cc-receipt" role="status" aria-live="polite"></p>
-        </form>
-        </details>
+              <p id="ccAdvisorStatus" class="cc-muted" role="status" aria-live="polite"></p>
+            </form>
+          </section>
         <div class="cc-quick-starts" aria-label="Przykładowe polecenia">
           <span data-cc-text="quickStart"></span>
           <div class="cc-quick-buttons">
@@ -157,16 +117,11 @@
             <button type="button" class="cc-quick-prompt" data-cc-example="video" data-cc-output="VIDEO_BRIEF" data-cc-text="quickVideo"></button>
           </div>
         </div>
-        <section class="cc-workspace" aria-labelledby="ccWorkspaceTitle">
-          <header class="cc-section-heading"><div><span class="ui-label" data-cc-text="workspace"></span><h3 id="ccWorkspaceTitle" data-cc-text="runs"></h3></div><p id="ccStatus" role="status" aria-live="polite"></p></header>
-          <div class="cc-workspace-layout">
-            <div id="ccRuns" class="cc-runs"></div>
-            <aside id="ccAttentionPanel" class="cc-attention"><h3 data-cc-text="attention"></h3><div id="ccAttention"></div></aside>
+          <div class="cc-chat-next">
+            <span>Masz gotowy brief i chcesz rozpocząć produkcję?</span>
+            <button type="button" id="ccOpenProduction" class="button secondary">Przejdź do Content Run</button>
           </div>
-        </section>
-        <section class="cc-continuations" aria-labelledby="ccNextTitle"><header class="cc-section-heading"><div><span class="ui-label" data-cc-text="continuation"></span><h3 id="ccNextTitle" data-cc-text="next"></h3></div></header><div class="cc-continuation-list"><article><h4>Review</h4><div id="ccReview"></div></article><article><h4 data-cc-text="production"></h4><div id="ccProduction"></div></article></div></section>
-        <details class="cc-operational"><summary data-cc-text="operational"></summary><div class="cc-context-list"><section><h3 data-cc-text="calendar"></h3><div id="ccCalendar"></div></section><section><h3 data-cc-text="autonomy"></h3><div id="ccAutonomy"></div></section></div></details>
-        <details class="cc-advanced developer-only"><summary data-cc-text="advanced"></summary><div class="cc-context-list"><section><h3 data-cc-text="system"></h3><div id="ccSystem"></div></section><section><h3 data-cc-text="research"></h3><div id="ccResearch"></div></section><section><h3 data-cc-text="learnings"></h3><div id="ccLearnings"></div></section></div></details>
+        </div>
       </section>
 
       <section id="campaignsView" class="view">
@@ -227,6 +182,46 @@
         </div>
         <p id="productionMessage" role="status"></p>
 
+        <details class="cc-production-intake">
+          <summary>Nowe zlecenie Content Run dla jednego lub wielu profili</summary>
+          <p class="cc-muted">To świadomy krok produkcyjny, oddzielony od rozmowy z doradcą.</p>
+        <form id="ccForm" class="cc-composer">
+          <div class="cc-prompt-surface">
+            <div class="cc-composer-intro">
+              <label for="ccBrief" class="cc-composer-label" data-cc-text="intent"></label>
+              <span class="cc-prompt-safety" data-cc-text="safe"></span>
+            </div>
+            <textarea id="ccBrief" required minlength="3" maxlength="4000" rows="4" data-cc-placeholder="briefPlaceholder"></textarea>
+            <footer class="cc-composer-footer">
+              <span class="cc-prompt-tip" data-cc-text="promptTip"></span>
+              <div class="cc-actions">
+                <button id="ccSubmit" type="submit" class="button primary" data-cc-text="create"></button>
+                <button id="ccNew" type="button" class="button secondary" data-cc-text="newRequest"></button>
+              </div>
+            </footer>
+          </div>
+          <div class="cc-composer-context">
+            <fieldset class="cc-profile-targets">
+              <legend data-cc-text="profiles"></legend>
+              <div id="ccProfiles" class="cc-targets"></div>
+            </fieldset>
+            <div class="cc-core-fields">
+              <label><span data-cc-text="output"></span><select id="ccOutput"></select></label>
+              <label><span data-cc-text="count"></span><input id="ccCount" type="number" min="1" max="20" value="5" required></label>
+            </div>
+          </div>
+          <details class="cc-request-options">
+            <summary data-cc-text="planningOptions"></summary>
+            <div class="cc-fields">
+              <label><span data-cc-text="horizon"></span><input id="ccHorizon" type="number" min="1" max="90" value="21" required></label>
+              <label><span data-cc-text="start"></span><input id="ccStart" type="date"></label>
+            </div>
+          </details>
+          <p class="cc-boundary" data-cc-text="boundary"></p>
+          <p id="ccReceipt" class="cc-receipt" role="status" aria-live="polite"></p>
+        </form>
+        </details>
+
         <section class="content-run-workspace" aria-labelledby="contentRunWorkspaceTitle">
           <aside class="content-run-list-panel">
             <div class="content-run-panel-head">
@@ -267,6 +262,23 @@
             </div>
           </div>
           <div id="productionBoard"></div>
+        </section>
+
+        <section class="cc-production-overview" aria-label="Stan zleceń i kontynuacja pracy">
+          <details class="cc-operator-details">
+            <summary>Wszystkie zlecenia, blokady i dalsza praca</summary>
+            <button type="button" class="button secondary" id="ccRefresh" data-cc-text="refresh"></button>
+        <section class="cc-workspace" aria-labelledby="ccWorkspaceTitle">
+          <header class="cc-section-heading"><div><span class="ui-label" data-cc-text="workspace"></span><h3 id="ccWorkspaceTitle" data-cc-text="runs"></h3></div><p id="ccStatus" role="status" aria-live="polite"></p></header>
+          <div class="cc-workspace-layout">
+            <div id="ccRuns" class="cc-runs"></div>
+            <aside id="ccAttentionPanel" class="cc-attention"><h3 data-cc-text="attention"></h3><div id="ccAttention"></div></aside>
+          </div>
+        </section>
+        <section class="cc-continuations" aria-labelledby="ccNextTitle"><header class="cc-section-heading"><div><span class="ui-label" data-cc-text="continuation"></span><h3 id="ccNextTitle" data-cc-text="next"></h3></div></header><div class="cc-continuation-list"><article><h4>Review</h4><div id="ccReview"></div></article><article><h4 data-cc-text="production"></h4><div id="ccProduction"></div></article></div></section>
+        <details class="cc-operational"><summary data-cc-text="operational"></summary><div class="cc-context-list"><section><h3 data-cc-text="calendar"></h3><div id="ccCalendar"></div></section><section><h3 data-cc-text="autonomy"></h3><div id="ccAutonomy"></div></section></div></details>
+        <details class="cc-advanced developer-only"><summary data-cc-text="advanced"></summary><div class="cc-context-list"><section><h3 data-cc-text="system"></h3><div id="ccSystem"></div></section><section><h3 data-cc-text="research"></h3><div id="ccResearch"></div></section><section><h3 data-cc-text="learnings"></h3><div id="ccLearnings"></div></section></div></details>
+          </details>
         </section>
 
         <details class="developer-only production-legacy-sessions">
@@ -887,7 +899,7 @@
   <script src="/static/facebook-history-ui.js?v=20261109-meta-history-v2"></script>
   <script src="/static/ui-shell.js?v=20261109-shell-v1"></script>
   <script src="/static/ui-interactions.js?v=20261113-library-close-owner"></script>
-  <script src="/static/command-center.js?v=20261113-advisor1"></script>
+  <script src="/static/command-center.js?v=20261113-chat-only1"></script>
   <script src="/static/operator-ui.js?v=20261113-library-filter-owner"></script>
 </body>
 </html>
