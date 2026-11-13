@@ -205,67 +205,145 @@
       catch(error){window.showError(error,{title:t('controlError'),context:'Command Center'});button.disabled=false;}
     }
   });
-  // Advisory chat and Content Run are intentionally separate write boundaries.
+  // Conversation is the primary view. Only persisted replies enter canonical history.
   let advisorKey='',advisorBusy=false;
   const advisorThread=$('ccAdvisorHistory');
   const advisorStatus=$('ccAdvisorStatus');
+  const advisorInput=$('ccAdvisorInput');
+  const renderChatState=()=>{
+    const hasHistory=advisorThread.children.length>0;
+    $('commandView').classList.toggle('cc-has-messages',hasHistory);
+  };
+  const scrollChat=()=>{advisorThread.scrollTop=advisorThread.scrollHeight;};
   function displayAdvisorMessage(message){
-    $('commandView').classList.add('cc-has-messages');
     const element=document.createElement('article');
     element.className='cc-advisor-message '+(message.role==='user'?'cc-advisor-user':'cc-advisor-assistant');
     const who=document.createElement('strong');
-    who.textContent=message.role==='user'?'Ty':'Content OS Advisor';
+    who.textContent=message.role==='user'?'Ty':'Content OS';
     const content=document.createElement('p');
-    content.textContent=message.content;
+    content.textContent=message.content||'';
     element.append(who,content);
     advisorThread.appendChild(element);
+    renderChatState();
+    scrollChat();
+    return element;
   }
   async function loadAdvisor(){
     const profile=c()?.state.profileId,space=c()?.state.workspaceId;
-    if(!chatActive()||!profile||!space)return;
+    if(advisorBusy||!chatActive()||!profile||!space)return;
     const key=space+':'+profile;
     if(key===advisorKey)return;
     advisorKey=key;
     advisorThread.replaceChildren();
-    $('commandView').classList.remove('cc-has-messages');
+    renderChatState();
     advisorStatus.textContent='Wczytywanie rozmowy…';
     try{
       const history=await c().api('/api/workspaces/'+encodeURIComponent(space)+'/advisor/'+encodeURIComponent(profile));
-      if(advisorKey!==key)return;
+      if(advisorKey!==key||advisorBusy)return;
       history.forEach(displayAdvisorMessage);
-      advisorStatus.textContent=history.length?'':'Opisz swój cel albo poproś o ocenę koncepcji. Nie musisz znać gotowego rozwiązania.';
+      advisorStatus.textContent=history.length?'':'Opisz swój cel albo poproś o ocenę koncepcji.';
     }catch(error){
       if(advisorKey!==key)return;
       advisorKey='';
       advisorStatus.textContent='Nie udało się wczytać rozmowy. Spróbuj ponownie po zmianie widoku.';
     }
   }
+  advisorInput.addEventListener('keydown',event=>{
+    if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&event.keyCode!==229){
+      event.preventDefault();
+      if(!advisorBusy)$('ccAdvisorForm').requestSubmit();
+    }
+  });
+  async function readAdvisorStream(response,onEvent){
+    if(!response.ok){
+      let detail=await response.text();
+      try{detail=JSON.parse(detail).detail||detail;}catch(_){}
+      throw new Error(typeof detail==='string'?detail:'Błąd serwera rozmowy.');
+    }
+    if(!response.body)throw new Error('Przeglądarka nie obsługuje odpowiedzi strumieniowej.');
+    const reader=response.body.getReader();
+    const decoder=new TextDecoder();
+    let buffered='',done=false;
+    while(!done){
+      const next=await reader.read();
+      done=next.done;
+      buffered+=decoder.decode(next.value||new Uint8Array(),{stream:!done});
+      let index;
+      while((index=buffered.indexOf('\n'))!==-1){
+        const line=buffered.slice(0,index).trim();
+        buffered=buffered.slice(index+1);
+        if(line)onEvent(JSON.parse(line));
+      }
+    }
+    if(buffered.trim())onEvent(JSON.parse(buffered.trim()));
+  }
   $('ccAdvisorForm').addEventListener('submit',async event=>{
     event.preventDefault();
     const profile=c()?.state.profileId,space=c()?.state.workspaceId;
-    const text=$('ccAdvisorInput').value.trim();
+    const text=advisorInput.value.trim();
     if(advisorBusy||!text||!profile||!space)return;
     const key=space+':'+profile;
-    advisorBusy=true;$('ccAdvisorSend').disabled=true;
+    advisorBusy=true;
+    $('ccAdvisorSend').disabled=true;
     advisorStatus.classList.remove('cc-error');
-    advisorStatus.textContent='Analizuję pomysł i sprawdzam założenia…';
+    advisorStatus.textContent='';
+    const userBubble=displayAdvisorMessage({role:'user',content:text});
+    userBubble.classList.add('cc-pending');
+    const assistantBubble=displayAdvisorMessage({role:'assistant',content:''});
+    assistantBubble.classList.add('cc-pending');
+    const assistantText=assistantBubble.querySelector('p');
+    const progress=document.createElement('div');
+    progress.className='cc-live-progress';
+    progress.setAttribute('role','status');
+    progress.setAttribute('aria-live','polite');
+    progress.textContent='Łączę z modelem…';
+    assistantBubble.insertBefore(progress,assistantText);
+    advisorInput.value='';
+    advisorInput.focus();
+    let completed=false;
+    let answer='';
     try{
-      const result=await c().api('/api/workspaces/'+encodeURIComponent(space)+'/advisor/'+encodeURIComponent(profile),{
-        method:'POST',body:JSON.stringify({message:text})
+      const response=await fetch('/api/workspaces/'+encodeURIComponent(space)+'/advisor/'+encodeURIComponent(profile)+'/stream',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','X-Workspace-ID':space},
+        body:JSON.stringify({message:text})
       });
-      if(key!==c()?.state.workspaceId+':'+c()?.state.profileId)return;
-      displayAdvisorMessage(result.user_message);
-      displayAdvisorMessage(result.assistant_message);
-      advisorThread.scrollTop=advisorThread.scrollHeight;
-      $('ccAdvisorInput').value='';
-      advisorStatus.textContent=result.warnings?.length?'Wykryto istotne ostrzeżenie. Przeczytaj odpowiedź przed dalszym działaniem.':'Rozmowa jest zapisana. Nie uruchomiono produkcji.';
+      await readAdvisorStream(response,item=>{
+        if(item.type==='error')throw new Error(item.message||'Model nie zakończył odpowiedzi.');
+        if(item.type==='status'){
+          progress.textContent=item.message||'Przygotowuję odpowiedź…';
+        }else if(item.type==='delta'){
+          answer+=item.text||'';
+          assistantText.textContent=answer;
+          progress.textContent='Odpowiedź w trakcie…';
+          scrollChat();
+        }else if(item.type==='complete'){
+          completed=true;
+          assistantText.textContent=item.content||answer;
+          assistantBubble.classList.remove('cc-pending');
+          userBubble.classList.remove('cc-pending');
+          progress.remove();
+          advisorStatus.textContent=item.warnings?.length?'W odpowiedzi znajduje się ostrzeżenie wymagające uwagi.':'';
+        }
+      });
+      if(!completed)throw new Error('Połączenie przerwano przed zapisaniem odpowiedzi.');
     }catch(error){
-      const detail=String(error?.message||'').trim();
-      advisorStatus.textContent=(detail||'Nie udało się uzyskać odpowiedzi.')+' Nie uruchomiono produkcji ani publikacji.';
+      const detail=String(error?.message||'Nie udało się uzyskać odpowiedzi.');
+      assistantBubble.classList.remove('cc-pending');
+      assistantBubble.classList.add('cc-failed');
+      assistantText.textContent='Nie udało się dokończyć odpowiedzi. '+detail;
+      progress.textContent='Odpowiedź nie została zapisana';
+      userBubble.classList.add('cc-failed');
+      advisorInput.value=text;
+      advisorStatus.textContent='Wiadomość pozostała w polu wpisywania. Możesz ponowić próbę. Produkcja ani publikacja nie zostały uruchomione.';
       advisorStatus.classList.add('cc-error');
-    }finally{advisorBusy=false;$('ccAdvisorSend').disabled=false;}
+    }finally{
+      advisorBusy=false;
+      $('ccAdvisorSend').disabled=false;
+      scrollChat();
+    }
   });
-  $('profileSelect')?.addEventListener('change',()=>{advisorKey='';if(chatActive())loadAdvisor();});
+  $('profileSelect')?.addEventListener('change',()=>{advisorKey='';if(!advisorBusy&&chatActive())loadAdvisor();});
   const activate=()=>{clearTimeout(timer);if(active())refresh();if(chatActive())loadAdvisor();};
   window.addEventListener('contentos:viewchange',activate);
   window.addEventListener('contentos:workspacechange',()=>{if(c().state.workspaceId!==workspace){data=null;advisorKey='';}activate();});
