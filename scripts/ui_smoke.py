@@ -207,11 +207,17 @@ with SessionLocal() as db:
         assert page.locator("#assetGrid .library-media-card").count() <= 60
         # Library owns selection positioning; legacy left/bottom CSS must not leak.
         select_control=page.locator("#assetGrid .library-media-card .media-select").first
-        # Avoid bounding-box races with the Library load-in/hover transforms.
-        # Check the intended inset directly on the positioned control.
-        assert select_control.evaluate("el => getComputedStyle(el).position") == "absolute"
-        assert select_control.evaluate("el => getComputedStyle(el).top") == "8px"
-        assert select_control.evaluate("el => getComputedStyle(el).right") == "8px"
+        # Check the canonical selection control after entry animation completes.
+        # Both rectangles must be sampled in one layout frame.
+        library_card=page.locator("#assetGrid .library-media-card").first
+        library_card.evaluate("el => Promise.all(el.getAnimations().map(a => a.finished.catch(() => {})))")
+        expect(select_control).to_have_css("position", "absolute")
+        offsets=select_control.evaluate("""el => {
+            const control=el.getBoundingClientRect();
+            const card=el.closest('.library-media-card').getBoundingClientRect();
+            return {right:card.right-control.right,top:control.top-card.top};
+        }""")
+        assert abs(offsets["right"]-8)<4 and abs(offsets["top"]-8)<4, offsets
 
         # A single UI owner updates local controls and requests one canonical paginated result.
         with page.expect_response(lambda r: "/api/library/" in r.url and "search=pasta" in r.url and r.status==200):
