@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.routing import APIRoute
@@ -376,6 +376,28 @@ def advisor_message(
         return advisor.reply(db, context, profile_id, payload.message)
     except RuntimeError as exc:
         raise HTTPException(503, str(exc)) from exc
+
+
+@app.post("/api/workspaces/{workspace_id}/advisor/{profile_id}/stream")
+def advisor_message_stream(
+    workspace_id: str, profile_id: str, payload: AdvisorMessageRequest,
+    db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant),
+):
+    if workspace_id != context.workspace_id:
+        raise HTTPException(404, "Workspace not found")
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    workspace_scope.require_profile(db, context, profile_id)
+
+    def events():
+        try:
+            for event in advisor.stream_reply(db, context, profile_id, payload.message):
+                yield json.dumps(event, ensure_ascii=False) + "\n"
+        except Exception as exc:
+            detail = str(exc) if isinstance(exc, (RuntimeError, ValueError)) else "Model nie zakończył odpowiedzi. Sprawdź log Content OS."
+            yield json.dumps({"type": "error", "message": detail}, ensure_ascii=False) + "\n"
+
+    return StreamingResponse(events(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 @app.post("/api/workspaces/{workspace_id}/campaigns", response_model=CampaignOut, status_code=201)
