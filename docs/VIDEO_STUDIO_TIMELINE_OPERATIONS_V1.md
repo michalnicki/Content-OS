@@ -29,6 +29,10 @@ Supported operation shapes:
 - `move_clip`: `clip_id`, non-negative `start_frame`, and optional
   `target_track_id`. Cross-track moves require the same track type (`VIDEO` or
   `AUDIO`).
+- `delete_clip`: `clip_id`. Removes only that clip. Every other clip and caption
+  keeps its frame positions and ID.
+- `ripple_delete`: `clip_id`. Removes the clip's timeline interval globally and
+  shifts every later clip and caption left by the removed duration.
 
 Every accepted request increments `revision`. A stale revision returns HTTP 409.
 Invalid operation data/ranges return 422. Workspace/profile scoping and mutating
@@ -49,5 +53,18 @@ the existing source-duration tolerance before persistence.
 Clips on one VIDEO or AUDIO track may touch at a frame boundary but may not
 overlap. Split produces adjacent clips. Trim and move reject any resulting
 overlap, and a move between tracks must satisfy the same rule on its destination.
-There is no implicit ripple or neighbor adjustment. Any validation failure
-leaves the persisted document and revision unchanged.
+`delete_clip` never moves neighbors. `ripple_delete` uses the target clip's
+half-open interval `[start_frame, end_frame)` across every VIDEO, AUDIO, and
+CAPTION track. An element ending exactly at the interval start stays in place;
+one starting exactly at the interval end shifts to the interval start. Later
+clip durations, source ranges, IDs, and caption text/styles are preserved; both
+caption frame bounds shift together.
+
+For this first ripple implementation, no other clip or caption may intersect
+the removed interval, including on a different track or when it straddles an
+interval boundary. The operation is rejected atomically in those cases. It
+never trims, splits, or deletes other material to make the ripple fit. A
+successful operation is fully revalidated and persisted through the existing
+revision CAS. All timeline arithmetic stays in integer frames, including at
+rates such as 30000/1001. Any validation failure leaves the saved document and
+revision unchanged.

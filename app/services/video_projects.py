@@ -135,7 +135,22 @@ class MoveClip(BaseModel):
     target_track_id: str | None = Field(default=None, min_length=1, max_length=120)
 
 
-TimelineOperation = Annotated[SplitClip | TrimClip | MoveClip, Field(discriminator="op")]
+class DeleteClip(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    op: Literal["delete_clip"]
+    clip_id: str = Field(min_length=1, max_length=120)
+
+
+class RippleDelete(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    op: Literal["ripple_delete"]
+    clip_id: str = Field(min_length=1, max_length=120)
+
+
+TimelineOperation = Annotated[
+    SplitClip | TrimClip | MoveClip | DeleteClip | RippleDelete,
+    Field(discriminator="op"),
+]
 
 
 class ProjectOperationRequest(BaseModel):
@@ -274,11 +289,54 @@ def _validate_no_collisions(document: TimelineDocument) -> None:
                 raise ValueError(f"Clip collision on track '{track.id}'")
 
 
+def _overlaps(start_a: int, end_a: int, start_b: int, end_b: int) -> bool:
+    """Half-open frame ranges overlap only when each starts before the other ends."""
+    return start_a < end_b and start_b < end_a
+
+
 def _apply_operation(document: TimelineDocument, operation: TimelineOperation) -> None:
     track, clip = _find_clip(document, operation.clip_id)
     clip_end = clip.start_frame + clip.duration_frames
 
-    if isinstance(operation, SplitClip):
+    if isinstance(operation, DeleteClip):
+        track.clips.remove(clip)
+
+    elif isinstance(operation, RippleDelete):
+        delete_start = clip.start_frame
+        delete_end = clip_end
+        # The first version never crops, splits, or silently drops intersecting
+        # material. Inspect every track before mutating the in-memory document.
+        for candidate_track in document.tracks:
+            for candidate in candidate_track.clips:
+                if candidate.id == clip.id:
+                    continue
+                if _overlaps(
+                    candidate.start_frame,
+                    candidate.start_frame + candidate.duration_frames,
+                    delete_start,
+                    delete_end,
+                ):
+                    raise ValueError("ripple_delete overlaps another clip")
+            for caption in candidate_track.captions:
+                if _overlaps(caption.start_frame, caption.end_frame, delete_start, delete_end):
+                    raise ValueError("ripple_delete overlaps a caption")
+
+        track.clips.remove(clip)
+        for candidate_track in document.tracks:
+            candidate_track.clips = [
+                candidate.model_copy(update={"start_frame": candidate.start_frame - clip.duration_frames})
+                if candidate.start_frame >= delete_end else candidate
+                for candidate in candidate_track.clips
+            ]
+            candidate_track.captions = [
+                caption.model_copy(update={
+                    "start_frame": caption.start_frame - clip.duration_frames,
+                    "end_frame": caption.end_frame - clip.duration_frames,
+                }) if caption.start_frame >= delete_end else caption
+                for caption in candidate_track.captions
+            ]
+
+    elif isinstance(operation, SplitClip):
         if not clip.start_frame < operation.split_frame < clip_end:
             raise ValueError("split_frame must be inside the clip")
         existing_ids = {item.id for item in document.tracks}

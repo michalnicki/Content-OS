@@ -287,6 +287,14 @@ def video_asset(db,profile_id='p',media_type='video',content_hash='video'):
     db.add(row);db.commit();return row
 
 
+def create_video_project(db,ctx,key,document):
+    item=ContentItem(workspace_id='w',profile_id='p',item_key=key,title='Video item')
+    db.add(item);db.commit()
+    return video_projects.create(db,ctx,video_projects.ProjectCreate(
+        profile_id='p',content_item_id=item.id,title=key,
+        document=video_projects.TimelineDocument.model_validate(document)))
+
+
 def test_video_project_document_validation_and_durable_revision(setup):
     db,_,ctx=setup
     asset=video_asset(db)
@@ -393,6 +401,149 @@ def test_video_project_operations_reject_collisions_and_incompatible_tracks_atom
     assert json.loads(unchanged.document_json)==document.model_dump(mode='json')
 
 
+def test_video_project_delete_clip_preserves_all_other_positions_and_ids(setup):
+    db,_,ctx=setup
+    video=video_asset(db)
+    audio=video_asset(db,media_type='audio',content_hash='delete-audio')
+    document={
+        'tracks':[
+            {'id':'v1','type':'VIDEO','clips':[
+                {'id':'before','asset_id':video.id,'start_frame':0,'duration_frames':10,'source_in_us':0,'source_out_us':333333},
+                {'id':'remove-me','asset_id':video.id,'start_frame':10,'duration_frames':10,'source_in_us':0,'source_out_us':333333},
+                {'id':'after','asset_id':video.id,'start_frame':20,'duration_frames':10,'source_in_us':0,'source_out_us':333333}]},
+            {'id':'a1','type':'AUDIO','clips':[
+                {'id':'audio-later','asset_id':audio.id,'start_frame':30,'duration_frames':10,'source_in_us':0,'source_out_us':333333}]},
+            {'id':'captions','type':'CAPTION','captions':[
+                {'id':'caption-before','start_frame':0,'end_frame':10,'text':'Before'},
+                {'id':'caption-later','start_frame':20,'end_frame':30,'text':'Later'}]},
+        ]}
+    project=create_video_project(db,ctx,'delete-no-ripple',document)
+
+    project=video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+        revision=1,operation={'op':'delete_clip','clip_id':'remove-me'}))
+
+    result=video_projects.TimelineDocument.model_validate_json(project.document_json)
+    assert project.revision==2
+    assert [(clip.id,clip.start_frame) for clip in result.tracks[0].clips]==[('before',0),('after',20)]
+    assert [(clip.id,clip.start_frame) for clip in result.tracks[1].clips]==[('audio-later',30)]
+    assert [(caption.id,caption.start_frame,caption.end_frame) for caption in result.tracks[2].captions]==[
+        ('caption-before',0,10),('caption-later',20,30)]
+    assert 'remove-me' not in {clip.id for track in result.tracks for clip in track.clips}
+    assert {clip.id for track in result.tracks for clip in track.clips}=={'before','after','audio-later'}
+
+
+def test_video_project_ripple_delete_shifts_every_track_and_caption_by_integer_frames(setup):
+    db,_,ctx=setup
+    video=video_asset(db)
+    audio=video_asset(db,media_type='audio',content_hash='ripple-audio')
+    document={
+        'canvas':{'width':1080,'height':1920,'fps_num':30000,'fps_den':1001},
+        'tracks':[
+            {'id':'v1','type':'VIDEO','clips':[
+                {'id':'before','asset_id':video.id,'start_frame':0,'duration_frames':30,'source_in_us':0,'source_out_us':1001000},
+                {'id':'remove-me','asset_id':video.id,'start_frame':30,'duration_frames':30,'source_in_us':0,'source_out_us':1001000},
+                {'id':'at-boundary','asset_id':video.id,'start_frame':60,'duration_frames':30,'source_in_us':0,'source_out_us':1001000}]},
+            {'id':'v2','type':'VIDEO','clips':[
+                {'id':'later-video-track','asset_id':video.id,'start_frame':90,'duration_frames':30,'source_in_us':0,'source_out_us':1001000}]},
+            {'id':'a1','type':'AUDIO','clips':[
+                {'id':'later-audio','asset_id':audio.id,'start_frame':60,'duration_frames':30,'source_in_us':0,'source_out_us':1001000}]},
+            {'id':'captions','type':'CAPTION','captions':[
+                {'id':'caption-before','start_frame':0,'end_frame':30,'text':'Before'},
+                {'id':'caption-at-boundary','start_frame':60,'end_frame':90,'text':'Boundary'},
+                {'id':'caption-later','start_frame':90,'end_frame':120,'text':'Later'}]},
+        ]}
+    project=create_video_project(db,ctx,'global-ripple-ntsc',document)
+
+    project=video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+        revision=1,operation={'op':'ripple_delete','clip_id':'remove-me'}))
+
+    result=video_projects.TimelineDocument.model_validate_json(project.document_json)
+    assert project.revision==2
+    assert result.canvas.fps_num==30000 and result.canvas.fps_den==1001
+    assert [(clip.id,clip.start_frame,clip.duration_frames) for clip in result.tracks[0].clips]==[
+        ('before',0,30),('at-boundary',30,30)]
+    assert [(clip.id,clip.start_frame) for clip in result.tracks[1].clips]==[('later-video-track',60)]
+    assert [(clip.id,clip.start_frame) for clip in result.tracks[2].clips]==[('later-audio',30)]
+    assert [(caption.id,caption.start_frame,caption.end_frame) for caption in result.tracks[3].captions]==[
+        ('caption-before',0,30),('caption-at-boundary',30,60),('caption-later',60,90)]
+    assert 'remove-me' not in {clip.id for track in result.tracks for clip in track.clips}
+
+
+@pytest.mark.parametrize('overlap_kind',['video_clip','contained_video_clip','audio_clip','caption'])
+def test_video_project_ripple_delete_rejects_intersections_atomically(setup,overlap_kind):
+    db,_,ctx=setup
+    video=video_asset(db)
+    audio=video_asset(db,media_type='audio',content_hash=f'ripple-overlap-{overlap_kind}')
+    tracks=[
+        {'id':'v1','type':'VIDEO','clips':[
+            {'id':'remove-me','asset_id':video.id,'start_frame':30,'duration_frames':30,'source_in_us':0,'source_out_us':1000000}]},
+        {'id':'v2','type':'VIDEO','clips':[]},
+        {'id':'a1','type':'AUDIO','clips':[]},
+        {'id':'captions','type':'CAPTION','captions':[]},
+    ]
+    if overlap_kind=='video_clip':
+        tracks[1]['clips'].append({'id':'overlap','asset_id':video.id,'start_frame':45,'duration_frames':30,
+            'source_in_us':0,'source_out_us':1000000})
+    elif overlap_kind=='contained_video_clip':
+        tracks[1]['clips'].append({'id':'overlap','asset_id':video.id,'start_frame':35,'duration_frames':10,
+            'source_in_us':0,'source_out_us':333333})
+    elif overlap_kind=='audio_clip':
+        tracks[2]['clips'].append({'id':'overlap','asset_id':audio.id,'start_frame':20,'duration_frames':30,
+            'source_in_us':0,'source_out_us':1000000})
+    else:
+        tracks[3]['captions'].append({'id':'overlap-caption','start_frame':59,'end_frame':70,'text':'Overlap'})
+    document=video_projects.TimelineDocument.model_validate({'tracks':tracks})
+    item=ContentItem(workspace_id='w',profile_id='p',item_key=f'ripple-collision-{overlap_kind}',title='Timeline')
+    db.add(item);db.commit()
+    project=video_projects.create(db,ctx,video_projects.ProjectCreate(profile_id='p',
+        content_item_id=item.id,title='Collision case',document=document))
+    original=json.loads(project.document_json)
+
+    with pytest.raises(ValueError,match='ripple_delete overlaps'):
+        video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+            revision=1,operation={'op':'ripple_delete','clip_id':'remove-me'}))
+
+    db.expire_all()
+    unchanged=db.get(VideoProject,project.id)
+    assert unchanged.revision==1
+    assert json.loads(unchanged.document_json)==original
+
+
+@pytest.mark.parametrize('operation',['delete_clip','ripple_delete'])
+def test_video_project_delete_operations_reject_unknown_clip_without_persisting(setup,operation):
+    db,_,ctx=setup
+    asset=video_asset(db)
+    document=video_document(asset.id)
+    project=create_video_project(db,ctx,f'{operation}-unknown-id',document)
+    original=json.loads(project.document_json)
+
+    with pytest.raises(ValueError,match='exactly one clip'):
+        video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+            revision=1,operation={'op':operation,'clip_id':'missing'}))
+
+    db.expire_all()
+    unchanged=db.get(VideoProject,project.id)
+    assert unchanged.revision==1
+    assert json.loads(unchanged.document_json)==original
+
+
+def test_video_project_delete_operation_enforces_mutating_workspace_role(setup):
+    db,_,ctx=setup
+    asset=video_asset(db)
+    project=create_video_project(db,ctx,'delete-role-check',video_document(asset.id))
+    viewer=TenantContext(user_id=ctx.user_id,workspace_id=ctx.workspace_id,role='viewer')
+
+    with pytest.raises(TenantAccessDenied,match='role cannot perform'):
+        video_projects.execute_operation(db,viewer,project.id,video_projects.ProjectOperationRequest(
+            revision=1,operation={'op':'delete_clip','clip_id':'clip-1'}))
+
+    db.expire_all()
+    unchanged=db.get(VideoProject,project.id)
+    assert unchanged.revision==1
+    assert json.loads(unchanged.document_json)==video_projects.TimelineDocument.model_validate(
+        video_document(asset.id)).model_dump(mode='json')
+
+
 def test_video_project_split_rejects_track_id_collision_without_revision_change(setup):
     db,_,ctx=setup
     asset=video_asset(db)
@@ -481,7 +632,7 @@ def test_video_project_api_creation_read_update_and_tenant_isolation(setup,monke
                 'revision':2,'operation':{'op':'split_clip','clip_id':'clip-1','split_frame':15,'new_clip_id':'clip-2'}})
             assert operated.status_code==200 and operated.json()['revision']==3
             stale_operation=client.post(f'/api/video/projects/{project_id}/operations',json={
-                'revision':2,'operation':{'op':'move_clip','clip_id':'clip-1','start_frame':0}})
+                'revision':2,'operation':{'op':'delete_clip','clip_id':'clip-1'}})
             assert stale_operation.status_code==409
             invalid_operation=client.post(f'/api/video/projects/{project_id}/operations',json={
                 'revision':3,'operation':{'op':'trim_clip','clip_id':'clip-1','start_frame':0,'end_frame':0}})
