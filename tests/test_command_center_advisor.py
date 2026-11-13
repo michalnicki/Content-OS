@@ -168,3 +168,47 @@ def test_api_tenant_guard_and_no_run_creation(env, monkeypatch):
             assert db.scalar(select(func.count(ContentSession.id))) == 0
     finally:
         main.app.dependency_overrides.clear()
+
+
+def test_stream_reply_emits_real_steps_and_persists_only_after_completion(env, monkeypatch):
+    db, _, ctx, *_ = env
+    monkeypatch.setattr(advisor.copy_agent, "_cfg", lambda: {
+        "base_url": "http://127.0.0.1:1234/v1", "model": "local-planner"
+    })
+    def simulated_stream(instructions, messages):
+        assert messages[-1]["content"] == "Zaplanuj grudniowe posty"
+        yield {"type": "delta", "text": "Plan "}
+        yield {"type": "delta", "text": "na grudzień"}
+    monkeypatch.setattr(advisor, "_local_stream", simulated_stream)
+    stream = advisor.stream_reply(db, ctx, "p", "Zaplanuj grudniowe posty")
+    first = next(stream)
+    assert first["stage"] == "context"
+    assert db.scalar(select(func.count(ChatMessage.id))) == 0
+    events = [first, *stream]
+    assert [x["type"] for x in events] == [
+        "status", "status", "delta", "delta", "status", "complete"
+    ]
+    assert events[-1]["content"] == "Plan na grudzień"
+    assert [x.role for x in advisor.history(db, ctx, "p")] == ["user", "assistant"]
+    assert db.scalar(select(func.count(ContentSession.id))) == 0
+    assert db.scalar(select(func.count(PublicationAttempt.id))) == 0
+
+
+def test_stream_reply_failed_model_does_not_persist_partial_chat(env, monkeypatch):
+    import pytest
+    db, _, ctx, *_ = env
+    monkeypatch.setattr(advisor.copy_agent, "_cfg", lambda: {
+        "base_url": "http://127.0.0.1:1234/v1", "model": "local-planner"
+    })
+    def partial_stream(instructions, messages):
+        yield {"type": "delta", "text": "Fragment"}
+        raise RuntimeError("Model offline")
+    monkeypatch.setattr(advisor, "_local_stream", partial_stream)
+    stream = advisor.stream_reply(db, ctx, "p", "Zaplanuj grudzień")
+    assert next(stream)["type"] == "status"
+    assert next(stream)["type"] == "status"
+    assert next(stream)["text"] == "Fragment"
+    with pytest.raises(RuntimeError, match="Model offline"):
+        next(stream)
+    assert db.scalar(select(func.count(ChatMessage.id))) == 0
+    assert db.scalar(select(func.count(ContentSession.id))) == 0
