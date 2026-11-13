@@ -204,9 +204,65 @@
       catch(error){window.showError(error,{title:t('controlError'),context:'Command Center'});button.disabled=false;}
     }
   });
-  const activate=()=>{clearTimeout(timer);if(active())refresh();};
+  // Advisory chat and Content Run are intentionally separate write boundaries.
+  let advisorKey='',advisorBusy=false;
+  const advisorThread=$('ccAdvisorHistory');
+  const advisorStatus=$('ccAdvisorStatus');
+  function displayAdvisorMessage(message){
+    const element=document.createElement('article');
+    element.className='cc-advisor-message '+(message.role==='user'?'cc-advisor-user':'cc-advisor-assistant');
+    const who=document.createElement('strong');
+    who.textContent=message.role==='user'?'Ty':'Content OS Advisor';
+    const content=document.createElement('p');
+    content.textContent=message.content;
+    element.append(who,content);
+    advisorThread.appendChild(element);
+  }
+  async function loadAdvisor(){
+    const profile=c()?.state.profileId,space=c()?.state.workspaceId;
+    if(!active()||!profile||!space)return;
+    const key=space+':'+profile;
+    if(key===advisorKey)return;
+    advisorKey=key;
+    advisorThread.replaceChildren();
+    advisorStatus.textContent='Wczytywanie rozmowy…';
+    try{
+      const history=await c().api('/api/workspaces/'+encodeURIComponent(space)+'/advisor/'+encodeURIComponent(profile));
+      if(advisorKey!==key)return;
+      history.forEach(displayAdvisorMessage);
+      advisorStatus.textContent=history.length?'':'Opisz swój cel albo poproś o ocenę koncepcji. Nie musisz znać gotowego rozwiązania.';
+    }catch(error){
+      if(advisorKey!==key)return;
+      advisorKey='';
+      advisorStatus.textContent='Nie udało się wczytać rozmowy. Spróbuj ponownie po zmianie widoku.';
+    }
+  }
+  $('ccAdvisorForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const profile=c()?.state.profileId,space=c()?.state.workspaceId;
+    const text=$('ccAdvisorInput').value.trim();
+    if(advisorBusy||!text||!profile||!space)return;
+    const key=space+':'+profile;
+    advisorBusy=true;$('ccAdvisorSend').disabled=true;
+    advisorStatus.textContent='Analizuję pomysł i sprawdzam założenia…';
+    try{
+      const result=await c().api('/api/workspaces/'+encodeURIComponent(space)+'/advisor/'+encodeURIComponent(profile),{
+        method:'POST',body:JSON.stringify({message:text})
+      });
+      if(key!==c()?.state.workspaceId+':'+c()?.state.profileId)return;
+      displayAdvisorMessage(result.user_message);
+      displayAdvisorMessage(result.assistant_message);
+      advisorThread.scrollTop=advisorThread.scrollHeight;
+      $('ccAdvisorInput').value='';
+      advisorStatus.textContent=result.warnings?.length?'Wykryto istotne ostrzeżenie. Przeczytaj odpowiedź przed dalszym działaniem.':'Rozmowa jest zapisana. Nie uruchomiono produkcji.';
+    }catch(error){
+      advisorStatus.textContent='Nie udało się uzyskać odpowiedzi. Nie uruchomiono produkcji ani publikacji.';
+    }finally{advisorBusy=false;$('ccAdvisorSend').disabled=false;}
+  });
+  $('profileSelect')?.addEventListener('change',()=>{advisorKey='';if(active())loadAdvisor();});
+  const activate=()=>{clearTimeout(timer);if(active()){refresh();loadAdvisor();}};
   window.addEventListener('contentos:viewchange',activate);
-  window.addEventListener('contentos:workspacechange',()=>{if(c().state.workspaceId!==workspace){data=null;}activate();});
+  window.addEventListener('contentos:workspacechange',()=>{if(c().state.workspaceId!==workspace){data=null;advisorKey='';}activate();});
   document.addEventListener('visibilitychange',activate);
   window.addEventListener('contentos:localechange',()=>{translate();if(data)render();});
   translate();activate();
