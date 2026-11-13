@@ -133,7 +133,7 @@ with SessionLocal() as db:
         advisor_fail[0]=False;expected_failure[0]=False
         page.unroute('**/advisor/**',fake_advisor)
         page.screenshot(path=f'artifacts/command-advisor-{width}.png',full_page=True)
-        expect(page.locator('#commandView .cc-heading')).to_be_visible()
+        expect(page.locator('#commandView .cc-heading')).to_be_hidden()
         expect(page.locator('#commandView .cc-prompt-box')).to_be_visible()
         expect(page.locator('#commandView .cc-quick-buttons')).to_have_count(1)
         expect(page.locator('#commandView #commandTitle')).to_contain_text('Co chcesz stworzyć?')
