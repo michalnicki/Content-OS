@@ -388,8 +388,10 @@ def stream_reply(db: Session, context, profile_id: str, message: str, thread_id:
             if event["type"] == "usage":
                 usage = {"input_tokens": event.get("input_tokens"),
                          "output_tokens": event.get("output_tokens")}
-            else:
+            elif event["type"] == "delta":
                 pieces.append(event["text"])
+                yield event
+            elif event["type"] == "status":
                 yield event
     else:
         answer, usage, model = _generate_advice(instructions, messages)
