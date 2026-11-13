@@ -8,22 +8,6 @@ select option{
   color:var(--text-primary);
 }
 
-/* Library source badge must never collide with batch-select control. */
-.library-media-card .media-select{
-  top:8px!important;
-  right:8px!important;
-  left:auto!important;
-  bottom:auto!important;
-}
-.library-media-card .library-source-badge{
-  left:8px;
-  right:auto;
-  max-width:calc(100% - 52px);
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
-}
-
 /* Sliding segmented-control indicator. */
 .ui-segmented-enhanced{
   position:relative!important;
@@ -57,20 +41,6 @@ select option{
 }
 
 /* Content movement without distracting perpetual motion. */
-.library-media-card{
-  will-change:transform;
-  transition:transform .24s cubic-bezier(.2,.72,.2,1),border-color .2s ease,box-shadow .24s ease!important;
-}
-.library-media-card:hover{
-  transform:translateY(-4px) scale(1.008)!important;
-  box-shadow:0 16px 38px rgba(0,0,0,.2);
-}
-.library-media-card:hover .library-media-visual img{
-  transform:scale(1.035);
-}
-.library-media-visual img{
-  transition:transform .42s cubic-bezier(.2,.72,.2,1),filter .25s ease;
-}
 .library-media-card.ui-library-load-in{
   animation:uiLibraryLoadIn .34s cubic-bezier(.2,.72,.2,1) both;
   animation-delay:var(--ui-load-delay,0ms);
