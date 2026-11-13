@@ -793,25 +793,7 @@ body.error-dialog-open{overflow:hidden}
 .library-main-toolbar>strong{font-size:12px}
 .library-main-toolbar .library-first-actions{margin:0}
 .library-v2-grid.grid-view{display:grid;grid-template-columns:repeat(var(--library-columns,2),minmax(0,1fr));gap:10px}
-.library-media-card{position:relative;border:1px solid #292f36;background:#11161b;border-radius:13px;overflow:hidden;transition:border-color .15s,transform .15s}
-.library-media-card:hover{border-color:#46515d;transform:translateY(-1px)}
-.library-media-card.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-border)}
-.library-media-card.selected{box-shadow:inset 0 0 0 2px var(--accent)}
-.library-media-open{display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
-.library-media-visual{position:relative;aspect-ratio:16/10;background:#090c0f;overflow:hidden}
-.library-media-visual img{width:100%;height:100%;object-fit:cover;display:block}
-.library-source-badge{position:absolute;left:8px;top:8px;padding:4px 7px;border-radius:999px;background:rgba(7,10,13,.72);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.15);font-size:8px;font-weight:800;letter-spacing:.04em}
 .library-source-badge.drive{color:#d7e5ff}.library-source-badge.generated{color:#ffd7b9}.library-source-badge.mine{color:#dce3ea}
-.library-media-card .media-type-badge{position:absolute;left:8px;bottom:8px}
-.library-media-meta{display:grid;gap:4px;padding:9px 10px 11px}
-.library-media-meta strong{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.library-media-meta span{font-size:8px;color:#7e8a96}
-.library-media-card .media-select{top:8px;right:8px}
-.library-v2-grid.list-view{display:grid;grid-template-columns:1fr;gap:7px}
-.library-v2-grid.list-view .library-media-card{min-height:78px}
-.library-v2-grid.list-view .library-media-open{display:grid;grid-template-columns:110px minmax(0,1fr)}
-.library-v2-grid.list-view .library-media-visual{aspect-ratio:auto;height:78px}
-.library-v2-grid.list-view .library-media-meta{align-content:center}
 .library-detail-pane{position:sticky;top:14px;min-height:620px;border:1px solid #2b323a;border-radius:14px;background:#11161b;overflow:hidden}
 .library-detail-empty{min-height:620px;display:grid;place-items:center;align-content:center;gap:8px;text-align:center;padding:30px;color:#77838f}
 .library-detail-empty>span{font-size:34px}
