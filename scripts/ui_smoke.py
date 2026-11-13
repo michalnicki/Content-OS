@@ -205,6 +205,14 @@ with SessionLocal() as db:
         expect(page.locator("#assetGrid")).to_have_class(re.compile(r"\bgrid-view\b"))
         assert_rendered_image(page, "#assetGrid img")
         assert page.locator("#assetGrid .library-media-card").count() <= 60
+        # Library owns selection positioning; legacy left/bottom CSS must not leak.
+        select_control=page.locator("#assetGrid .library-media-card .media-select").first
+        card_box=page.locator("#assetGrid .library-media-card").first.bounding_box()
+        control_box=select_control.bounding_box()
+        assert card_box and control_box
+        assert abs((card_box["x"]+card_box["width"])-(control_box["x"]+control_box["width"])-8)<4
+        assert abs(control_box["y"]-card_box["y"]-8)<4
+
         # A single UI owner updates local controls and requests one canonical paginated result.
         with page.expect_response(lambda r: "/api/library/" in r.url and "search=pasta" in r.url and r.status==200):
             page.locator("#librarySearchInput").fill("pasta")
