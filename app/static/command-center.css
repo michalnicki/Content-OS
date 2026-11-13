@@ -4,7 +4,8 @@
   color:var(--text-primary);
 }
 #commandView .cc-conversation{
-  width:min(100%,58rem);margin-inline:auto;min-height:min(70vh,46rem);
+  width:min(100%,58rem);margin-inline:auto;
+  min-height:max(25rem,calc(100dvh - 13rem));
   display:flex;flex-direction:column;justify-content:center;
 }
 #commandView .cc-heading{text-align:center;margin:2rem auto 1.65rem}
@@ -323,7 +324,7 @@
 @media(max-width:600px){
   /* The fixed mobile navigation must not cover the final chat actions. */
   #commandView{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
-  #commandView .cc-conversation{min-height:0;justify-content:flex-start}
+  #commandView .cc-conversation{min-height:max(22rem,calc(100dvh - 15rem));justify-content:center}
   #commandView .cc-heading{margin:.5rem auto 1rem}
   #commandView .cc-heading h2{font-size:2rem}
   #commandView .cc-prompt-box{padding:1rem}
