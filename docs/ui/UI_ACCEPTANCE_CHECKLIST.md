@@ -39,7 +39,9 @@ The UI rewrite is not visually complete until the final convergence round verifi
 - [ ] Initial hierarchy is prompt-first.
 - [ ] Context controls do not dominate the prompt.
 - [ ] Active run/progress is real persisted state.
-- [ ] Results can transition into a canvas/workspace pattern.
+- [ ] Conversation remains the dominant screen with and without active runs; results/progress canvas lives in Production / Content Run.
+- [ ] No workspace, continuation, diagnostics or run dashboard sections inside Command Center.
+- [ ] Quick prompts prefill the conversation, not production; a separate explicit control opens Content Run.
 - [ ] No fake KPI dashboard.
 
 ### Library
