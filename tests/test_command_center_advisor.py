@@ -12,6 +12,7 @@ from test_multi_profile_orchestration import env
 
 
 def _mock_provider(monkeypatch):
+    monkeypatch.setattr(advisor.copy_agent, "_cfg", lambda: {"base_url": "", "model": ""})
     monkeypatch.setattr(advisor, "api_status", lambda: {"connected": True, "model": "test-advisor"})
     seen = []
     def llm(*, instructions, messages):
@@ -124,9 +125,10 @@ def test_history_is_isolated_by_actor_profile_and_channel(env, monkeypatch):
 
 def test_model_missing_does_not_store_messages(env, monkeypatch):
     db, _, ctx, *_ = env
+    monkeypatch.setattr(advisor.copy_agent, "_cfg", lambda: {"base_url": "", "model": ""})
     monkeypatch.setattr(advisor, "api_status", lambda: {"connected": False, "model": "missing"})
     import pytest
-    with pytest.raises(RuntimeError, match="nie jest skonfigurowany"):
+    with pytest.raises(RuntimeError, match="Nie skonfigurowano modelu rozmowy"):
         advisor.reply(db, ctx, "p", "Co powinniśmy stworzyć?")
     assert db.scalar(select(func.count(ChatMessage.id))) == 0
 
