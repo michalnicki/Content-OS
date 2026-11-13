@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select, update as sql_update
@@ -111,6 +111,39 @@ class ProjectUpdate(BaseModel):
     document: TimelineDocument
 
 
+class SplitClip(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    op: Literal["split_clip"]
+    clip_id: str = Field(min_length=1, max_length=120)
+    split_frame: int = Field(ge=1)
+    new_clip_id: str = Field(min_length=1, max_length=120)
+
+
+class TrimClip(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    op: Literal["trim_clip"]
+    clip_id: str = Field(min_length=1, max_length=120)
+    start_frame: int = Field(ge=0)
+    end_frame: int = Field(gt=0)
+
+
+class MoveClip(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    op: Literal["move_clip"]
+    clip_id: str = Field(min_length=1, max_length=120)
+    start_frame: int = Field(ge=0)
+    target_track_id: str | None = Field(default=None, min_length=1, max_length=120)
+
+
+TimelineOperation = Annotated[SplitClip | TrimClip | MoveClip, Field(discriminator="op")]
+
+
+class ProjectOperationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: int = Field(ge=1)
+    operation: TimelineOperation
+
+
 class ProjectConflict(Exception):
     """The caller's project revision is no longer current."""
 
@@ -205,6 +238,119 @@ def update(db: Session, context: TenantContext, project_id: int, request: Projec
     ).values(
         title=request.title.strip(),
         document_json=request.document.model_dump_json(),
+        revision=VideoProject.revision + 1,
+        updated_at=datetime.utcnow(),
+    ))
+    if result.rowcount != 1:
+        db.rollback()
+        raise ProjectConflict("VideoProject changed; reload and retry with the current revision")
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def _frames_to_us(frames: int, document: TimelineDocument) -> int:
+    """Round frame time to the nearest source microsecond using the project FPS."""
+    numerator = frames * 1_000_000 * document.canvas.fps_den
+    denominator = document.canvas.fps_num
+    return (numerator + denominator // 2) // denominator
+
+
+def _find_clip(document: TimelineDocument, clip_id: str) -> tuple[Track, Clip]:
+    matches = [(track, clip) for track in document.tracks for clip in track.clips if clip.id == clip_id]
+    if len(matches) != 1:
+        raise ValueError("clip_id must identify exactly one clip")
+    return matches[0]
+
+
+def _validate_no_collisions(document: TimelineDocument) -> None:
+    """Clips on one track may touch but may not overlap; edits never ripple neighbors."""
+    for track in document.tracks:
+        if track.type == "CAPTION":
+            continue
+        ordered = sorted(track.clips, key=lambda clip: (clip.start_frame, clip.id))
+        for left, right in zip(ordered, ordered[1:]):
+            if right.start_frame < left.start_frame + left.duration_frames:
+                raise ValueError(f"Clip collision on track '{track.id}'")
+
+
+def _apply_operation(document: TimelineDocument, operation: TimelineOperation) -> None:
+    track, clip = _find_clip(document, operation.clip_id)
+    clip_end = clip.start_frame + clip.duration_frames
+
+    if isinstance(operation, SplitClip):
+        if not clip.start_frame < operation.split_frame < clip_end:
+            raise ValueError("split_frame must be inside the clip")
+        if any(item.id == operation.new_clip_id for item in document.tracks for item in [*item.clips, *item.captions]):
+            raise ValueError("new_clip_id must be unique within the project")
+        left_frames = operation.split_frame - clip.start_frame
+        source_split = clip.source_in_us + _frames_to_us(left_frames, document)
+        if not clip.source_in_us < source_split < clip.source_out_us:
+            raise ValueError("split_frame produces an invalid source range")
+        original = clip.model_copy(update={
+            "duration_frames": left_frames,
+            "source_out_us": source_split,
+        })
+        second = clip.model_copy(update={
+            "id": operation.new_clip_id,
+            "start_frame": operation.split_frame,
+            "duration_frames": clip_end - operation.split_frame,
+            "source_in_us": source_split,
+        })
+        track.clips[track.clips.index(clip)] = original
+        track.clips.append(second)
+
+    elif isinstance(operation, TrimClip):
+        if not clip.start_frame <= operation.start_frame < operation.end_frame <= clip_end:
+            raise ValueError("trim range must be non-empty and inside the clip")
+        if operation.start_frame == clip.start_frame and operation.end_frame == clip_end:
+            raise ValueError("trim_clip must change the clip range")
+        source_in = clip.source_in_us + _frames_to_us(operation.start_frame - clip.start_frame, document)
+        source_out = clip.source_out_us - _frames_to_us(clip_end - operation.end_frame, document)
+        if source_out <= source_in:
+            raise ValueError("trim produces an invalid source range")
+        trimmed = clip.model_copy(update={
+            "start_frame": operation.start_frame,
+            "duration_frames": operation.end_frame - operation.start_frame,
+            "source_in_us": source_in,
+            "source_out_us": source_out,
+        })
+        track.clips[track.clips.index(clip)] = trimmed
+
+    elif isinstance(operation, MoveClip):
+        target = track
+        if operation.target_track_id is not None:
+            matches = [candidate for candidate in document.tracks if candidate.id == operation.target_track_id]
+            if len(matches) != 1:
+                raise ValueError("target_track_id must identify exactly one track")
+            target = matches[0]
+        if target.type != track.type or target.type not in {"VIDEO", "AUDIO"}:
+            raise ValueError("move_clip requires a compatible VIDEO or AUDIO track")
+        moved = clip.model_copy(update={"start_frame": operation.start_frame})
+        track.clips.remove(clip)
+        target.clips.append(moved)
+
+    _validate_no_collisions(document)
+
+
+def execute_operation(
+    db: Session,
+    context: TenantContext,
+    project_id: int,
+    request: ProjectOperationRequest,
+) -> VideoProject:
+    """Validate and apply one deterministic operation with the project's revision CAS."""
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    row = _get(db, context, project_id)
+    document = TimelineDocument.model_validate(json.loads(row.document_json))
+    _apply_operation(document, request.operation)
+    _validate_assets(db, row.profile_id, document)
+    result = db.execute(sql_update(VideoProject).where(
+        VideoProject.id == row.id,
+        VideoProject.workspace_id == context.workspace_id,
+        VideoProject.revision == request.revision,
+    ).values(
+        document_json=document.model_dump_json(),
         revision=VideoProject.revision + 1,
         updated_at=datetime.utcnow(),
     ))

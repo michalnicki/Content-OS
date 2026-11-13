@@ -2191,6 +2191,11 @@ def update_video_project(project_id:int,payload:video_projects.ProjectUpdate,db:
     return video_project_call(db,lambda:video_projects.update(db,context,project_id,payload))
 
 
+@app.post("/api/video/projects/{project_id}/operations")
+def operate_video_project(project_id:int,payload:video_projects.ProjectOperationRequest,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return video_project_call(db,lambda:video_projects.execute_operation(db,context,project_id,payload))
+
+
 @app.get('/api/profile-relationships')
 def list_profile_relationships(db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
     from .models import ProfileRelationship

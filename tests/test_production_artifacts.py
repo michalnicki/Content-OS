@@ -333,6 +333,66 @@ def test_video_project_rejects_invalid_timeline_and_foreign_assets(setup):
             title='Bad duration',document=video_projects.TimelineDocument.model_validate(bad_duration)))
 
 
+def test_video_project_operations_are_frame_exact_for_ntsc_and_keep_identity(setup):
+    db,_,ctx=setup
+    asset=video_asset(db)
+    item=ContentItem(workspace_id='w',profile_id='p',item_key='video-ops-ntsc',title='Video item')
+    db.add(item);db.commit()
+    document=video_projects.TimelineDocument.model_validate({
+        'canvas':{'width':1080,'height':1920,'fps_num':30000,'fps_den':1001},
+        'tracks':[
+            {'id':'v1','type':'VIDEO','clips':[{'id':'original','asset_id':asset.id,'start_frame':0,
+                'duration_frames':60,'source_in_us':0,'source_out_us':2_002_000}]},
+            {'id':'v2','type':'VIDEO'}, {'id':'a1','type':'AUDIO'}],
+    })
+    project=video_projects.create(db,ctx,video_projects.ProjectCreate(profile_id='p',content_item_id=item.id,
+        title='NTSC edit',document=document))
+    project=video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+        revision=1,operation={'op':'split_clip','clip_id':'original','split_frame':30,'new_clip_id':'split'}))
+    assert project.revision==2
+    first,second=video_projects.TimelineDocument.model_validate_json(project.document_json).tracks[0].clips
+    assert first.id=='original' and second.id=='split'
+    assert (first.duration_frames,second.start_frame,second.duration_frames)==(30,30,30)
+    assert first.source_out_us==second.source_in_us==1_001_000
+
+    project=video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+        revision=2,operation={'op':'move_clip','clip_id':'split','start_frame':30,'target_track_id':'v2'}))
+    project=video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+        revision=3,operation={'op':'trim_clip','clip_id':'split','start_frame':35,'end_frame':55}))
+    result=video_projects.TimelineDocument.model_validate_json(project.document_json)
+    trimmed=result.tracks[1].clips[0]
+    assert project.revision==4 and trimmed.id=='split'
+    assert (trimmed.start_frame,trimmed.duration_frames)==(35,20)
+    assert 0 < trimmed.source_in_us < trimmed.source_out_us < 2_002_000
+    video_projects._validate_assets(db,'p',result)
+
+
+def test_video_project_operations_reject_collisions_and_incompatible_tracks_atomically(setup):
+    db,_,ctx=setup
+    asset=video_asset(db)
+    item=ContentItem(workspace_id='w',profile_id='p',item_key='video-ops-collision',title='Video item')
+    db.add(item);db.commit()
+    document=video_projects.TimelineDocument.model_validate({
+        'tracks':[
+            {'id':'v1','type':'VIDEO','clips':[
+                {'id':'one','asset_id':asset.id,'start_frame':0,'duration_frames':30,'source_in_us':0,'source_out_us':1_000_000},
+                {'id':'two','asset_id':asset.id,'start_frame':60,'duration_frames':30,'source_in_us':0,'source_out_us':1_000_000}]},
+            {'id':'v2','type':'VIDEO'}, {'id':'a1','type':'AUDIO'}],
+    })
+    project=video_projects.create(db,ctx,video_projects.ProjectCreate(profile_id='p',content_item_id=item.id,
+        title='No ripple',document=document))
+    with pytest.raises(ValueError,match='collision'):
+        video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+            revision=1,operation={'op':'move_clip','clip_id':'two','start_frame':20}))
+    with pytest.raises(ValueError,match='compatible'):
+        video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+            revision=1,operation={'op':'move_clip','clip_id':'one','start_frame':0,'target_track_id':'a1'}))
+    db.expire_all()
+    unchanged=db.get(VideoProject,project.id)
+    assert unchanged.revision==1
+    assert json.loads(unchanged.document_json)==document.model_dump(mode='json')
+
+
 def test_video_project_api_creation_read_update_and_tenant_isolation(setup,monkeypatch):
     from fastapi.testclient import TestClient
     from app import main
@@ -376,6 +436,19 @@ def test_video_project_api_creation_read_update_and_tenant_isolation(setup,monke
             denied_update=client.put(f'/api/video/projects/{foreign_project_id}',json={
                 'revision':1,'title':'Unauthorized','document':video_document()})
             assert denied_update.status_code==404
+            operated=client.post(f'/api/video/projects/{project_id}/operations',json={
+                'revision':2,'operation':{'op':'split_clip','clip_id':'clip-1','split_frame':15,'new_clip_id':'clip-2'}})
+            assert operated.status_code==200 and operated.json()['revision']==3
+            stale_operation=client.post(f'/api/video/projects/{project_id}/operations',json={
+                'revision':2,'operation':{'op':'move_clip','clip_id':'clip-1','start_frame':0}})
+            assert stale_operation.status_code==409
+            invalid_operation=client.post(f'/api/video/projects/{project_id}/operations',json={
+                'revision':3,'operation':{'op':'trim_clip','clip_id':'clip-1','start_frame':0,'end_frame':0}})
+            assert invalid_operation.status_code==422
+            assert client.get(f'/api/video/projects/{project_id}').json()['revision']==3
+            denied_operation=client.post(f'/api/video/projects/{foreign_project_id}/operations',json={
+                'revision':1,'operation':{'op':'split_clip','clip_id':'clip-1','split_frame':10,'new_clip_id':'split'}})
+            assert denied_operation.status_code==404
             foreign=client.post('/api/video/projects',json={**payload,'profile_id':'other',
                 'content_item_id':foreign_item.id})
             assert foreign.status_code==404
