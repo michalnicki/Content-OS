@@ -393,6 +393,47 @@ def test_video_project_operations_reject_collisions_and_incompatible_tracks_atom
     assert json.loads(unchanged.document_json)==document.model_dump(mode='json')
 
 
+def test_video_project_split_rejects_track_id_collision_without_revision_change(setup):
+    db,_,ctx=setup
+    asset=video_asset(db)
+    item=ContentItem(workspace_id='w',profile_id='p',item_key='video-ops-track-id',title='Video item')
+    db.add(item);db.commit()
+    document=video_projects.TimelineDocument.model_validate(video_document(asset.id))
+    project=video_projects.create(db,ctx,video_projects.ProjectCreate(profile_id='p',content_item_id=item.id,
+        title='Track ID collision',document=document))
+    with pytest.raises(ValueError,match='unique'):
+        video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+            revision=1,operation={'op':'split_clip','clip_id':'clip-1','split_frame':15,'new_clip_id':'audio'}))
+    db.expire_all()
+    unchanged=db.get(VideoProject,project.id)
+    assert unchanged.revision==1
+    assert json.loads(unchanged.document_json)==document.model_dump(mode='json')
+
+
+def test_video_project_revalidates_full_document_before_revision_cas(setup,monkeypatch):
+    from pydantic import ValidationError
+    db,_,ctx=setup
+    asset=video_asset(db)
+    item=ContentItem(workspace_id='w',profile_id='p',item_key='video-ops-invalid-result',title='Video item')
+    db.add(item);db.commit()
+    document=video_projects.TimelineDocument.model_validate(video_document(asset.id))
+    project=video_projects.create(db,ctx,video_projects.ProjectCreate(profile_id='p',content_item_id=item.id,
+        title='Invalid operation result',document=document))
+    apply=video_projects._apply_operation
+    def apply_invalid_document(candidate,operation):
+        apply(candidate,operation)
+        clip=candidate.tracks[0].clips[0]
+        candidate.tracks[0].clips[0]=clip.model_copy(update={'duration_frames':0})
+    monkeypatch.setattr(video_projects,'_apply_operation',apply_invalid_document)
+    with pytest.raises(ValidationError,match='greater than 0'):
+        video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+            revision=1,operation={'op':'split_clip','clip_id':'clip-1','split_frame':15,'new_clip_id':'clip-2'}))
+    db.expire_all()
+    unchanged=db.get(VideoProject,project.id)
+    assert unchanged.revision==1
+    assert json.loads(unchanged.document_json)==document.model_dump(mode='json')
+
+
 def test_video_project_api_creation_read_update_and_tenant_isolation(setup,monkeypatch):
     from fastapi.testclient import TestClient
     from app import main

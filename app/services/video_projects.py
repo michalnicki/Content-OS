@@ -281,7 +281,10 @@ def _apply_operation(document: TimelineDocument, operation: TimelineOperation) -
     if isinstance(operation, SplitClip):
         if not clip.start_frame < operation.split_frame < clip_end:
             raise ValueError("split_frame must be inside the clip")
-        if any(item.id == operation.new_clip_id for item in document.tracks for item in [*item.clips, *item.captions]):
+        existing_ids = {item.id for item in document.tracks}
+        existing_ids.update(clip.id for item in document.tracks for clip in item.clips)
+        existing_ids.update(caption.id for item in document.tracks for caption in item.captions)
+        if operation.new_clip_id in existing_ids:
             raise ValueError("new_clip_id must be unique within the project")
         left_frames = operation.split_frame - clip.start_frame
         source_split = clip.source_in_us + _frames_to_us(left_frames, document)
@@ -344,6 +347,10 @@ def execute_operation(
     row = _get(db, context, project_id)
     document = TimelineDocument.model_validate(json.loads(row.document_json))
     _apply_operation(document, request.operation)
+    # model_copy(update=...) is intentionally used by the editing primitives, but it
+    # skips Pydantic validation. Re-validate the complete serialized document before
+    # asset checks or the revision CAS so no invalid nested model can be persisted.
+    document = TimelineDocument.model_validate(document.model_dump(mode="python"))
     _validate_assets(db, row.profile_id, document)
     result = db.execute(sql_update(VideoProject).where(
         VideoProject.id == row.id,
