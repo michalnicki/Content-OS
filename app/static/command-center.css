@@ -330,6 +330,8 @@
   #commandView .cc-heading h2{font-size:2rem}
   #commandView .cc-prompt-box{padding:1rem}
   #commandView #ccAdvisorInput{min-height:6.25rem}
+  #commandView .cc-chat-next{order:1;margin:.85rem auto}
+  #commandView .cc-quick-starts{order:2;margin:.15rem auto 0}
   #commandView .cc-advisor-foot{align-items:stretch;flex-direction:column}
   #commandView #ccAdvisorSend{width:100%;min-height:2.75rem}
   #commandView.cc-has-messages .cc-conversation{min-height:0;justify-content:flex-start}
