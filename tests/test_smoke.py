@@ -91,6 +91,11 @@ def test_frontend_product_shell_regressions():
     library_css=(root/"app"/"static"/"library.css").read_text(encoding="utf-8")
     interactions=(root/"app"/"static"/"ui-interactions.css").read_text(encoding="utf-8")
     assert ".library-v2-grid.list-view" not in styles
+    assert ".library-hero{" not in styles
+    assert ".library-tabs{" not in styles
+    assert ".library-workspace{" not in styles
+    assert ".media-card-visual{" not in styles
+
     assert ".library-media-card:hover{" not in styles
     assert ".library-media-card:hover{" not in interactions
     assert ".library-media-card .media-select{" not in interactions
