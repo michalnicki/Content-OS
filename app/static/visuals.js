@@ -84,7 +84,14 @@ async function loadCalendarRange(){
   }
   if(calendarMode==='month') state.calendarMonth=months[0];
   const payloads=await Promise.all(months.map(month=>api('/api/calendar/'+state.profileId+'?month='+encodeURIComponent(month))));
-  calendarRangeItems=payloads.flatMap(x=>x.items||[]);
+  // Adjacent month API windows overlap. Keep each persisted item only once.
+  const seenCalendarItems=new Set();
+  calendarRangeItems=payloads.flatMap(x=>x.items||[]).filter(item=>{
+    const key=String(item.kind)+':'+String(item.id);
+    if(seenCalendarItems.has(key))return false;
+    seenCalendarItems.add(key);
+    return true;
+  });
   if(payloads[0])state.calendar=payloads[0];
   window.renderVisualCalendar?.();
 }
@@ -174,7 +181,7 @@ window.renderVisualCalendar=function(){
       html+='<section class="calendar-fortnight-day '+(key===today?'today':'')+'" data-date="'+key+'"><header><span>'+new Intl.DateTimeFormat('pl-PL',{weekday:'short'}).format(d)+'</span><strong>'+d.getDate()+'</strong></header>'+
         '<div class="calendar-fortnight-items">'+
           (items.length?items.slice(0,2).map(x=>renderCalendarItem(x,false)).join(''):'<button class="calendar-add-slot" type="button" onclick="window.openPostComposer?.({scheduledFor:\''+defaultComposerTime(key)+'\'})">+ Zaplanuj</button>')+
-          (items.length>2?'<small class="calendar-more">+'+(items.length-2)+' więcej</small>':'')+
+          (items.length>2?'<details class="calendar-more-details"><summary>+'+(items.length-2)+' więcej zaplanowanych</summary><div class="calendar-extra-items">'+items.slice(2).map(x=>renderCalendarItem(x,false)).join('')+'</div></details>':'')+
         '</div></section>';
     }
     html+='</div>';
@@ -188,7 +195,7 @@ window.renderVisualCalendar=function(){
     for(let d=new Date(gridStart);d<gridEnd;d.setDate(d.getDate()+1)){
       const key=localDateKey(d),outside=d.getMonth()!==monthStart.getMonth(),items=byDay[key]||[];
       html+='<div class="calendar-day '+(outside?'outside ':'')+(key===today?'today':'')+'" data-date="'+key+'"><div class="calendar-day-number">'+d.getDate()+'</div><div class="calendar-day-items">'+
-        items.slice(0,5).map(x=>renderCalendarItem(x,true)).join('')+(items.length>5?'<div class="calendar-more">+'+(items.length-5)+' więcej</div>':'')+'</div></div>';
+        items.slice(0,5).map(x=>renderCalendarItem(x,true)).join('')+(items.length>5?'<details class="calendar-more-details"><summary>+'+(items.length-5)+' więcej zaplanowanych</summary><div class="calendar-extra-items">'+items.slice(5).map(x=>renderCalendarItem(x,true)).join('')+'</div></details>':'')+'</div></div>';
     }
     html+='</div>';
     root.className='calendar-grid mode-month';
@@ -410,7 +417,7 @@ function bindCalendarDragDrop(root){
   });
   root.querySelectorAll('[data-date]').forEach(day=>{
     day.addEventListener('click',e=>{
-      if(payload||e.target.closest('.calendar-item'))return;
+      if(payload||e.target.closest('.calendar-item,.calendar-more-details'))return;
       window.openPostComposer?.({scheduledFor:defaultComposerTime(day.dataset.date)});
     });
     day.addEventListener('dragover',e=>{e.preventDefault();day.classList.add('drag-over');if(e.dataTransfer)e.dataTransfer.dropEffect='move';});
