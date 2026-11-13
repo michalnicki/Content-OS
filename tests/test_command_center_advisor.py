@@ -24,7 +24,7 @@ def _mock_provider(monkeypatch):
     return seen
 
 
-def test_migration_16_preserves_legacy_chat_and_is_idempotent():
+def test_migration_16_to_18_preserves_legacy_chat_and_is_idempotent():
     engine = create_engine("sqlite://")
     with engine.begin() as conn:
         conn.execute(text("CREATE TABLE users (id VARCHAR(64) PRIMARY KEY)"))
@@ -54,7 +54,7 @@ def test_migration_16_preserves_legacy_chat_and_is_idempotent():
                 {"version": version, "name": f"legacy_{version}"},
             )
 
-    assert db_migrations.apply(engine)["applied"] == [16, 17]
+    assert db_migrations.apply(engine)["applied"] == [16, 17, 18]
     assert db_migrations.apply(engine)["applied"] == []
 
     with engine.begin() as conn:
@@ -212,3 +212,76 @@ def test_stream_reply_failed_model_does_not_persist_partial_chat(env, monkeypatc
         next(stream)
     assert db.scalar(select(func.count(ChatMessage.id))) == 0
     assert db.scalar(select(func.count(ContentSession.id))) == 0
+
+
+
+def test_thread_history_is_isolated_and_resume_keeps_only_selected_context(env, monkeypatch):
+    db, _, ctx, *_ = env
+    _mock_provider(monkeypatch)
+    first=advisor.create_thread(db,ctx,"p")
+    second=advisor.create_thread(db,ctx,"p")
+    result=advisor.reply(db,ctx,"p","Opisz grudniową kampanię",first.id)
+    assert len(advisor.thread_history(db,ctx,"p",first.id))==2
+    assert advisor.thread_history(db,ctx,"p",second.id)==[]
+    assert "grudniową" in advisor.thread(db,ctx,"p",first.id).title
+    assert result["assistant_message"].advisor_thread_id==first.id
+    advisor.reply(db,ctx,"p","Teraz drugi projekt",second.id)
+    assert len(advisor.thread_history(db,ctx,"p",first.id))==2
+    assert len(advisor.thread_history(db,ctx,"p",second.id))==2
+    assert len(advisor.threads(db,ctx,"p"))==2
+    renamed=advisor.rename_thread(db,ctx,"p",second.id,"Nowa seria kulinarna")
+    assert renamed.title=="Nowa seria kulinarna"
+    from app.services.tenancy import TenantAccessDenied
+    import pytest
+    with pytest.raises(TenantAccessDenied):
+        advisor.thread(db,ctx,"other",first.id)
+
+
+def test_thread_scope_prevents_cross_actor_access(env):
+    from app.services.tenancy import TenantAccessDenied
+    from app.models import User
+    import pytest
+    db, _, ctx, *_ = env
+    thread=advisor.create_thread(db,ctx,"p")
+    other=type("OtherContext",(),{"user_id":"other-user","workspace_id":ctx.workspace_id,"role":ctx.role})()
+    with pytest.raises(TenantAccessDenied):
+        advisor.thread(db,other,"p",thread.id)
+
+
+def test_native_lmstudio_progress_and_answer_are_real_and_reasoning_is_not_exposed(monkeypatch):
+    import json
+    monkeypatch.setattr(advisor.copy_agent,"_cfg",lambda:{
+        "base_url":"http://127.0.0.1:1234/v1","model":"bionic-test"
+    })
+    monkeypatch.setenv("LM_STUDIO_NATIVE_BASE_URL","http://127.0.0.1:1234")
+    mock_events=[
+        {"type":"chat.start"},
+        {"type":"model_load.start"},
+        {"type":"model_load.progress","progress":0.5},
+        {"type":"prompt_processing.start"},
+        {"type":"reasoning.delta","content":"PRIVATE_INTERNAL_REASONING"},
+        {"type":"message.delta","content":"Proponuję 4 posty."},
+        {"type":"chat.end","stats":{"input_tokens":14,"total_output_tokens":21}},
+    ]
+    captured=[]
+    class FakeResponse:
+        status_code=200
+        def __enter__(self):return self
+        def __exit__(self,*args):return False
+        def raise_for_status(self):pass
+        def iter_lines(self):
+            for item in mock_events:
+                yield "event: "+item["type"]
+                yield "data: "+json.dumps(item)
+    def mock_stream(method,url,**kwargs):
+        captured.append((url,kwargs))
+        return FakeResponse()
+    monkeypatch.setattr(advisor.httpx,"stream",mock_stream)
+    events=list(advisor._local_stream("Follow profile policy",[{"role":"user","content":"Święta"}]))
+    assert [e["type"] for e in events]==["status","status","status","delta","usage"]
+    assert events[-2]["text"]=="Proponuję 4 posty."
+    assert "PRIVATE_INTERNAL_REASONING" not in str(events)
+    assert captured[0][0].endswith("/api/v1/chat")
+    assert captured[0][1]["json"]["reasoning"]=="off"
+    assert captured[0][1]["json"]["store"] is False
+    assert captured[0][1]["timeout"].read>=240

@@ -356,6 +356,45 @@ def workspace_command_center(
         raise HTTPException(404, "Workspace not found")
     return command_center.build(db, context)
 
+@app.get("/api/workspaces/{workspace_id}/advisor/{profile_id}/threads")
+def advisor_threads(workspace_id: str, profile_id: str,
+                    db: Session=Depends(get_db), context: TenantContext=Depends(current_tenant)):
+    if workspace_id!=context.workspace_id:
+        raise HTTPException(404,"Workspace not found")
+    return [{"id":x.id,"title":x.title,"created_at":x.created_at,
+             "updated_at":x.updated_at} for x in advisor.threads(db,context,profile_id)]
+
+
+@app.post("/api/workspaces/{workspace_id}/advisor/{profile_id}/threads")
+def advisor_create_thread(workspace_id: str, profile_id: str,
+                          db: Session=Depends(get_db), context: TenantContext=Depends(current_tenant)):
+    if workspace_id!=context.workspace_id:
+        raise HTTPException(404,"Workspace not found")
+    x=advisor.create_thread(db,context,profile_id)
+    return {"id":x.id,"title":x.title}
+
+
+@app.patch("/api/workspaces/{workspace_id}/advisor/{profile_id}/threads/{thread_id}")
+def advisor_rename_thread(workspace_id: str, profile_id: str, thread_id: str, payload: dict,
+                          db: Session=Depends(get_db), context: TenantContext=Depends(current_tenant)):
+    if workspace_id!=context.workspace_id:
+        raise HTTPException(404,"Workspace not found")
+    try:
+        x=advisor.rename_thread(db,context,profile_id,thread_id,str(payload.get("title") or ""))
+    except ValueError as exc:
+        raise HTTPException(422,str(exc))
+    return {"id":x.id,"title":x.title}
+
+
+@app.get("/api/workspaces/{workspace_id}/advisor/{profile_id}/threads/{thread_id}")
+def advisor_thread_history(workspace_id: str, profile_id: str, thread_id: str,
+                           db: Session=Depends(get_db), context: TenantContext=Depends(current_tenant)):
+    if workspace_id!=context.workspace_id:
+        raise HTTPException(404,"Workspace not found")
+    rows=advisor.thread_history(db,context,profile_id,thread_id)
+    return [ChatMessageOut.model_validate(row) for row in rows]
+
+
 @app.get("/api/workspaces/{workspace_id}/advisor/{profile_id}", response_model=list[ChatMessageOut])
 def advisor_history(
     workspace_id: str, profile_id: str, limit: int = Query(60, ge=1, le=100),
@@ -382,15 +421,18 @@ def advisor_message(
 def advisor_message_stream(
     workspace_id: str, profile_id: str, payload: AdvisorMessageRequest,
     db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant),
+    thread_id: str | None = Query(None, max_length=36),
 ):
     if workspace_id != context.workspace_id:
         raise HTTPException(404, "Workspace not found")
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     workspace_scope.require_profile(db, context, profile_id)
+    if thread_id:
+        advisor.thread(db, context, profile_id, thread_id)
 
     def events():
         try:
-            for event in advisor.stream_reply(db, context, profile_id, payload.message):
+            for event in advisor.stream_reply(db, context, profile_id, payload.message, thread_id):
                 yield json.dumps(event, ensure_ascii=False) + "\n"
         except Exception as exc:
             detail = str(exc) if isinstance(exc, (RuntimeError, ValueError)) else "Model nie zakończył odpowiedzi. Sprawdź log Content OS."
