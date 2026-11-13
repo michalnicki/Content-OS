@@ -4,6 +4,7 @@ Advisory messages cannot create Content Runs, Posts or provider writes.
 """
 from __future__ import annotations
 
+import json
 import re
 
 import httpx
@@ -141,7 +142,8 @@ def _generate_advice(instructions: str, messages: list[dict]) -> tuple[str, dict
     )
 
 
-def reply(db: Session, context, profile_id: str, message: str) -> dict:
+def _prepare_reply(db: Session, context, profile_id: str, message: str):
+    """The same profile/policy/evidence boundary for ordinary and live replies."""
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     profile = workspace_scope.require_profile(db, context, profile_id)
     message = message.strip()
@@ -149,7 +151,6 @@ def reply(db: Session, context, profile_id: str, message: str) -> dict:
         raise ValueError("Message must be 1–4000 characters")
     warnings = classify(message)
     prior = history(db, context, profile_id, limit=28)
-    # Stored signals have provenance and dates; they do not certify trending status.
     recent = db.scalars(select(ResearchSignal).where(
         ResearchSignal.profile_id == profile_id,
         ResearchSignal.observed_at >= datetime.utcnow() - timedelta(days=30),
@@ -159,7 +160,6 @@ def reply(db: Session, context, profile_id: str, message: str) -> dict:
         f"opis={s.summary[:250]}; adres={s.source_url or 'brak'}"
         for s in recent
     ) or "Brak potwierdzonych świeżych sygnałów. Nie twierdź, że znasz najnowszy trend."
-
     instructions = (
         INSTRUCTIONS +
         f"\nAutoryzowany profil: {profile.name}. Typ: {profile.profile_type}. "
@@ -169,16 +169,20 @@ def reply(db: Session, context, profile_id: str, message: str) -> dict:
     )
     messages = [{"role": item.role, "content": item.content} for item in prior]
     messages.append({"role": "user", "content": message})
-    response, usage, model = _generate_advice(instructions, messages)
+    return profile, warnings, instructions, messages
+
+
+def _persist_reply(db: Session, context, profile, message: str,
+                   response: str, usage: dict, model: str, warnings: list[dict]) -> dict:
+    """Persist both sides atomically, and keep Human Review / provider writes untouched."""
     if not response or not response.strip():
         raise RuntimeError("Model nie zwrócił odpowiedzi. Niczego nie uruchomiono.")
-    # Warnings are rendered independently of the LLM's output.
     user = ChatMessage(profile_id=profile.id, actor_user_id=context.user_id, channel=CHANNEL,
-                       role="user", content=message)
+                       role="user", content=message.strip())
     displayed_answer = ("\n\n".join(w["message"] for w in warnings) + "\n\n" + response.strip()) if warnings else response.strip()
     answer = ChatMessage(profile_id=profile.id, actor_user_id=context.user_id, channel=CHANNEL,
                          role="assistant", content=displayed_answer, model=model,
-                         input_tokens=usage.get("input_tokens"),output_tokens=usage.get("output_tokens"))
+                         input_tokens=usage.get("input_tokens"), output_tokens=usage.get("output_tokens"))
     try:
         db.add_all([user, answer])
         db.flush()
@@ -196,3 +200,85 @@ def reply(db: Session, context, profile_id: str, message: str) -> dict:
         raise
     return {"user_message": user, "assistant_message": answer,
             "warnings": warnings, "usage": usage}
+
+
+def reply(db: Session, context, profile_id: str, message: str) -> dict:
+    profile, warnings, instructions, messages = _prepare_reply(db, context, profile_id, message)
+    response, usage, model = _generate_advice(instructions, messages)
+    return _persist_reply(db, context, profile, message, response, usage, model, warnings)
+
+
+def _local_stream(instructions: str, messages: list[dict]):
+    """Yield only user-visible answer tokens, never model reasoning fields."""
+    cfg = copy_agent._cfg()
+    model = cfg["model"]
+    try:
+        lmstudio_manager.restore_for_ai_stage("plan")
+        with httpx.stream(
+            "POST", cfg["base_url"] + "/chat/completions",
+            json={
+                "model": model,
+                "messages": [{"role": "system", "content": instructions}, *messages],
+                "temperature": 0.55, "max_tokens": 1600, "stream": True,
+                "stream_options": {"include_usage": True},
+            },
+            timeout=90,
+        ) as response:
+            response.raise_for_status()
+            for line in response.iter_lines():
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if not payload or payload == "[DONE]":
+                    continue
+                try:
+                    event = json.loads(payload)
+                except (ValueError, TypeError):
+                    continue
+                usage = event.get("usage") or {}
+                if usage:
+                    yield {"type": "usage", "input_tokens": usage.get("prompt_tokens"),
+                           "output_tokens": usage.get("completion_tokens")}
+                for choice in event.get("choices") or []:
+                    delta = (choice.get("delta") or {}).get("content")
+                    if isinstance(delta, list):
+                        delta = "".join(str(x.get("text") or "") for x in delta if isinstance(x, dict))
+                    if isinstance(delta, str) and delta:
+                        yield {"type": "delta", "text": delta}
+    except httpx.TimeoutException as exc:
+        raise RuntimeError("LM Studio nie odpowiedziało w czasie. Sprawdź model i zasoby pamięci.") from exc
+    except httpx.RequestError as exc:
+        raise RuntimeError("Nie można połączyć się z LM Studio. Sprawdź serwer i załadowany model.") from exc
+    except httpx.HTTPStatusError as exc:
+        raise RuntimeError(f"LM Studio odrzuciło generowanie (HTTP {exc.response.status_code}). Sprawdź model.") from exc
+
+
+def stream_reply(db: Session, context, profile_id: str, message: str):
+    """NDJSON events: real backend milestones and answer deltas, no hidden reasoning."""
+    profile, warnings, instructions, messages = _prepare_reply(db, context, profile_id, message)
+    yield {"type": "status", "stage": "context",
+           "message": "Sprawdzono kontekst profilu, historię rozmowy i zapisane sygnały."}
+    cfg = copy_agent._cfg()
+    yield {"type": "status", "stage": "model", "message": "Przygotowuję odpowiedź modelu…"}
+    pieces = []
+    usage = {}
+    if cfg["model"]:
+        model = cfg["model"]
+        for event in _local_stream(instructions, messages):
+            if event["type"] == "usage":
+                usage = {"input_tokens": event.get("input_tokens"),
+                         "output_tokens": event.get("output_tokens")}
+            else:
+                pieces.append(event["text"])
+                yield event
+    else:
+        answer, usage, model = _generate_advice(instructions, messages)
+        pieces.append(answer)
+        yield {"type": "delta", "text": answer}
+    response = "".join(pieces).strip()
+    yield {"type": "status", "stage": "saving", "message": "Zapisuję odpowiedź w rozmowie…"}
+    saved = _persist_reply(db, context, profile, message, response, usage, model, warnings)
+    # The final event is an acknowledgement of durable storage, not an execution receipt.
+    yield {"type": "complete", "user_message_id": saved["user_message"].id,
+           "assistant_message_id": saved["assistant_message"].id,
+           "warnings": warnings, "content": saved["assistant_message"].content}
