@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/static/ui-interactions.css?v=20261113-library-owner" />
   <link rel="stylesheet" href="/static/library.css?v=20261113-library-owner" />
   <link rel="stylesheet" href="/static/calendar.css?v=20261113-calendar-details-and-more" />
-  <link rel="stylesheet" href="/static/command-center.css?v=20261113-advisor-local2" />
+  <link rel="stylesheet" href="/static/command-center.css?v=20261113-live-chat1" />
   <link rel="stylesheet" href="/static/operator-ui.css?v=20261113-replacement2" />
   <link rel="stylesheet" href="/static/brand.css?v=20261112-phase7" />
   <link rel="stylesheet" href="/static/integrations.css?v=20261112-phase8" />
@@ -96,13 +96,13 @@
             </div>
           </header>
           <section class="cc-advisor" aria-label="Rozmowa z Content OS">
-            <div id="ccAdvisorHistory" class="cc-advisor-history" role="log" aria-live="polite" aria-relevant="additions text"></div>
+            <div id="ccAdvisorHistory" class="cc-advisor-history" role="log" aria-label="Historia rozmowy" aria-live="polite" aria-relevant="additions text"></div>
             <form id="ccAdvisorForm" class="cc-advisor-form">
               <label class="cc-advisor-label" for="ccAdvisorInput">Napisz do Content OS</label>
               <div class="cc-prompt-box">
-                <textarea id="ccAdvisorInput" rows="3" minlength="1" maxlength="4000" placeholder="Opisz pomysł, zadaj pytanie lub poproś o pomoc w stworzeniu treści…"></textarea>
+                <textarea id="ccAdvisorInput" rows="3" minlength="1" maxlength="4000" aria-keyshortcuts="Enter" placeholder="Opisz pomysł, zadaj pytanie lub poproś o pomoc w stworzeniu treści…"></textarea>
                 <div class="cc-advisor-foot">
-                  <span>Rozmowa nie uruchamia produkcji ani publikacji.</span>
+                  <span>Enter: wyślij · Shift+Enter: nowa linia</span>
                   <button id="ccAdvisorSend" type="submit" class="button primary">Wyślij</button>
                 </div>
               </div>
@@ -899,7 +899,7 @@
   <script src="/static/facebook-history-ui.js?v=20261109-meta-history-v2"></script>
   <script src="/static/ui-shell.js?v=20261109-shell-v1"></script>
   <script src="/static/ui-interactions.js?v=20261113-library-close-owner"></script>
-  <script src="/static/command-center.js?v=20261113-advisor-local2"></script>
+  <script src="/static/command-center.js?v=20261113-live-chat1"></script>
   <script src="/static/operator-ui.js?v=20261113-library-filter-owner"></script>
 </body>
 </html>
