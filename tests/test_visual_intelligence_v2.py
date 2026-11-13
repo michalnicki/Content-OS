@@ -233,7 +233,7 @@ def test_additive_migration_preserves_existing_asset_and_seeds_only_three_rubric
         conn.execute(text('ALTER TABLE assets DROP COLUMN visual_rubric_id'))
         conn.execute(text('CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,name TEXT,applied_at TEXT)'))
         for version in range(1,13):conn.execute(text("INSERT INTO schema_migrations VALUES (:v,'existing','previous')"),{'v':version})
-    assert db_migrations.apply(engine)['applied']==[13,14,15,16]
+    assert db_migrations.apply(engine)['applied']==[13,14,15,16, 17]
     assert db_migrations.apply(engine)['applied']==[]
     with sessionmaker(engine)() as restored:
         assert restored.get(Asset,aid).content_hash=='original'
