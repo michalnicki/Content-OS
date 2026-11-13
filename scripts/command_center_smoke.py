@@ -76,12 +76,27 @@ with SessionLocal() as db:
         # credentials, and must never trigger the Content Run endpoint.
         advisor_threads={};advisor_posts=[];advisor_fail=[False]
         def fake_advisor(route):
-            is_stream=route.request.url.endswith('/stream')
-            profile=route.request.url.rstrip('/').split('/')[-2 if is_stream else -1]
-            thread=advisor_threads.setdefault(profile,[])
-            if route.request.method=='GET':
-                return route.fulfill(status=200,content_type='application/json',body=json.dumps(thread,ensure_ascii=False))
-            assert is_stream, "Command Center chat must use the streaming endpoint"
+            from urllib.parse import urlparse,parse_qs
+            url=urlparse(route.request.url)
+            segments=url.path.strip('/').split('/')
+            profile=segments[4]
+            local=advisor_threads.setdefault(profile,{})
+            if segments[-1]=='threads':
+                if route.request.method=='POST':
+                    thread_id=f'thread-{profile}-{len(local)+1}'
+                    local[thread_id]={'id':thread_id,'title':'Nowa rozmowa','messages':[]}
+                    return route.fulfill(status=200,json={'id':thread_id,'title':'Nowa rozmowa'})
+                return route.fulfill(status=200,json=[
+                    {'id':x['id'],'title':x['title'],'updated_at':'2026-11-13T20:00:00'}
+                    for x in reversed(list(local.values()))
+                ])
+            if segments[-2]=='threads' and route.request.method=='GET':
+                return route.fulfill(status=200,json=local[segments[-1]]['messages'])
+            if segments[-2]=='threads' and route.request.method=='PATCH':
+                local[segments[-1]]['title']=json.loads(route.request.post_data)['title']
+                return route.fulfill(status=200,json={'id':segments[-1],'title':local[segments[-1]]['title']})
+            assert segments[-1]=='stream', "Chat must stream through the scoped endpoint"
+            chosen=parse_qs(url.query)['thread_id'][0]
             advisor_posts.append(profile)
             if advisor_fail[0]:
                 return route.fulfill(status=200,content_type='application/x-ndjson',
@@ -90,10 +105,11 @@ with SessionLocal() as db:
             assert 'znajomych' in submitted['message']
             user={'role':'user','content':submitted['message']}
             answer={'role':'assistant','content':'To jest niezgodne z zasadami konkursów Facebooka. Zmień mechanikę.'}
-            thread.extend([user,answer])
+            local[chosen]['messages'].extend([user,answer])
+            if local[chosen]['title']=='Nowa rozmowa':local[chosen]['title']=submitted['message'][:110]
             steps=[
                 {'type':'status','stage':'context','message':'Sprawdzono kontekst profilu i historię.'},
-                {'type':'status','stage':'model','message':'Przygotowuję odpowiedź modelu…'},
+                {'type':'status','stage':'model','message':'Oczekiwanie na LM Studio…'},
                 {'type':'delta','text':answer['content'][:35]},
                 {'type':'delta','text':answer['content'][35:]},
                 {'type':'complete','user_message_id':1,'assistant_message_id':2,
@@ -113,10 +129,20 @@ with SessionLocal() as db:
         assert page.locator('#ccAdvisorHistory .cc-pending').count()==0
         assert page.locator('#commandView').evaluate("el=>el.classList.contains('cc-has-messages')")
         assert page.locator('#commandView .cc-conversation').bounding_box()['height'] >= (500 if width==390 else 600)
+        assert page.locator('#commandView .cc-advisor-user').first.bounding_box()['height'] < 130
+        assert page.locator('#commandView .cc-advisor-assistant').first.bounding_box()['height'] < 160
+        assert page.locator('#ccAdvisorInput').bounding_box()['height'] < 110
+        assert not page.locator('.app-context-bar .topbar-title-wrap').is_visible()
         assert advisor_posts==['command_a']
         assert len(page.request.get(base+'/api/content-runs').json())==0
         page.reload(wait_until='networkidle')
         page.locator('.nav[data-view="command"]:visible').click()
+        expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
+        first_thread=page.locator('#ccThreadSelect').input_value()
+        assert first_thread
+        page.locator('#ccThreadNew').click()
+        expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(0)
+        page.locator('#ccThreadSelect').select_option(first_thread)
         expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
         page.locator('#profileSelect').select_option('command_b')
         expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(0)
@@ -127,7 +153,7 @@ with SessionLocal() as db:
         page.locator('#ccAdvisorSend').click()
         expect(page.locator('#ccAdvisorHistory .cc-failed')).to_have_count(2)
         expect(page.locator('#ccAdvisorHistory')).to_contain_text('Controlled model failure')
-        expect(page.locator('#ccAdvisorStatus')).to_contain_text('Produkcja ani publikacja nie zostały uruchomione')
+        expect(page.locator('#ccAdvisorStatus')).to_contain_text('Wiadomość nie została zapisana')
         expect(page.locator('#ccAdvisorInput')).to_have_value('Na Facebooku konkurs, wymagaj oznaczenia 20 znajomych')
         expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(4)
         advisor_fail[0]=False;expected_failure[0]=False
