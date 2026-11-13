@@ -285,15 +285,23 @@ function startBackgroundUpdateWatcher(){
 }
 
 function applyTheme(name){
-  const allowed=['soft-ember','sage-berry','terracotta-calm','indigo-mist'];
-  const theme=allowed.includes(name)?name:'soft-ember';
+  const allowed=['studio-violet','soft-ember','sage-berry','terracotta-calm','indigo-mist'];
+  const theme=allowed.includes(name)?name:'studio-violet';
   document.documentElement.dataset.theme=theme;
   try{localStorage.setItem('contentOsTheme',theme);}catch(_){}
   document.querySelectorAll('[data-theme-choice]').forEach(b=>b.classList.toggle('active',b.dataset.themeChoice===theme));
 }
 async function init(){
-  let savedTheme='soft-ember';
-  try{savedTheme=localStorage.getItem('contentOsTheme')||savedTheme;}catch(_){}
+  let savedTheme='studio-violet';
+  try{
+    savedTheme=localStorage.getItem('contentOsTheme')||savedTheme;
+    // Existing installs recorded Soft Ember as their former default.
+    // Migrate that default once, without overriding other chosen themes or later choices.
+    if(savedTheme==='soft-ember'&&!localStorage.getItem('contentOsStudioVioletMigrationV1')){
+      savedTheme='studio-violet';
+    }
+    localStorage.setItem('contentOsStudioVioletMigrationV1','1');
+  }catch(_){}
   applyTheme(savedTheme);
   [state.workspaces, state.profiles, state.aiStatus] = await Promise.all([
     api('/api/onboarding/workspaces'), api('/api/profiles'), api('/api/ai/status')

@@ -51,7 +51,7 @@
   border:1px solid var(--border-default);
   border-radius:1.4rem;
   background:var(--surface-panel);
-  box-shadow:0 1.5rem 4rem color-mix(in srgb,var(--surface-app) 55%,transparent);
+  box-shadow:var(--shadow-raised);
   overflow:hidden;
 }
 #commandView .cc-prompt-surface{min-width:0;padding:1.35rem 1.5rem 1rem}

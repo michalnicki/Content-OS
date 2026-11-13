@@ -219,8 +219,7 @@
 
   function bind(){
     [
-      '#libraryTabs','#postDirectionTabs','#postRangeTabs',
-      '.library-view-toggle'
+      '#postDirectionTabs','#postRangeTabs'
     ].forEach(enhanceSegmented);
     bindLibraryFocus();
     bindProfileEditor();

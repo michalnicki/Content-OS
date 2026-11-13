@@ -94,6 +94,18 @@ with SessionLocal() as db:
         assert main_box["x"]>=sidebar_box["width"]-2, (main_box,sidebar_box)
         assert page.locator("[data-view='dashboard']").first.is_visible()
         assert page.locator("[data-theme-choice='soft-ember']").count()>=1
+        assert page.locator("[data-theme-choice='studio-violet']").count()==1
+        assert page.locator("html").get_attribute("data-theme")=="studio-violet"
+        assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")=="#7352e8"
+        assert page.evaluate("getComputedStyle(document.querySelector('.app-shell')).backgroundColor")=="rgb(247, 246, 252)"
+        assert page.evaluate("getComputedStyle(document.querySelector('.app-sidebar')).backgroundColor")=="rgb(255, 255, 255)"
+        assert page.locator("#editProfileBtn").is_visible()
+        assert page.locator("#editProfileBtn").evaluate("el=>getComputedStyle(el,'::after').content") in ('none','normal')
+        assert page.locator(".app-sidebar-footer .system-pill strong").evaluate("el=>getComputedStyle(el).color")=="rgb(33, 27, 54)"
+        assert page.locator("#profileSelect").bounding_box()["x"]+page.locator("#profileSelect").bounding_box()["width"]<=page.locator("#editProfileBtn").bounding_box()["x"]+2
+        page.evaluate("applyTheme('soft-ember')")
+        assert page.locator("html").get_attribute("data-theme")=="soft-ember"
+        page.evaluate("applyTheme('studio-violet')")
         assert page.locator("#profileSelect").input_value() == "preview_demo"
         assert_rendered_image(page, "#activeReviewCard img")
         page.screenshot(path="artifacts/ui-desktop-review.png",full_page=True)
@@ -325,6 +337,11 @@ with SessionLocal() as db:
         assert mobile.locator(".app-mobile-nav [data-view='dashboard']").is_visible()
         mobile.locator(".app-mobile-nav [data-view='dashboard']").click()
         mobile.locator("#dashboardView").wait_for(state="visible")
+        profile_bounds=mobile.locator("#profileSelect").bounding_box()
+        create_bounds=mobile.locator("#createPostBtn").bounding_box()
+        assert profile_bounds and profile_bounds["width"]>=120, profile_bounds
+        assert create_bounds and create_bounds["width"]>=120, create_bounds
+        assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         mobile_review_image=mobile.locator("#activeReviewCard img").first
         assert mobile_review_image.count() == 1
         assert mobile_review_image.evaluate("el => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0")

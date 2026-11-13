@@ -75,7 +75,7 @@ def test_frontend_product_shell_regressions():
     assert "--accent:var(--accent)" not in styles.replace(" ","")
     import re
     assert re.search(r"(^|[}\s])main\{display:flex;align-items:center;gap:16px;border:1px solid #24302a", styles) is None
-    assert ".system-overview-main{display:flex;align-items:center;gap:16px;border:1px solid #24302a" in styles
+    assert ".system-overview-main{display:flex;align-items:center;gap:16px;border:1px solid var(--border-default);background:var(--surface-panel)" in styles
     assert ".system-overview-.system-overview-main" not in styles
     shell=(root/"app"/"static"/"app-shell.css").read_text(encoding="utf-8")
     dashboard=(root/"app"/"templates"/"dashboard.html").read_text(encoding="utf-8")
