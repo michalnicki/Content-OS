@@ -321,8 +321,10 @@
   #contentView .cc-advanced .cc-context-list{grid-template-columns:1fr}
 }
 @media(max-width:600px){
-  #commandView .cc-conversation{min-height:calc(100svh - 13rem);justify-content:center}
-  #commandView .cc-heading{margin:1.4rem auto 1.25rem}
+  /* The fixed mobile navigation must not cover the final chat actions. */
+  #commandView{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
+  #commandView .cc-conversation{min-height:0;justify-content:flex-start}
+  #commandView .cc-heading{margin:.5rem auto 1rem}
   #commandView .cc-heading h2{font-size:2rem}
   #commandView .cc-prompt-box{padding:1rem}
   #commandView #ccAdvisorInput{min-height:6.25rem}
