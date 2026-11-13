@@ -157,7 +157,14 @@
     if(push&&location.hash!==hash)history.pushState({route:destination.route},'',hash);
   }
   function installRouting(){
-    document.addEventListener('click',e=>{const n=e.target.closest('.nav[data-view]');if(!n)return;const destination=destinationFor(n.dataset.view,n.dataset.systemEntry||null);if(!destination)return;if(destination.view==='settings')selectSystemEntry(destination.systemTarget);requestAnimationFrame(()=>{document.body.dataset.operatorView=destination.view;const hash='#/'+destination.route;if(location.hash!==hash)history.pushState({route:destination.route},'',hash);});},true);
+    // A single delegated navigation handler owns both route and view transitions.
+    document.addEventListener('click',e=>{
+      const node=e.target.closest?.('.nav[data-view]');
+      if(!node)return;
+      if(!destinationFor(node.dataset.view,node.dataset.systemEntry||null))return;
+      e.preventDefault();
+      navigate(node.dataset.view,true,node.dataset.systemEntry||null);
+    });
     const applyCurrentRoute=()=>applyDestination(routeDestinations[(location.hash||'').replace(/^#\//,'')]);
     window.addEventListener('popstate',applyCurrentRoute);
     const route=(location.hash||'').replace(/^#\//,'');
