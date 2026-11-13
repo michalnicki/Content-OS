@@ -297,11 +297,15 @@ def _local_stream(instructions: str, messages: list[dict]):
                                 "temperature": 0.55, "max_tokens": 1800, "stream": True},
                           headers=headers, timeout=timeout) as response:
             response.raise_for_status()
+            finished=False
             for line in response.iter_lines():
                 if not line.startswith("data:"):
                     continue
                 data=line[5:].strip()
-                if not data or data=="[DONE]":
+                if data=="[DONE]":
+                    finished=True
+                    continue
+                if not data:
                     continue
                 event=json.loads(data)
                 usage=event.get("usage") or {}
@@ -314,6 +318,8 @@ def _local_stream(instructions: str, messages: list[dict]):
                         delta="".join(str(part.get("text") or "") for part in delta if isinstance(part,dict))
                     if isinstance(delta,str) and delta:
                         yield {"type":"delta","text":delta}
+            if not finished:
+                raise RuntimeError("LM Studio przerwało odpowiedź przed zakończeniem transmisji.")
 
     def native_events(request_payload):
         with httpx.stream("POST",native+"/api/v1/chat",json=request_payload,
@@ -327,6 +333,7 @@ def _local_stream(instructions: str, messages: list[dict]):
                 return
             response.raise_for_status()
             produced=False
+            ended=False
             for line in response.iter_lines():
                 if not line.startswith("data:"):
                     continue
@@ -351,6 +358,7 @@ def _local_stream(instructions: str, messages: list[dict]):
                 elif typ=="error":
                     raise RuntimeError("LM Studio zgłosiło błąd generowania. Sprawdź model i pamięć GPU.")
                 elif typ=="chat.end":
+                    ended=True
                     stats=event.get("stats") or {}
                     yield {"type":"usage","input_tokens":stats.get("input_tokens"),
                            "output_tokens":stats.get("total_output_tokens")}
@@ -359,6 +367,8 @@ def _local_stream(instructions: str, messages: list[dict]):
                             if isinstance(part,dict) and part.get("type")=="message" and part.get("content"):
                                 produced=True
                                 yield {"type":"delta","text":str(part["content"])}
+            if not ended:
+                raise RuntimeError("LM Studio przerwało transmisję bez zakończenia odpowiedzi.")
             if not produced:
                 raise RuntimeError("LM Studio nie zwróciło treści. Sprawdź, czy model potrafi odpowiadać bez trybu reasoning.")
 
