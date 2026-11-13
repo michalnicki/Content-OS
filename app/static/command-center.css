@@ -360,9 +360,14 @@
   #commandView .cc-quick-starts{order:2;margin:.15rem auto 0}
   #commandView .cc-advisor-foot{align-items:stretch;flex-direction:column}
   #commandView #ccAdvisorSend{width:100%;min-height:2.75rem}
-  #commandView.cc-has-messages .cc-conversation{min-height:calc(100dvh - 12rem);justify-content:flex-start}
-  #commandView.cc-has-messages .cc-advisor{min-height:calc(100dvh - 17rem)}
-  #commandView.cc-has-messages .cc-advisor-history{min-height:12rem;max-height:calc(100dvh - 25rem)}
+  #commandView.cc-has-messages .cc-conversation{min-height:0;justify-content:flex-start}
+  #commandView.cc-has-messages .cc-advisor{
+    height:max(28rem,calc(100dvh - 16.5rem));min-height:0;flex:none;
+  }
+  #commandView.cc-has-messages .cc-advisor-history{
+    flex:1;min-height:0;max-height:none;overflow:auto;
+  }
+  #commandView.cc-has-messages .cc-advisor-form{flex:none;margin-top:auto}
   #commandView.cc-has-messages #ccAdvisorInput{min-height:3.25rem}
   #contentView .cc-production-intake{padding:.9rem}
   #contentView .cc-composer{border-radius:1rem}
