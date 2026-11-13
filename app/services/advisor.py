@@ -267,48 +267,110 @@ def reply(db: Session, context, profile_id: str, message: str, thread_id: str | 
 
 
 def _local_stream(instructions: str, messages: list[dict]):
-    """Yield only user-visible answer tokens, never model reasoning fields."""
+    """Native LM Studio events where available; OpenAI-compatible stream for older servers."""
     cfg = copy_agent._cfg()
     model = cfg["model"]
-    try:
-        lmstudio_manager.restore_for_ai_stage("plan")
-        with httpx.stream(
-            "POST", cfg["base_url"] + "/chat/completions",
-            json={
-                "model": model,
-                "messages": [{"role": "system", "content": instructions}, *messages],
-                "temperature": 0.55, "max_tokens": 1600, "stream": True,
-                "stream_options": {"include_usage": True},
-            },
-            timeout=90,
-        ) as response:
+    native = os.getenv("LM_STUDIO_NATIVE_BASE_URL", "").strip().rstrip("/")
+    if not native:
+        native = cfg["base_url"].removesuffix("/v1").rstrip("/")
+
+    # LM Studio native API takes a user-input string (not assistant-role history).
+    # Keep the canonical transcript in Content OS and pass a bounded conversation recap.
+    transcript = "\n\n".join(
+        f"{'Użytkownik' if item['role']=='user' else 'Asystent'}:\n{item['content']}"
+        for item in messages
+    )[-26000:]
+    payload = {
+        "model": model, "system_prompt": instructions,
+        "input": "Dotychczasowa rozmowa, kontynuuj odpowiedź na ostatnią wiadomość:\n\n"+transcript,
+        "stream": True, "store": False, "reasoning": "off",
+        "temperature": 0.55, "max_output_tokens": 1800,
+    }
+    token = os.getenv("LM_STUDIO_API_TOKEN", "").strip()
+    headers = {"Authorization": "Bearer "+token} if token else {}
+    timeout = httpx.Timeout(connect=12, read=max(90, min(600, int(os.getenv("CONTENT_OS_ADVISOR_READ_TIMEOUT", "240")))), write=30, pool=30)
+
+    def compatible():
+        with httpx.stream("POST", cfg["base_url"]+"/chat/completions",
+                          json={"model": model,
+                                "messages": [{"role": "system", "content": instructions}, *messages],
+                                "temperature": 0.55, "max_tokens": 1800, "stream": True},
+                          headers=headers, timeout=timeout) as response:
             response.raise_for_status()
             for line in response.iter_lines():
                 if not line.startswith("data:"):
                     continue
-                payload = line[5:].strip()
-                if not payload or payload == "[DONE]":
+                data=line[5:].strip()
+                if not data or data=="[DONE]":
                     continue
-                try:
-                    event = json.loads(payload)
-                except (ValueError, TypeError):
-                    continue
-                usage = event.get("usage") or {}
+                event=json.loads(data)
+                usage=event.get("usage") or {}
                 if usage:
-                    yield {"type": "usage", "input_tokens": usage.get("prompt_tokens"),
-                           "output_tokens": usage.get("completion_tokens")}
+                    yield {"type":"usage","input_tokens":usage.get("prompt_tokens"),
+                           "output_tokens":usage.get("completion_tokens")}
                 for choice in event.get("choices") or []:
-                    delta = (choice.get("delta") or {}).get("content")
-                    if isinstance(delta, list):
-                        delta = "".join(str(x.get("text") or "") for x in delta if isinstance(x, dict))
-                    if isinstance(delta, str) and delta:
-                        yield {"type": "delta", "text": delta}
+                    delta=(choice.get("delta") or {}).get("content")
+                    if isinstance(delta,list):
+                        delta="".join(str(part.get("text") or "") for part in delta if isinstance(part,dict))
+                    if isinstance(delta,str) and delta:
+                        yield {"type":"delta","text":delta}
+
+    def native_events(request_payload):
+        with httpx.stream("POST",native+"/api/v1/chat",json=request_payload,
+                          headers=headers,timeout=timeout) as response:
+            if response.status_code in (404,405):
+                yield from compatible()
+                return
+            if response.status_code==400 and "reasoning" in response.read().decode("utf-8",errors="replace").lower() and "reasoning" in request_payload:
+                retry={k:v for k,v in request_payload.items() if k!="reasoning"}
+                yield from native_events(retry)
+                return
+            response.raise_for_status()
+            produced=False
+            for line in response.iter_lines():
+                if not line.startswith("data:"):
+                    continue
+                raw=line[5:].strip()
+                if not raw or raw=="[DONE]":
+                    continue
+                event=json.loads(raw)
+                typ=event.get("type")
+                if typ=="model_load.start":
+                    yield {"type":"status","stage":"load","message":"Ładowanie modelu w LM Studio…"}
+                elif typ=="model_load.progress":
+                    progress=event.get("progress")
+                    if isinstance(progress,(float,int)):
+                        yield {"type":"status","stage":"load","message":f"Ładowanie modelu: {round(progress*100)}%"}
+                elif typ=="prompt_processing.start":
+                    yield {"type":"status","stage":"prompt","message":"Model przetwarza kontekst rozmowy…"}
+                elif typ=="message.delta":
+                    chunk=event.get("content")
+                    if isinstance(chunk,str) and chunk:
+                        produced=True
+                        yield {"type":"delta","text":chunk}
+                elif typ=="error":
+                    raise RuntimeError("LM Studio zgłosiło błąd generowania. Sprawdź model i pamięć GPU.")
+                elif typ=="chat.end":
+                    stats=event.get("stats") or {}
+                    yield {"type":"usage","input_tokens":stats.get("input_tokens"),
+                           "output_tokens":stats.get("total_output_tokens")}
+                    if not produced:
+                        for part in event.get("output") or []:
+                            if isinstance(part,dict) and part.get("type")=="message" and part.get("content"):
+                                produced=True
+                                yield {"type":"delta","text":str(part["content"])}
+            if not produced:
+                raise RuntimeError("LM Studio nie zwróciło treści. Sprawdź, czy model potrafi odpowiadać bez trybu reasoning.")
+
+    try:
+        yield from native_events(payload)
     except httpx.TimeoutException as exc:
-        raise RuntimeError("LM Studio nie odpowiedziało w czasie. Sprawdź model i zasoby pamięci.") from exc
+        raise RuntimeError("LM Studio nie zwróciło danych przez zbyt długi czas. Sprawdź model, VRAM i log serwera.") from exc
     except httpx.RequestError as exc:
-        raise RuntimeError("Nie można połączyć się z LM Studio. Sprawdź serwer i załadowany model.") from exc
+        raise RuntimeError("Nie można połączyć się z LM Studio. Sprawdź uruchomiony serwer i model.") from exc
     except httpx.HTTPStatusError as exc:
-        raise RuntimeError(f"LM Studio odrzuciło generowanie (HTTP {exc.response.status_code}). Sprawdź model.") from exc
+        code=exc.response.status_code
+        raise RuntimeError(f"LM Studio odmówiło odpowiedzi (HTTP {code}). Sprawdź wybrany model w LM Studio.") from exc
 
 
 def stream_reply(db: Session, context, profile_id: str, message: str, thread_id: str | None = None):
@@ -317,7 +379,7 @@ def stream_reply(db: Session, context, profile_id: str, message: str, thread_id:
     yield {"type": "status", "stage": "context",
            "message": "Sprawdzono kontekst profilu, historię rozmowy i zapisane sygnały."}
     cfg = copy_agent._cfg()
-    yield {"type": "status", "stage": "model", "message": "Przygotowuję odpowiedź modelu…"}
+    yield {"type": "status", "stage": "model", "message": "Oczekiwanie na LM Studio…"}
     pieces = []
     usage = {}
     if cfg["model"]:
