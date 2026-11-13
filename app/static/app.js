@@ -342,7 +342,7 @@ async function init(){
     input.value=btn.dataset.prompt;
     input.focus();
   }));
-  $$('.nav').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
+  // Navigation click ownership moved to the operator router; switchView remains the view renderer.
   $$('.system-tabs button').forEach(b=>b.addEventListener('click',()=>setSystemTab(b.dataset.systemTarget||'overview')));
   $$('[data-settings-category-select]').forEach(b=>b.addEventListener('click',()=>selectSettingsCategory(b.dataset.settingsCategorySelect)));
   $$('[data-theme-choice]').forEach(b=>b.addEventListener('click',()=>applyTheme(b.dataset.themeChoice)));
