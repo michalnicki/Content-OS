@@ -247,13 +247,11 @@ body{background:
   .actions{width:100%;justify-content:flex-start}
   .view-actions{width:100%}
   .view-actions .button{flex:1}
-  .library-hero{align-items:flex-start}
   #qualityTools{grid-template-columns:1fr 1fr}
   #qualityTools input{grid-column:1/-1}
   .asset-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 }
 @media(max-width:520px){
-  .library-hero{flex-direction:column}
   .library-count{text-align:left}
   .asset-detail-kpis{grid-template-columns:1fr 1fr}
 }
@@ -388,7 +386,6 @@ body{background:
 /* accent application cleanup */
 
 .button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-.library-tabs button.active{background:var(--accent);color:var(--accent-ink)}
 .quality-score{color:var(--accent)}
 .calendar-legend .scheduled::before{background:var(--accent)}
 .trend-card.hot{border-color:var(--accent-border);background:linear-gradient(180deg,var(--accent-faint),#11161b)}
@@ -416,9 +413,6 @@ body{background:
 .library-selection-bar>span{font-size:10px;color:#b9c0c7}
 .library-selection-bar strong{color:var(--text)}
 .library-selection-bar>div{display:flex;gap:7px}
-.media-card{position:relative}
-.media-card-open{display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
-.media-card.selected .media-card-visual{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-border)}
 .media-select{position:absolute;left:8px;bottom:40px;width:24px;height:24px;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(12,14,17,.78);color:var(--accent-ink);display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(8px);z-index:4;font-size:11px;font-weight:800}
 .media-select:hover{border-color:var(--accent-border)}
 .media-select.active{background:var(--accent);border-color:var(--accent)}
