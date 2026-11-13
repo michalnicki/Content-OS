@@ -83,6 +83,11 @@ def test_frontend_product_shell_regressions():
     assert ".app-shell{" in shell and "grid-template-columns:15.5rem minmax(0,1fr)" in shell
     assert ".app-main{" in shell and ".app-mobile-nav" in shell
     assert ".shell{display:grid!important" not in styles
+    # AppShell now exclusively owns the retired shell and navigation styles.
+    assert ".shell{" not in styles and ".sidebar{" not in styles
+    assert ".topbar{" not in styles and ".mobile-nav{" not in styles
+    assert ".profile-switcher{" not in styles
+    assert ".app-context-actions .view-actions.active{" in shell
 
 
 def test_critical_product_ui_layer_is_loaded_last():
