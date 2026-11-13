@@ -425,10 +425,30 @@
   -webkit-line-clamp: 1;
 }
 
-#calendarView .calendar-more {
+#calendarView .calendar-more-details {
+  min-width: 0;
+  margin-top: var(--space-1);
+}
+
+#calendarView .calendar-more-details > summary {
   padding: .35rem .45rem;
-  color: var(--text-muted);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
   font-size: var(--font-meta);
+  cursor: pointer;
+  list-style-position: inside;
+}
+
+#calendarView .calendar-more-details > summary:hover,
+#calendarView .calendar-more-details > summary:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+#calendarView .calendar-extra-items {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 #calendarView .terminarz-pane:not(.active) { display: none; }

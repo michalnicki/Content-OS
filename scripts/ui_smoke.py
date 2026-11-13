@@ -295,10 +295,36 @@ with SessionLocal() as db:
 
         assert page.locator("#terminarzTabs > .ui-segment-indicator, #calendarViewTabs > .ui-segment-indicator").count() == 0
         page.screenshot(path="artifacts/calendar-1440.png",full_page=True)
+        # Inject only fixture API responses: a busy day must never hide plans behind inert text.
+        fixture_day=(datetime.now().date()-timedelta(days=datetime.now().weekday())+timedelta(days=1))
+        def add_busy_calendar_day(route):
+            response=route.fetch()
+            payload=response.json()
+            if payload.get("month","")[:7]==fixture_day.strftime("%Y-%m"):
+                payload["items"]=list(payload.get("items") or [])+[
+                    {"kind":"slot","id":-1000-n,"post_id":None,
+                     "at":fixture_day.isoformat()+"T12:00:00",
+                     "theme":f"Planned fixture {n}","format":"photo",
+                     "platform":"instagram","status":"PLANNED",
+                     "objective":"","lane":"test"} for n in range(8)
+                ]
+            route.fulfill(response=response,json=payload)
+        page.route("**/api/calendar/**",add_busy_calendar_day)
         page.locator('[data-calendar-mode="14"]').click()
         expect(page.locator("#calendarGrid")).to_have_class(re.compile(r"\bmode-14\b"))
+        fortnight_overflow=page.locator("#calendarGrid .calendar-more-details").first
+        expect(fortnight_overflow).to_be_visible()
+        fortnight_overflow.locator("summary").click()
+        assert page.locator("#postComposerDialog").is_hidden()
+        expect(page.locator("#calendarGrid .calendar-item").filter(has_text="Planned fixture 7")).to_be_visible()
         page.locator('[data-calendar-mode="month"]').click()
         expect(page.locator("#calendarGrid")).to_have_class(re.compile(r"\bmode-month\b"))
+        month_overflow=page.locator("#calendarGrid .calendar-more-details").first
+        expect(month_overflow).to_be_visible()
+        month_overflow.locator("summary").click()
+        assert page.locator("#postComposerDialog").is_hidden()
+        expect(page.locator("#calendarGrid .calendar-item").filter(has_text="Planned fixture 7")).to_be_visible()
+        page.unroute("**/api/calendar/**",add_busy_calendar_day)
         page.locator('[data-calendar-mode="7"]').click()
         page.locator("#calendarGrid .calendar-add-slot").last.click()
         page.locator("#postComposerDialog").wait_for(state="visible")

@@ -97,6 +97,15 @@ def test_frontend_product_shell_regressions():
     assert ".calendar-modal .calendar-detail-media{" in calendar_css
     assert "#calendarView .calendar-item[draggable=\"true\"]" in calendar_css
 
+    visuals_js=(root/"app"/"static"/"visuals.js").read_text(encoding="utf-8")
+    calendar_css=(root/"app"/"static"/"calendar.css").read_text(encoding="utf-8")
+    assert visuals_js.count('<details class="calendar-more-details">') == 2
+    assert "items.slice(2).map(x=>renderCalendarItem(x,false))" in visuals_js
+    assert "items.slice(5).map(x=>renderCalendarItem(x,true))" in visuals_js
+    assert "const seenCalendarItems=new Set()" in visuals_js
+    assert "if(seenCalendarItems.has(key))return false" in visuals_js
+    assert "#calendarView .calendar-more-details > summary" in calendar_css
+
     library_css=(root/"app"/"static"/"library.css").read_text(encoding="utf-8")
     interactions=(root/"app"/"static"/"ui-interactions.css").read_text(encoding="utf-8")
     assert ".library-v2-grid.list-view" not in styles
