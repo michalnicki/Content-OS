@@ -107,15 +107,7 @@
   }
 
   function bindLibraryFocus(){
-    const originalClose=window.closeAssetDetail;
-    if(typeof originalClose==='function'&&!originalClose.__uiFocusWrapped){
-      const wrapped=function(...args){
-        closeLibraryFocus();
-        return originalClose.apply(this,args);
-      };
-      wrapped.__uiFocusWrapped=true;
-      window.closeAssetDetail=wrapped;
-    }
+    window.addEventListener('contentos:library-detail-close',closeLibraryFocus);
     let lastAssetId=null,lastClickAt=0;
     document.addEventListener('click',event=>{
       const button=event.target.closest?.('#assetGrid .library-media-open');
