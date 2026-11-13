@@ -151,8 +151,9 @@ with SessionLocal() as db:
         pages.append(page)
     desktop,mobile=pages
     desktop.locator('.nav[data-view="command"]:visible').click()
-    # Existing conversation correctly hides empty-chat starter suggestions.
-    expect(desktop.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
+    # The failed attempt remains visible for recovery but is not persisted as a completed turn.
+    expect(desktop.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(4)
+    expect(desktop.locator('#ccAdvisorHistory .cc-failed')).to_have_count(2)
     assert not desktop.locator('[data-cc-example="video"]').is_visible()
     assert len(desktop.request.get(base+'/api/content-runs').json())==0
     desktop.locator('#ccOpenProduction').click()
