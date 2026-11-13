@@ -23,8 +23,12 @@ def test_operator_ui_static_contract():
     assert 'data-view="brand"' in dashboard
     assert '/static/operator-ui.css' in dashboard and '/static/operator-ui.js' in dashboard
     assert 'id="brandView"' in dashboard
-    assert 'id="ccBrief"' in command and 'cc-workspace' in command and 'cc-continuations' in command
-    assert 'developer-only' in command
+    production = dashboard[dashboard.index('<section id="contentView"'):dashboard.index('<section id="calendarView"')] if '<section id="calendarView"' in dashboard[dashboard.index('<section id="contentView"'):] else dashboard[dashboard.index('<section id="contentView"'):]
+    assert 'id="ccAdvisorHistory"' in command and 'id="ccAdvisorInput"' in command
+    assert 'id="ccOpenProduction"' in command and 'cc-quick-starts' in command
+    assert 'id="ccBrief"' not in command and 'cc-workspace' not in command and 'cc-continuations' not in command
+    assert 'id="ccBrief"' in production and 'cc-workspace' in production and 'cc-continuations' in production
+    assert 'developer-only' in production
     assert 'Widok dewelopera' in dashboard
     assert "document.querySelector('#settingsAdvanced [data-operator-dev-toggle]')" in operator
     assert 'operatorBell' in operator
