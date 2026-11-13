@@ -340,7 +340,14 @@
     }finally{
       advisorBusy=false;
       $('ccAdvisorSend').disabled=false;
-      scrollChat();
+      if(key!==c()?.state.workspaceId+':'+c()?.state.profileId){
+        advisorKey='';
+        advisorThread.replaceChildren();
+        renderChatState();
+        loadAdvisor();
+      }else{
+        scrollChat();
+      }
     }
   });
   $('profileSelect')?.addEventListener('change',()=>{advisorKey='';if(!advisorBusy&&chatActive())loadAdvisor();});
