@@ -247,6 +247,7 @@
     if(advisorBusy||!text||!profile||!space)return;
     const key=space+':'+profile;
     advisorBusy=true;$('ccAdvisorSend').disabled=true;
+    advisorStatus.classList.remove('cc-error');
     advisorStatus.textContent='Analizuję pomysł i sprawdzam założenia…';
     try{
       const result=await c().api('/api/workspaces/'+encodeURIComponent(space)+'/advisor/'+encodeURIComponent(profile),{
@@ -259,7 +260,9 @@
       $('ccAdvisorInput').value='';
       advisorStatus.textContent=result.warnings?.length?'Wykryto istotne ostrzeżenie. Przeczytaj odpowiedź przed dalszym działaniem.':'Rozmowa jest zapisana. Nie uruchomiono produkcji.';
     }catch(error){
-      advisorStatus.textContent='Nie udało się uzyskać odpowiedzi. Nie uruchomiono produkcji ani publikacji.';
+      const detail=String(error?.message||'').trim();
+      advisorStatus.textContent=(detail||'Nie udało się uzyskać odpowiedzi.')+' Nie uruchomiono produkcji ani publikacji.';
+      advisorStatus.classList.add('cc-error');
     }finally{advisorBusy=false;$('ccAdvisorSend').disabled=false;}
   });
   $('profileSelect')?.addEventListener('change',()=>{advisorKey='';if(chatActive())loadAdvisor();});
