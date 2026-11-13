@@ -68,6 +68,10 @@ with SessionLocal() as db:
         page.locator('.nav[data-view="command"]:visible').click()
         expect(page.locator('#ccAdvisorForm')).to_be_visible()
         expect(page.locator('#ccAdvisorInput')).to_be_visible()
+        # Starter ideas belong to the empty chat. They never configure or start a run.
+        page.locator('[data-cc-example="video"]').click()
+        expect(page.locator('#ccAdvisorInput')).to_have_value('Przygotuj brief do 45-sekundowego pionowego wideo z mocnym początkiem, planem scen i zakończeniem.')
+        assert page.locator('#ccBrief').input_value()==''
         # Simulated persisted replies test conversation UX without external model
         # credentials, and must never trigger the Content Run endpoint.
         advisor_threads={};advisor_posts=[];advisor_fail=[False]
@@ -122,16 +126,17 @@ with SessionLocal() as db:
         page.locator('#ccOperatorDetails').evaluate('el=>el.open=true')
         composer_box=page.locator('#ccForm').bounding_box();workspace_box=page.locator('.cc-workspace').bounding_box()
         assert composer_box and workspace_box and composer_box['y']<workspace_box['y']
-        assert page.locator('#ccBrief').bounding_box()['height']>=140
+        # The mobile composer is deliberately denser (8rem min-height vs 10rem desktop).
+        assert page.locator('#ccBrief').bounding_box()['height'] >= (120 if width==390 else 140)
         expect(page.locator('#contentView .cc-prompt-surface')).to_be_visible()
         assert page.locator('#ccForm').bounding_box()['width']<=950
         assert not page.locator('.cc-request-options').evaluate('el=>el.open')
         pages.append(page)
     desktop,mobile=pages
     desktop.locator('.nav[data-view="command"]:visible').click()
-    desktop.locator('[data-cc-example="video"]').click()
-    expect(desktop.locator('#ccAdvisorInput')).to_have_value('Przygotuj brief do 45-sekundowego pionowego wideo z mocnym początkiem, planem scen i zakończeniem.')
-    assert desktop.locator('#ccBrief').input_value()==''
+    # Existing conversation correctly hides empty-chat starter suggestions.
+    expect(desktop.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
+    assert not desktop.locator('[data-cc-example="video"]').is_visible()
     assert len(desktop.request.get(base+'/api/content-runs').json())==0
     desktop.locator('#ccOpenProduction').click()
     desktop.locator('#ccOperatorDetails').evaluate('el=>el.open=true')
