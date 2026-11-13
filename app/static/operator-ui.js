@@ -206,7 +206,7 @@
     const params=new URLSearchParams({
       page:String(page),page_size:'60',
       search:String($('#librarySearchInput')?.value||'').trim(),
-      media_type:String($('#libraryMediaFilter')?.value||($('#libraryTabs button.active')?.dataset.filter==='video'?'video':'all')),
+      media_type:String($('#libraryMediaFilter')?.value==='all'&&$('#libraryTabs button.active')?.dataset.filter==='video'?'video':($('#libraryMediaFilter')?.value||'all')),
       source:librarySource(),
       analysis:String($('#libraryAnalysisFilter')?.value||'all'),
       sort:String($('#librarySort')?.value||'newest')
@@ -259,9 +259,12 @@
       });
     }
     let timer=null;
-    $('#librarySearchInput')?.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>loadLibraryPage(1),260);});
-    for(const id of ['librarySort','libraryMediaFilter','libraryAnalysisFilter'])$('#'+id)?.addEventListener('change',()=>loadLibraryPage(1));
-    document.addEventListener('click',e=>{if(e.target.closest('#libraryTabs button,[data-library-shortcut]'))setTimeout(()=>loadLibraryPage(1),0);});
+    // app.js owns Library controls; this layer only performs the paginated API refresh.
+    window.addEventListener('contentos:library-filters-changed',event=>{
+      clearTimeout(timer);
+      if(event.detail?.debounce)timer=setTimeout(()=>loadLibraryPage(1),260);
+      else loadLibraryPage(1);
+    });
     window.addEventListener('contentos:viewchange',e=>{if(e.detail?.view==='library')setTimeout(()=>loadLibraryPage(1),30);});
     window.addEventListener('contentos:workspacechange',()=>setTimeout(()=>loadLibraryPage(1),80));
   }
