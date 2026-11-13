@@ -54,7 +54,7 @@ def test_migration_16_preserves_legacy_chat_and_is_idempotent():
                 {"version": version, "name": f"legacy_{version}"},
             )
 
-    assert db_migrations.apply(engine)["applied"] == [16]
+    assert db_migrations.apply(engine)["applied"] == [16, 17]
     assert db_migrations.apply(engine)["applied"] == []
 
     with engine.begin() as conn:

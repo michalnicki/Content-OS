@@ -4,8 +4,8 @@ from unittest.mock import Mock
 import pytest
 from sqlalchemy import select
 
-from app.models import ArtifactAsset, ArtifactEvent, ContentItem, ContentSession, EditorialSlot, PipelineJob, Post, ProductionArtifact, ReviewOption, SlotAsset
-from app.services import content_runs, production_artifacts as production, review_service
+from app.models import Asset, ArtifactAsset, ArtifactEvent, ContentItem, ContentSession, EditorialSlot, PipelineJob, Post, ProductionArtifact, ReviewOption, SlotAsset, VideoProject, Workspace, WorkspaceMember, User
+from app.services import content_runs, production_artifacts as production, review_service, video_projects
 from app.services.tenancy import TenantAccessDenied, TenantContext
 from test_content_runs import setup, drain
 
@@ -252,7 +252,7 @@ def test_migration_is_additive_preserves_existing_rows_and_replays(tmp_path):
     from app.models import Profile
     from app.services import db_migrations
     engine=create_engine(f"sqlite:///{tmp_path / 'legacy.db'}")
-    new={'content_items','production_artifacts','artifact_assets','artifact_events','identity_profiles','identity_references','identity_availability','profile_identity_defaults','identity_revisions'}
+    new={'content_items','production_artifacts','artifact_assets','artifact_events','identity_profiles','identity_references','identity_availability','profile_identity_defaults','identity_revisions','video_projects'}
     Base.metadata.create_all(engine,tables=[t for t in Base.metadata.sorted_tables if t.name not in new])
     with Session(engine) as db:
         db.add(Profile(id='legacy',name='Legacy',workspace_id='w'))
@@ -261,13 +261,129 @@ def test_migration_is_additive_preserves_existing_rows_and_replays(tmp_path):
         conn.execute(text('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY,name TEXT,applied_at TEXT)'))
         for n in range(1,11):
             conn.execute(text("INSERT INTO schema_migrations VALUES (:n,'existing','now')"),{'n':n})
-    assert db_migrations.apply(engine)['applied']==[11,12,13,14,15,16]
+    assert db_migrations.apply(engine)['applied']==[11,12,13,14,15,16,17]
     assert db_migrations.apply(engine)['applied']==[]
     with Session(engine) as db:
         assert db.scalar(select(Post)).caption=='Keep accepted work'
         assert db.get(Profile,'legacy').name=='Legacy'
         assert db.scalar(select(ProductionArtifact)) is None
+        assert db.scalar(select(VideoProject)) is None
     engine.dispose()
+
+
+def video_document(asset_id=None):
+    document=video_projects.TimelineDocument().model_dump(mode='json')
+    if asset_id is not None:
+        document['tracks'][0]['clips'].append({'id':'clip-1','asset_id':asset_id,'start_frame':0,
+            'duration_frames':30,'source_in_us':0,'source_out_us':1_000_000})
+        document['tracks'][2]['captions'].append({'id':'caption-1','start_frame':0,'end_frame':30,
+            'text':'Editable caption','line_breaks':[8]})
+    return document
+
+
+def video_asset(db,profile_id='p',media_type='video',content_hash='video'):
+    row=Asset(profile_id=profile_id,source='local_folder',path=f'/media/{content_hash}.mp4',
+        filename=f'{content_hash}.mp4',content_hash=content_hash,media_type=media_type)
+    db.add(row);db.commit();return row
+
+
+def test_video_project_document_validation_and_durable_revision(setup):
+    db,_,ctx=setup
+    asset=video_asset(db)
+    item=ContentItem(workspace_id='w',profile_id='p',item_key='video-project',title='Video item')
+    db.add(item);db.commit()
+    document=video_projects.TimelineDocument.model_validate(video_document(asset.id))
+    assert document.canvas.fps_num==30 and document.tracks[0].clips[0].duration_frames==30
+    row=video_projects.create(db,ctx,video_projects.ProjectCreate(profile_id='p',content_item_id=item.id,
+        title='First cut',document=document))
+    project_id=row.id
+    saved=video_projects.update(db,ctx,project_id,video_projects.ProjectUpdate(revision=1,
+        title='Edited first cut',document=document))
+    assert saved.revision==2
+    db.expire_all()
+    assert json.loads(db.get(VideoProject,project_id).document_json)['tracks'][2]['captions'][0]['text']=='Editable caption'
+    with pytest.raises(video_projects.ProjectConflict):
+        video_projects.update(db,ctx,project_id,video_projects.ProjectUpdate(revision=1,
+            title='Stale overwrite',document=video_projects.TimelineDocument()))
+
+
+def test_video_project_rejects_invalid_timeline_and_foreign_assets(setup):
+    db,_,ctx=setup
+    video=video_asset(db)
+    item=ContentItem(workspace_id='w',profile_id='p',item_key='video-invalid',title='Video item')
+    db.add(item);db.commit()
+    with pytest.raises(ValueError,match='greater than start_frame'):
+        video_projects.Caption(id='bad',start_frame=10,end_frame=10,text='Bad')
+    with pytest.raises(ValueError,match='unique'):
+        video_projects.TimelineDocument.model_validate({**video_document(),'tracks':[
+            {'id':'same','type':'VIDEO'},{'id':'same','type':'AUDIO'}]})
+    image=video_asset(db,media_type='image',content_hash='image')
+    with pytest.raises(ValueError,match='VIDEO clips'):
+        video_projects.create(db,ctx,video_projects.ProjectCreate(profile_id='p',content_item_id=item.id,
+            title='Wrong type',document=video_projects.TimelineDocument.model_validate(video_document(image.id))))
+    foreign=video_asset(db,profile_id='other',content_hash='foreign')
+    with pytest.raises(TenantAccessDenied):
+        video_projects.create(db,ctx,video_projects.ProjectCreate(profile_id='p',content_item_id=item.id,
+            title='Foreign asset',document=video_projects.TimelineDocument.model_validate(video_document(foreign.id))))
+    bad_duration=video_document()
+    bad_duration['tracks'][0]['clips'].append({'id':'bad-duration','asset_id':video.id,'start_frame':0,
+        'duration_frames':28,'source_in_us':0,'source_out_us':1_000_000})
+    with pytest.raises(ValueError,match='duration_frames'):
+        video_projects.create(db,ctx,video_projects.ProjectCreate(profile_id='p',content_item_id=item.id,
+            title='Bad duration',document=video_projects.TimelineDocument.model_validate(bad_duration)))
+
+
+def test_video_project_api_creation_read_update_and_tenant_isolation(setup,monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main
+    db,factory,ctx=setup
+    asset=video_asset(db)
+    item=ContentItem(workspace_id='w',profile_id='p',item_key='video-api',title='Video item')
+    db.add_all([item,Workspace(id='w',name='W',slug='w'),Workspace(id='other',name='Other',slug='other'),
+        User(id='u',email='u@example.invalid',display_name='U'),User(id='v',email='v@example.invalid',display_name='V')])
+    db.flush()
+    db.add_all([WorkspaceMember(user_id='u',workspace_id='w',role='owner'),
+        WorkspaceMember(user_id='v',workspace_id='other',role='owner')])
+    foreign_item=ContentItem(workspace_id='other',profile_id='other',item_key='foreign-api',title='Foreign')
+    db.add(foreign_item);db.commit()
+    foreign_project=video_projects.create(db,TenantContext(user_id='v',workspace_id='other',role='owner'),
+        video_projects.ProjectCreate(profile_id='other',content_item_id=foreign_item.id,title='Private project'))
+    foreign_project_id=foreign_project.id
+    monkeypatch.setattr(main,'SessionLocal',factory)
+    monkeypatch.setattr(main,'configured_fake_identity',lambda:('u','w'))
+    monkeypatch.setenv('CONTENT_OS_PIPELINE_WORKER_ENABLED','false')
+    monkeypatch.setenv('CONTENT_OS_META_RECONCILE_ENABLED','false')
+    def dependency():
+        with factory() as session:yield session
+    main.app.dependency_overrides[main.get_db]=dependency
+    try:
+        with TestClient(main.app,raise_server_exceptions=False) as client:
+            payload={'profile_id':'p','content_item_id':item.id,'title':'API project','document':video_document(asset.id)}
+            created=client.post('/api/video/projects',json=payload)
+            assert created.status_code==200,created.text
+            project=created.json();project_id=project['id']
+            assert project['revision']==1
+            expected=video_projects.TimelineDocument.model_validate(payload['document']).model_dump(mode='json')
+            assert client.get(f'/api/video/projects/{project_id}').json()['document']==expected
+            updated=client.put(f'/api/video/projects/{project_id}',json={
+                'revision':1,'title':'Saved API project','document':payload['document']})
+            assert updated.status_code==200 and updated.json()['revision']==2
+            stale=client.put(f'/api/video/projects/{project_id}',json={
+                'revision':1,'title':'Stale','document':payload['document']})
+            assert stale.status_code==409
+            assert client.get('/api/video/projects/99999').status_code==404
+            assert client.get(f'/api/video/projects/{foreign_project_id}').status_code==404
+            denied_update=client.put(f'/api/video/projects/{foreign_project_id}',json={
+                'revision':1,'title':'Unauthorized','document':video_document()})
+            assert denied_update.status_code==404
+            foreign=client.post('/api/video/projects',json={**payload,'profile_id':'other',
+                'content_item_id':foreign_item.id})
+            assert foreign.status_code==404
+            invalid=client.post('/api/video/projects',json={**payload,
+                'document':{**payload['document'],'schema_version':2}})
+            assert invalid.status_code==422
+    finally:
+        main.app.dependency_overrides.clear()
 
 
 def test_restart_between_handoff_qa_and_artifact_receipt_reuses_durable_work(setup,monkeypatch):

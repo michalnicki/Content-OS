@@ -33,7 +33,7 @@ from .schemas import (
 )
 from .seed import seed
 from .services.tenancy import TenantAccessDenied, TenantContext, configured_fake_identity, resolve_context
-from .services import workspace_scope, production_artifacts, content_runs, library_indexer, identities, identity_stills, visual_intelligence, visual_rubrics, multi_profile, profile_relationships
+from .services import workspace_scope, production_artifacts, content_runs, library_indexer, identities, identity_stills, visual_intelligence, visual_rubrics, multi_profile, profile_relationships, video_projects
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
@@ -2135,6 +2135,38 @@ def generate_artifact_still(artifact_id:int,payload:identity_stills.GenerateStil
 @app.post("/api/production/artifacts/{artifact_id}/review")
 def handoff_production_artifact(artifact_id:int,payload:production_artifacts.ReviewHandoff,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
     return production_call(db,lambda:production_artifacts.serialize(db,production_artifacts.handoff(db,context,production_artifacts.get(db,context,artifact_id),payload)))
+
+
+def video_project_call(db, operation):
+    try:
+        return video_projects.serialize(operation())
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "Concurrent VideoProject change; reload and retry") from exc
+    except TenantAccessDenied as exc:
+        db.rollback()
+        raise HTTPException(404, "VideoProject resource not found") from exc
+    except video_projects.ProjectConflict as exc:
+        db.rollback()
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/api/video/projects")
+def create_video_project(payload:video_projects.ProjectCreate,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return video_project_call(db,lambda:video_projects.create(db,context,payload))
+
+
+@app.get("/api/video/projects/{project_id}")
+def get_video_project(project_id:int,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return video_project_call(db,lambda:video_projects.get(db,context,project_id))
+
+
+@app.put("/api/video/projects/{project_id}")
+def update_video_project(project_id:int,payload:video_projects.ProjectUpdate,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return video_project_call(db,lambda:video_projects.update(db,context,project_id,payload))
 
 
 @app.get('/api/profile-relationships')

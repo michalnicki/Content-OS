@@ -371,6 +371,11 @@ def _advisor_chat_scope(conn):
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_chat_messages_actor_user_id ON chat_messages(actor_user_id)"))
 
 
+def _video_projects(conn):
+    from ..models import VideoProject
+    VideoProject.__table__.create(bind=conn, checkfirst=True)
+
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
@@ -388,6 +393,7 @@ MIGRATIONS: list[Migration] = [
     (14,"multi_profile_orchestration",_multi_profile_orchestration),
     (15,"brand_identity_workspace",_brand_identity_workspace),
     (16,"advisor_chat_scope",_advisor_chat_scope),
+    (17,"video_projects_v1",_video_projects),
 ]
 
 def apply(engine:Engine)->dict:
