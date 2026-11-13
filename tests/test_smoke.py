@@ -88,6 +88,11 @@ def test_frontend_product_shell_regressions():
     assert ".topbar{" not in styles and ".mobile-nav{" not in styles
     assert ".profile-switcher{" not in styles
     assert ".app-context-actions .view-actions.active{" in shell
+    operator_js=(root/"app"/"static"/"operator-ui.js").read_text(encoding="utf-8")
+    assert "contentos:library-filters-changed" in app_js
+    assert "contentos:library-filters-changed" in operator_js
+    assert "$('#librarySearchInput')?.addEventListener('input'" not in operator_js
+
 
 
 def test_critical_product_ui_layer_is_loaded_last():
