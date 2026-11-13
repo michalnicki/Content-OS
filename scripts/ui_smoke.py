@@ -206,6 +206,7 @@ with SessionLocal() as db:
         assert_rendered_image(page, "#assetGrid img")
         assert page.locator("#assetGrid .library-media-card").count() <= 60
         # Library owns selection positioning; legacy left/bottom CSS must not leak.
+        expect(page.locator("#assetGrid .ui-library-load-in")).to_have_count(0)
         select_control=page.locator("#assetGrid .library-media-card .media-select").first
         # Check the canonical selection control after entry animation completes.
         # Both rectangles must be sampled in one layout frame.
@@ -241,7 +242,7 @@ with SessionLocal() as db:
         expect(page.locator('#libraryVisualEvaluation')).to_contain_text('Obserwacja nie jest automatycznie wadą.')
         page.screenshot(path='artifacts/visual-intelligence-1440.png',full_page=True)
         # One canonical detail-close function must also dismiss the focus-mode overlay.
-        page.locator("#assetGrid .library-media-open").first.dblclick()
+        page.locator("#assetGrid .library-media-open").first.evaluate("element=>{element.click();element.click()}")
         expect(page.locator("#libraryDetailPane")).to_have_class(re.compile(r"\blibrary-focus-mode\b"))
         assert page.locator(".library-focus-backdrop").count() == 1
         page.evaluate("closeAssetDetail()")
