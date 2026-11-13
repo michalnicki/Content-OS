@@ -196,7 +196,7 @@
       c().switchView(button.dataset.ccView);
       if(button.dataset.ccRunTarget){
         const card=$('ccRuns').querySelector(`[data-run-id="${button.dataset.ccRunTarget}"]`);
-        if(card){card.querySelector('.cc-diagnostics').open=true;card.scrollIntoView({block:'start',behavior:'smooth'});}
+        if(card){$('ccOperatorDetails').open=true;card.querySelector('.cc-diagnostics').open=true;card.scrollIntoView({block:'start',behavior:'smooth'});}
       }
     }
     if(button.dataset.ccControl){
