@@ -1060,6 +1060,8 @@ async function deleteSelectedLibraryAssets(deleteGeneratedSourceFiles=false){
 }
 
 function closeAssetDetail(){
+  // The canonical close path signals view effects without replacing global functions.
+  window.dispatchEvent(new Event('contentos:library-detail-close'));
   activeLibraryAssetId=null;
   renderAssets();
   const root=$('#libraryDetailPane');
