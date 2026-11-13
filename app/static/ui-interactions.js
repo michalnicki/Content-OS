@@ -74,7 +74,7 @@
     $('#profileSelect')?.addEventListener('change',()=>setTimeout(animateLibraryLoad,180));
   }
 
-  let libraryPaneHome=null;
+  let libraryPaneHome=null,lastLibraryAssetId=null,lastLibraryClickAt=0;
   function closeLibraryFocus(){
     const pane=$('#libraryDetailPane');
     if(pane){
@@ -86,6 +86,8 @@
       }
     }
     libraryPaneHome=null;
+    lastLibraryAssetId=null;
+    lastLibraryClickAt=0;
     $('.library-focus-backdrop')?.remove();
     document.body.classList.remove('library-focus-open');
   }
@@ -108,7 +110,6 @@
 
   function bindLibraryFocus(){
     window.addEventListener('contentos:library-detail-close',closeLibraryFocus);
-    let lastAssetId=null,lastClickAt=0;
     document.addEventListener('click',event=>{
       const button=event.target.closest?.('#assetGrid .library-media-open');
       if(!button)return;
@@ -117,12 +118,12 @@
       const assetId=match?Number(match[1]):null;
       if(!assetId)return;
       const now=performance.now();
-      const isSecond=lastAssetId===assetId&&(now-lastClickAt)<=420;
-      lastAssetId=assetId;
-      lastClickAt=now;
+      const isSecond=lastLibraryAssetId===assetId&&(now-lastLibraryClickAt)<=420;
+      lastLibraryAssetId=assetId;
+      lastLibraryClickAt=now;
       if(isSecond){
-        lastAssetId=null;
-        lastClickAt=0;
+        lastLibraryAssetId=null;
+        lastLibraryClickAt=0;
         requestAnimationFrame(()=>requestAnimationFrame(openLibraryFocus));
       }
     },true);
