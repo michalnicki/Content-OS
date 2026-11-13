@@ -739,3 +739,37 @@
 @media (prefers-reduced-motion: reduce) {
   #calendarView .calendar-item { transition: none; }
 }
+
+/* Calendar detail content, relocated from retired V1 presentation rules. */
+.calendar-modal .calendar-detail-media{
+  display:flex;gap:var(--space-1);height:min(48vh,29.375rem);
+  overflow-x:auto;scroll-snap-type:x mandatory;background:var(--surface-app);
+}
+.calendar-modal .calendar-detail-media img{
+  min-width:100%;height:100%;object-fit:contain;scroll-snap-align:start;
+}
+.calendar-modal .calendar-detail-empty{
+  display:grid;place-items:center;min-height:16rem;padding:var(--space-5);
+  background:var(--surface-raised);color:var(--text-muted);text-align:center;
+  font-size:var(--font-control);
+}
+.calendar-modal .calendar-detail-section{
+  padding:var(--space-4) 0;border-top:1px solid var(--border-default);
+}
+.calendar-modal .calendar-detail-section>span{
+  display:block;margin-bottom:var(--space-2);color:var(--text-muted);
+  font-size:var(--font-meta);font-weight:700;text-transform:uppercase;
+  letter-spacing:.05em;
+}
+.calendar-modal .calendar-detail-section p{
+  margin:0;color:var(--text-secondary);font-size:var(--font-control);
+  line-height:1.55;white-space:pre-wrap;
+}
+.calendar-modal .calendar-drawer .asset-detail-kpis article strong{
+  color:var(--text-primary);font-size:var(--font-control);line-height:1.35;
+}
+/* The canonical Calendar file owns status and drag affordances. */
+#calendarView .calendar-item.planned{border-left-color:var(--text-muted)}
+#calendarView .calendar-item.quality{border-left-color:var(--state-info)}
+#calendarView .calendar-item[draggable="true"]{cursor:grab}
+#calendarView .calendar-item[draggable="true"]:active{cursor:grabbing}

@@ -88,6 +88,15 @@ def test_frontend_product_shell_regressions():
     assert ".topbar{" not in styles and ".mobile-nav{" not in styles
     assert ".profile-switcher{" not in styles
     assert ".app-context-actions .view-actions.active{" in shell
+    # Older calendar generations must no longer own the migrated calendar grid.
+    calendar_css=(root/"app"/"static"/"calendar.css").read_text(encoding="utf-8")
+    assert "/* Visual calendar */" not in styles
+    assert "/* Calendar V1 media cards */" not in styles
+    assert "/* Calendar hierarchy */" not in styles
+    assert "/* Calendar drag & drop */" not in styles
+    assert ".calendar-modal .calendar-detail-media{" in calendar_css
+    assert "#calendarView .calendar-item[draggable=\"true\"]" in calendar_css
+
     library_css=(root/"app"/"static"/"library.css").read_text(encoding="utf-8")
     interactions=(root/"app"/"static"/"ui-interactions.css").read_text(encoding="utf-8")
     assert ".library-v2-grid.list-view" not in styles

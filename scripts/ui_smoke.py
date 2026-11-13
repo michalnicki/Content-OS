@@ -207,11 +207,17 @@ with SessionLocal() as db:
         assert page.locator("#assetGrid .library-media-card").count() <= 60
         # Library owns selection positioning; legacy left/bottom CSS must not leak.
         select_control=page.locator("#assetGrid .library-media-card .media-select").first
-        card_box=page.locator("#assetGrid .library-media-card").first.bounding_box()
-        control_box=select_control.bounding_box()
-        assert card_box and control_box
-        assert abs((card_box["x"]+card_box["width"])-(control_box["x"]+control_box["width"])-8)<4
-        assert abs(control_box["y"]-card_box["y"]-8)<4
+        # Check the canonical selection control after entry animation completes.
+        # Both rectangles must be sampled in one layout frame.
+        library_card=page.locator("#assetGrid .library-media-card").first
+        library_card.evaluate("el => Promise.all(el.getAnimations().map(a => a.finished.catch(() => {})))")
+        expect(select_control).to_have_css("position", "absolute")
+        offsets=select_control.evaluate("""el => {
+            const control=el.getBoundingClientRect();
+            const card=el.closest('.library-media-card').getBoundingClientRect();
+            return {right:card.right-control.right,top:control.top-card.top};
+        }""")
+        assert abs(offsets["right"]-8)<4 and abs(offsets["top"]-8)<4, offsets
 
         # A single UI owner updates local controls and requests one canonical paginated result.
         with page.expect_response(lambda r: "/api/library/" in r.url and "search=pasta" in r.url and r.status==200):
@@ -282,6 +288,11 @@ with SessionLocal() as db:
         assert page.request.get(BASE+f"/api/posts/{backlog_post_id}").json()["publish_at"] is None
         page.evaluate("closeCalendarDetail()")
         assert_rendered_image(page,"#calendarGrid .calendar-item img")
+        # Migrated Calendar semantics must win over the old global rules.
+        calendar_card=page.locator("#calendarGrid .calendar-item").first
+        assert calendar_card.evaluate("el=>getComputedStyle(el).backgroundColor") == "rgb(247, 246, 252)"
+        assert calendar_card.evaluate("el=>getComputedStyle(el).display") == "grid"
+
         assert page.locator("#terminarzTabs > .ui-segment-indicator, #calendarViewTabs > .ui-segment-indicator").count() == 0
         page.screenshot(path="artifacts/calendar-1440.png",full_page=True)
         page.locator('[data-calendar-mode="14"]').click()
