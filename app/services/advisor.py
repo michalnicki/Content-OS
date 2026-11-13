@@ -1,0 +1,134 @@
+"""Critical, evidence-aware conversational advice on the canonical ChatMessage store.
+
+Advisory messages cannot create Content Runs, Posts or provider writes.
+"""
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..models import ChatMessage, ResearchSignal
+from . import workspace_scope
+from .openai_copy import api_status, generate_reply
+
+CHANNEL = "advisor"
+POLICY_URL = "https://www.facebook.com/policies_center/pages_groups_events"
+
+INSTRUCTIONS = """Jesteś krytycznym doradcą kreatywnym i marketingowym Content OS.
+Twoim celem są trafniejsze decyzje użytkownika, nie zgadzanie się z nim.
+- Nie traktuj stanowczych twierdzeń użytkownika jako faktów. Sprawdzaj założenia.
+- Kiedy pomysł jest słaby, powiedz wprost co jest nie tak, jakie są konsekwencje
+  i co proponujesz zamiast. Nie sprzeciwiaj się dla samego sprzeciwu.
+- Rozróżniaj fakt potwierdzony, przypuszczenie i ocenę strategiczną.
+- Dostępne sygnały badawcze to obserwacje, nie dowód aktualnego trendu ani
+  gwarancja wyników. Nie twierdź, że wykonałeś bieżące wyszukiwanie, jeśli go nie było.
+- Jeśli użytkownik nie wie czego chce, pomóż mu porównać koncepcje.
+  Zadawaj jedno konkretne pytanie, jeśli odpowiedź istotnie wpływa na decyzję.
+- W razie ryzyka prawa lub polityki platformy nazwij je jasno i wskaż
+  możliwą alternatywę. Nie przedstawiaj niezweryfikowanych przepisów jako pewnik.
+- W przypadku potwierdzonego naruszenia reguł Facebooka, które jest dostarczone
+  w ostrzeżeniu systemowym, nie minimalizuj go: nie wolno opublikować ani zaplanować
+  naruszającego materiału. Możliwy jest wyłącznie szkic do korekty.
+- Jesteś wyłącznie doradcą: nie uruchamiasz Content Run, nie akceptujesz Review,
+  nie zapisujesz harmonogramów ani nie publikujesz. Wykonanie wymaga odrębnej
+  decyzji użytkownika w Command Center.
+Odpowiadaj naturalnie, po polsku, bez nadmiernych list i bez pustych pochwał.
+"""
+
+def classify(message: str) -> list[dict]:
+    text = message.lower()
+    contest = bool(re.search(r"konkurs|rozdani[ea]|giveaway|contest|sweepstake", text))
+    friend_tag = bool(re.search(
+        r"(oznacz|oznacze|oznaczenia|tag|otag|wspomnij|mention).{0,65}(znajom|przyjaci|friend)"
+        r"|(znajom|friend).{0,65}(oznacz|tag|mention)", text
+    ))
+    mandatory = bool(re.search(r"musz|wymag|warunk|żeby|aby|by wziąć|do udziału|trzeba|must|required|to enter|udział",text))
+    facebook = bool(re.search(r"facebook|fejsbuk|fanpage|fb\b",text))
+    if contest and friend_tag and mandatory:
+        if facebook:
+            return [{
+                "code": "FACEBOOK_PROMOTION_FRIEND_TAGGING",
+                "severity": "policy_violation",
+                "message": "Wymaganie oznaczania znajomych jako warunku udziału w konkursie na Facebooku jest niezgodne z zasadami promocji tej platformy. Nie wolno go zaplanować ani opublikować. Możemy przygotować szkic do korekty lub zmienić mechanikę konkursu.",
+                "source_url": POLICY_URL,
+            }]
+        return [{
+            "code": "PROMOTION_PLATFORM_NEEDS_VERIFICATION",
+            "severity": "needs_verification",
+            "message": "Wymóg oznaczania znajomych w konkursie może naruszać zasady platformy. Na Facebooku jest zabroniony. Wskaż platformę, zanim uznamy koncepcję za dopuszczalną.",
+            "source_url": POLICY_URL,
+        }]
+    return []
+
+
+def history(db: Session, context, profile_id: str, *, limit: int = 60) -> list[ChatMessage]:
+    workspace_scope.require_profile(db, context, profile_id)
+    rows = db.scalars(select(ChatMessage).where(
+        ChatMessage.profile_id == profile_id,
+        ChatMessage.channel == CHANNEL,
+        ChatMessage.actor_user_id == context.user_id,
+    ).order_by(ChatMessage.id.desc()).limit(limit)).all()
+    return list(reversed(rows))
+
+
+def reply(db: Session, context, profile_id: str, message: str) -> dict:
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    profile = workspace_scope.require_profile(db, context, profile_id)
+    message = message.strip()
+    if not message or len(message) > 4000:
+        raise ValueError("Message must be 1–4000 characters")
+    if not api_status()["connected"]:
+        raise RuntimeError("Model tekstowy nie jest skonfigurowany. Nie wygenerowano doradztwa.")
+
+    warnings = classify(message)
+    prior = history(db, context, profile_id, limit=28)
+    # Stored signals have provenance and dates; they do not certify trending status.
+    recent = db.scalars(select(ResearchSignal).where(
+        ResearchSignal.profile_id == profile_id,
+        ResearchSignal.observed_at >= datetime.utcnow() - timedelta(days=30),
+    ).order_by(ResearchSignal.observed_at.desc(), ResearchSignal.id.desc()).limit(5)).all()
+    evidence = "\n".join(
+        f"- {s.topic}; źródło={s.source}; zaobserwowano={s.observed_at.isoformat()}; "
+        f"opis={s.summary[:250]}; adres={s.source_url or 'brak'}"
+        for s in recent
+    ) or "Brak potwierdzonych świeżych sygnałów. Nie twierdź, że znasz najnowszy trend."
+
+    instructions = (
+        INSTRUCTIONS +
+        f"\nAutoryzowany profil: {profile.name}. Typ: {profile.profile_type}. "
+        f"Opis: {profile.description[:500]}. Głos marki: {profile.tone_prompt[:800]}.\n"
+        f"Zapisane sygnały (niezweryfikowane niezależnie, wymagają oceny):\n{evidence}\n"
+        f"Wykryte ostrzeżenia regułowe (nie można ich zignorować): {warnings!r}"
+    )
+    messages = [{"role": item.role, "content": item.content} for item in prior]
+    messages.append({"role": "user", "content": message})
+    response, usage = generate_reply(instructions=instructions, messages=messages)
+    if not response or not response.strip():
+        raise RuntimeError("Model nie zwrócił odpowiedzi. Niczego nie uruchomiono.")
+    # Warnings are rendered independently of the LLM's output.
+    user = ChatMessage(profile_id=profile.id, actor_user_id=context.user_id, channel=CHANNEL,
+                       role="user", content=message)
+    displayed_answer = ("\n\n".join(w["message"] for w in warnings) + "\n\n" + response.strip()) if warnings else response.strip()
+    answer = ChatMessage(profile_id=profile.id, actor_user_id=context.user_id, channel=CHANNEL,
+                         role="assistant", content=displayed_answer, model=api_status()["model"],
+                         input_tokens=usage.get("input_tokens"),output_tokens=usage.get("output_tokens"))
+    try:
+        db.add_all([user, answer])
+        db.flush()
+        for warning in warnings:
+            workspace_scope.record_audit(
+                db, context, action="advisor.warning", entity_type="profile",
+                entity_id=profile.id, detail={"warning": warning, "user_message_id": user.id,
+                                               "assistant_message_id": answer.id},
+            )
+        db.commit()
+        db.refresh(user)
+        db.refresh(answer)
+    except Exception:
+        db.rollback()
+        raise
+    return {"user_message": user, "assistant_message": answer,
+            "warnings": warnings, "usage": usage}

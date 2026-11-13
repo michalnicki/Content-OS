@@ -361,6 +361,16 @@ def _brand_identity_workspace(conn):
             conn.execute(text(f"ALTER TABLE brand_kits ADD COLUMN {name} {definition}"))
 
 
+def _advisor_chat_scope(conn):
+    columns=_column_names(conn,"chat_messages")
+    if "channel" not in columns:
+        conn.execute(text("ALTER TABLE chat_messages ADD COLUMN channel VARCHAR(24) NOT NULL DEFAULT 'chat'"))
+    if "actor_user_id" not in columns:
+        conn.execute(text("ALTER TABLE chat_messages ADD COLUMN actor_user_id VARCHAR(64) REFERENCES users(id)"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_chat_messages_channel ON chat_messages(channel)"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_chat_messages_actor_user_id ON chat_messages(actor_user_id)"))
+
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
@@ -377,6 +387,7 @@ MIGRATIONS: list[Migration] = [
     (13,"visual_intelligence_v2",_visual_intelligence_v2),
     (14,"multi_profile_orchestration",_multi_profile_orchestration),
     (15,"brand_identity_workspace",_brand_identity_workspace),
+    (16,"advisor_chat_scope",_advisor_chat_scope),
 ]
 
 def apply(engine:Engine)->dict:

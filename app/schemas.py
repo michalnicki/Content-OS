@@ -275,6 +275,21 @@ class ChatReplyOut(BaseModel):
     assistant_message: ChatMessageOut
     usage: dict[str, int | None] = Field(default_factory=dict)
 
+class AdvisorMessageRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+
+class AdvisorWarningOut(BaseModel):
+    code: str
+    severity: Literal["policy_violation", "needs_verification", "strategic_caution"]
+    message: str
+    source_url: str | None = None
+
+class AdvisorReplyOut(BaseModel):
+    user_message: ChatMessageOut
+    assistant_message: ChatMessageOut
+    warnings: list[AdvisorWarningOut] = Field(default_factory=list)
+    usage: dict[str, int | None] = Field(default_factory=dict)
+
 class IntegrationStatusOut(BaseModel):
     key: str
     name: str

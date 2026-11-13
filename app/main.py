@@ -25,7 +25,7 @@ from .database import Base, SessionLocal, engine, get_db
 from .ingest import SUPPORTED_EXTS, ingest_path, scan_profile_folder
 from .models import Asset, AuditEvent, BusinessEvent, ChatMessage, ContentSession, EditorialSlot, PipelineJob, PipelineStatus, Post, PostAsset, Profile, ProfilePolicy, PublicationAttempt, ReferenceItem, ReviewOption
 from .schemas import (
-    AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest,
+    AIStatusOut, AssetOut, ChatMessageOut, ChatReplyOut, ChatRequest, AdvisorMessageRequest, AdvisorReplyOut,
     OnboardingProfileCreate, OnboardingWorkspaceCreate, OverviewOut, PostCreate, PostOut,
     PostUpdate, ProfileCreate, ProfileOut, ProfileUpdate, WorkspaceOut,
     ProviderConnectRequest, ProviderConnectionOut, ProviderConnectStartOut, ProviderReconnectRequest,
@@ -37,7 +37,7 @@ from .services import workspace_scope, production_artifacts, content_runs, libra
 from .services.previews import thumbnail_for
 from .services.openai_copy import api_status, build_instructions, generate_reply
 from .services.integrations import all_statuses, test_one
-from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center, brand_kit, manual_copy, facebook_history, meta_scheduling, distribution_service, prompt_agent, update_service, library_service
+from .services import google_drive_api, meta_api, ai_quality, job_queue, performance_ingest, strategy_engine, session_planner, media_bridge, job_runner, comfy_collector, comfy_engine, comfyui_api, quality_orchestrator, copy_agent, review_service, scheduler, analytics_service, calendar_service, autonomy, embedding_service, system_health, readiness, mobile_review, db_migrations, profile_policy, video_intelligence, bootstrap, storage_retention, master_archive, publication_service, reference_library, ads_service, provider_connections, campaigns, command_center, advisor, brand_kit, manual_copy, facebook_history, meta_scheduling, distribution_service, prompt_agent, update_service, library_service
 from .providers import is_fake_provider
 from .providers.base import ProviderAdapterError
 from .research import assess_trends, collect_research, provider_statuses
@@ -355,6 +355,27 @@ def workspace_command_center(
     if workspace_id != context.workspace_id:
         raise HTTPException(404, "Workspace not found")
     return command_center.build(db, context)
+
+@app.get("/api/workspaces/{workspace_id}/advisor/{profile_id}", response_model=list[ChatMessageOut])
+def advisor_history(
+    workspace_id: str, profile_id: str, limit: int = Query(60, ge=1, le=100),
+    db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant),
+):
+    if workspace_id != context.workspace_id:
+        raise HTTPException(404, "Workspace not found")
+    return advisor.history(db, context, profile_id, limit=limit)
+
+@app.post("/api/workspaces/{workspace_id}/advisor/{profile_id}", response_model=AdvisorReplyOut)
+def advisor_message(
+    workspace_id: str, profile_id: str, payload: AdvisorMessageRequest,
+    db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant),
+):
+    if workspace_id != context.workspace_id:
+        raise HTTPException(404, "Workspace not found")
+    try:
+        return advisor.reply(db, context, profile_id, payload.message)
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from exc
 
 
 @app.post("/api/workspaces/{workspace_id}/campaigns", response_model=CampaignOut, status_code=201)
@@ -1306,7 +1327,7 @@ def chat_history(profile_id: str, limit: int = Query(80, ge=1, le=200), db: Sess
         raise HTTPException(404, "Profile not found")
     rows = db.scalars(
         select(ChatMessage)
-        .where(ChatMessage.profile_id == profile_id)
+        .where(ChatMessage.profile_id == profile_id, ChatMessage.channel == "chat")
         .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
         .limit(limit)
     ).all()
@@ -1325,7 +1346,7 @@ def chat(profile_id: str, payload: ChatRequest, db: Session = Depends(get_db)):
     db.refresh(user_msg)
     history = db.scalars(
         select(ChatMessage)
-        .where(ChatMessage.profile_id == profile_id)
+        .where(ChatMessage.profile_id == profile_id, ChatMessage.channel == "chat")
         .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
         .limit(30)
     ).all()

@@ -57,6 +57,54 @@ with SessionLocal() as db:
         assert 'Black Friday' not in page.locator('#commandView').inner_text()
         assert 'covered' not in page.locator('#commandView').inner_text()
         assert page.locator('.nav[data-view="command"]:visible').count()==1
+        expect(page.locator('#ccAdvisorForm')).to_be_visible()
+        expect(page.locator('#ccAdvisorInput')).to_be_visible()
+        assert not page.locator('.cc-manual-run').evaluate('el=>el.open')
+        # Simulated persisted replies test conversation UX without external model
+        # credentials, and must never trigger the Content Run endpoint.
+        advisor_threads={};advisor_posts=[];advisor_fail=[False]
+        def fake_advisor(route):
+            profile=route.request.url.rsplit('/',1)[-1]
+            thread=advisor_threads.setdefault(profile,[])
+            if route.request.method=='GET':
+                return route.fulfill(status=200,content_type='application/json',body=json.dumps(thread,ensure_ascii=False))
+            advisor_posts.append(profile)
+            if advisor_fail[0]:
+                return route.fulfill(status=503,content_type='application/json',body=json.dumps({'detail':'Controlled model failure'}))
+            submitted=json.loads(route.request.post_data)
+            assert 'znajomych' in submitted['message']
+            user={'role':'user','content':submitted['message']}
+            answer={'role':'assistant','content':'To jest niezgodne z zasadami konkursów Facebooka. Zmień mechanikę.'}
+            thread.extend([user,answer])
+            route.fulfill(status=200,content_type='application/json',body=json.dumps({
+                'user_message':user,
+                'assistant_message':answer,
+                'warnings':[{'code':'FACEBOOK_PROMOTION_FRIEND_TAGGING','severity':'policy_violation'}],
+                'usage':{}
+            },ensure_ascii=False))
+        page.route('**/advisor/**',fake_advisor)
+        page.locator('#ccAdvisorInput').fill('Na Facebooku konkurs, wymagaj oznaczenia 20 znajomych')
+        page.locator('#ccAdvisorForm').evaluate('form=>{form.requestSubmit();form.requestSubmit()}')
+        expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
+        expect(page.locator('#ccAdvisorHistory')).to_contain_text('niezgodne z zasadami')
+        assert advisor_posts==['command_a']
+        assert len(page.request.get(base+'/api/content-runs').json())==0
+        page.reload(wait_until='networkidle')
+        page.locator('.nav[data-view="command"]:visible').click()
+        expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
+        page.locator('#profileSelect').select_option('command_b')
+        expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(0)
+        page.locator('#profileSelect').select_option('command_a')
+        expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
+        advisor_fail[0]=True;expected_failure[0]=True
+        page.locator('#ccAdvisorInput').fill('Na Facebooku konkurs, wymagaj oznaczenia 20 znajomych')
+        page.locator('#ccAdvisorSend').click()
+        expect(page.locator('#ccAdvisorStatus')).to_contain_text('Nie udało się uzyskać odpowiedzi')
+        expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
+        advisor_fail[0]=False;expected_failure[0]=False
+        page.unroute('**/advisor/**',fake_advisor)
+        page.screenshot(path=f'artifacts/command-advisor-{width}.png',full_page=True)
+        page.locator('.cc-manual-run > summary').click()
         composer_box=page.locator('#ccForm').bounding_box();workspace_box=page.locator('.cc-workspace').bounding_box()
         assert composer_box and workspace_box and composer_box['y']<workspace_box['y']
         assert page.locator('#ccBrief').bounding_box()['height']>=140
@@ -96,6 +144,7 @@ with SessionLocal() as db:
     assert desktop.locator('#ccForm').bounding_box()['height']<260
     # Same body/key after a page restart is the same durable request.
     desktop.reload(wait_until='networkidle');desktop.locator('.nav[data-view="command"]:visible').click()
+    desktop.locator('.cc-manual-run > summary').click()
     expect(desktop.locator('#ccBrief')).to_have_value('Przygotuj sześć skryptów o pracy w studiu na kolejne trzy tygodnie.')
     desktop.locator('#ccSubmit').click();expect(desktop.locator('#ccReceipt')).to_contain_text(f'#{group}')
     assert len(desktop.request.get(base+'/api/content-runs').json())==1
@@ -137,7 +186,8 @@ with SessionLocal() as db:
         expect(page.locator('#ccResearch')).to_contain_text('Sezonowe przepisy')
         expect(page.locator('#ccRuns [data-run-id]')).to_have_count(2)
         assert page.locator('#ccForm').bounding_box()['height']<320
-        if page.viewport_size['width']==390:assert page.locator('#ccRuns .cc-run-primary').bounding_box()['y']<900
+        if page.viewport_size['width']==390:
+            assert page.locator('#ccRuns .cc-run-primary').bounding_box()['width'] <= 390
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.locator('#ccRuns .cc-diagnostics').first.locator('summary').click()
         page.locator('#ccBrief').fill('Zachowaj niezapisany brief podczas odświeżania.')

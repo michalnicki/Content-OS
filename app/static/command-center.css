@@ -329,3 +329,32 @@
   #commandView .cc-progress>span{transition:none}
   #commandView #ccSubmit,#commandView #ccNew{transition:none}
 }
+
+/* Command Center conversational-first module; legacy run controls stay explicit. */
+#commandView .cc-advisor{width:min(100%,55rem);margin:0 auto 1.5rem;border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--surface-panel);overflow:hidden}
+#commandView .cc-advisor-head{padding:1.1rem 1.4rem;border-bottom:1px solid var(--border-default)}
+#commandView .cc-advisor-head h3{margin:0;font-size:1.2rem;letter-spacing:-.025em}
+#commandView .cc-advisor-head p{margin:.4rem 0 0;color:var(--text-secondary);font-size:var(--font-control);line-height:1.5}
+#commandView .cc-advisor-history{display:grid;gap:1rem;max-height:26rem;min-height:5rem;overflow:auto;padding:1.2rem 1.4rem;overscroll-behavior:contain}
+#commandView .cc-advisor-message{width:min(100%,38rem);padding:.8rem 1rem;border-radius:var(--radius-md);border:1px solid var(--border-default);overflow-wrap:anywhere}
+#commandView .cc-advisor-message strong{font-size:var(--font-meta)}
+#commandView .cc-advisor-message p{font-size:var(--font-control);line-height:1.65;white-space:pre-wrap;margin:.4rem 0 0}
+#commandView .cc-advisor-user{justify-self:end;background:var(--surface-selected)}
+#commandView .cc-advisor-assistant{justify-self:start;background:var(--surface-raised)}
+#commandView .cc-advisor-form{display:grid;gap:.7rem;padding:1rem 1.4rem;border-top:1px solid var(--border-default)}
+#commandView .cc-advisor-form label{font-size:var(--font-meta);font-weight:700;color:var(--text-secondary)}
+#commandView #ccAdvisorInput{display:block;min-height:5.8rem;width:100%;resize:vertical;border:1px solid var(--border-default);background:var(--surface-panel);border-radius:var(--radius-md);padding:.8rem 1rem;color:var(--text-primary);font-size:var(--font-control);line-height:1.6}
+#commandView #ccAdvisorInput:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+#commandView .cc-advisor-foot{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+#commandView .cc-advisor-foot span{color:var(--text-muted);font-size:var(--font-meta);line-height:1.5}
+#commandView #ccAdvisorSend{flex:none;min-height:2.75rem}
+#commandView .cc-manual-run{width:min(100%,55rem);margin:0 auto}
+#commandView .cc-manual-run>summary{display:list-item;padding:.8rem;color:var(--text-secondary);font-weight:650;cursor:pointer}
+#commandView .cc-manual-run>.cc-muted{margin:.2rem 0 .7rem}
+#commandView .cc-manual-run .cc-composer{width:100%;margin:0}
+#commandView .cc-manual-run:not([open])+.cc-quick-starts{display:none}
+@media(max-width:600px){
+  #commandView .cc-advisor-head,#commandView .cc-advisor-history,#commandView .cc-advisor-form{padding:1rem}
+  #commandView .cc-advisor-foot{align-items:stretch;flex-direction:column}
+  #commandView #ccAdvisorSend{width:100%}
+}

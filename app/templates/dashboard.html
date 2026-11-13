@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/static/ui-interactions.css?v=20261113-library-owner" />
   <link rel="stylesheet" href="/static/library.css?v=20261113-library-owner" />
   <link rel="stylesheet" href="/static/calendar.css?v=20261113-calendar-details-and-more" />
-  <link rel="stylesheet" href="/static/command-center.css?v=20261113-replacement2" />
+  <link rel="stylesheet" href="/static/command-center.css?v=20261113-advisor1" />
   <link rel="stylesheet" href="/static/operator-ui.css?v=20261113-replacement2" />
   <link rel="stylesheet" href="/static/brand.css?v=20261112-phase7" />
   <link rel="stylesheet" href="/static/integrations.css?v=20261112-phase8" />
@@ -95,6 +95,24 @@
           </div>
           <button type="button" class="button secondary developer-only" id="ccRefresh" data-cc-text="refresh"></button>
         </header>
+        <section class="cc-advisor" aria-labelledby="ccAdvisorTitle">
+          <div class="cc-advisor-head">
+            <div><h3 id="ccAdvisorTitle">Twój doradca kreatywny</h3><p>Porozmawiaj o pomyśle, sprawdź założenia i dopracuj kierunek przed produkcją.</p></div>
+          </div>
+          <div id="ccAdvisorHistory" class="cc-advisor-history" role="log" aria-live="polite" aria-relevant="additions text"></div>
+          <form id="ccAdvisorForm" class="cc-advisor-form">
+            <label for="ccAdvisorInput">Co chcesz osiągnąć?</label>
+            <textarea id="ccAdvisorInput" rows="3" minlength="1" maxlength="4000" placeholder="Np. Potrzebuję zdjęcia dania, które teraz przyciągnie uwagę na Instagramie..."></textarea>
+            <div class="cc-advisor-foot">
+              <span>Rozmowa nie tworzy postów ani niczego nie publikuje. Doradca może zakwestionować Twój pomysł.</span>
+              <button id="ccAdvisorSend" type="submit" class="button primary">Wyślij</button>
+            </div>
+            <p id="ccAdvisorStatus" class="cc-muted" role="status"></p>
+          </form>
+        </section>
+        <details class="cc-manual-run">
+          <summary>Masz gotowy brief? Uruchom Content Run</summary>
+          <p class="cc-muted">To osobny krok produkcyjny. Zatwierdzenie koncepcji w rozmowie nie uruchamia produkcji.</p>
         <form id="ccForm" class="cc-composer">
           <div class="cc-prompt-surface">
             <div class="cc-composer-intro">
@@ -130,6 +148,7 @@
           <p class="cc-boundary" data-cc-text="boundary"></p>
           <p id="ccReceipt" class="cc-receipt" role="status" aria-live="polite"></p>
         </form>
+        </details>
         <div class="cc-quick-starts" aria-label="Przykładowe polecenia">
           <span data-cc-text="quickStart"></span>
           <div class="cc-quick-buttons">
@@ -868,7 +887,7 @@
   <script src="/static/facebook-history-ui.js?v=20261109-meta-history-v2"></script>
   <script src="/static/ui-shell.js?v=20261109-shell-v1"></script>
   <script src="/static/ui-interactions.js?v=20261113-library-close-owner"></script>
-  <script src="/static/command-center.js?v=2"></script>
+  <script src="/static/command-center.js?v=20261113-advisor1"></script>
   <script src="/static/operator-ui.js?v=20261113-library-filter-owner"></script>
 </body>
 </html>
