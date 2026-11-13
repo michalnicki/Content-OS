@@ -139,6 +139,10 @@ with SessionLocal() as db:
         expect(page.locator('#commandView #commandTitle')).to_contain_text('Co chcesz stworzyć?')
         assert page.locator('#commandView [data-cc-control],#commandView #ccBrief').count()==0
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        if width==390:
+            send=page.locator('#ccAdvisorSend').bounding_box()
+            nav=page.locator('.app-mobile-nav').bounding_box()
+            assert send and nav and send['y']+send['height'] < nav['y']-4
         page.locator('#ccOpenProduction').click()
         page.locator('#ccOperatorDetails').evaluate('el=>el.open=true')
         composer_box=page.locator('#ccForm').bounding_box();workspace_box=page.locator('.cc-workspace').bounding_box()
