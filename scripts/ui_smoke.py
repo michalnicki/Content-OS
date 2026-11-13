@@ -115,6 +115,9 @@ with SessionLocal() as db:
         page.locator(".app-nav-more > summary").click()
         expect(page.locator(".app-nav-more [data-view='ads']")).to_be_visible()
         page.locator(".app-nav-more [data-view='ads']").click()
+        # Navigation clicks must update the view and browser route in one transition.
+        expect(page.locator("#adsView")).to_have_class(re.compile(r"\\bactive\\b"))
+        expect(page).to_have_url(f"{BASE}/#/ads")
         page.locator("#adsView").wait_for(state="visible")
         expect(page.locator("#adsView")).to_contain_text("TEST_CREATIVE")
         assert not page.locator(".app-nav-developer [data-view='campaigns']").is_visible()
