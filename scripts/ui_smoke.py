@@ -205,6 +205,14 @@ with SessionLocal() as db:
         expect(page.locator("#assetGrid")).to_have_class(re.compile(r"\bgrid-view\b"))
         assert_rendered_image(page, "#assetGrid img")
         assert page.locator("#assetGrid .library-media-card").count() <= 60
+        # A single UI owner updates local controls and requests one canonical paginated result.
+        with page.expect_response(lambda r: "/api/library/" in r.url and "search=pasta" in r.url and r.status==200):
+            page.locator("#librarySearchInput").fill("pasta")
+        expect(page.locator("#assetGrid .library-media-card").first).to_contain_text("pasta")
+        with page.expect_response(lambda r: "/api/library/" in r.url and "search=" in r.url and "search=pasta" not in r.url and r.status==200):
+            page.locator("#librarySearchInput").fill("")
+        expect(page.locator("#assetGrid .library-media-card")).to_have_count(2)
+
         page.locator("#libraryListView").click()
         expect(page.locator("#assetGrid")).to_have_class(re.compile(r"\bdense-view\b"))
         assert_rendered_image(page, "#assetGrid img")
