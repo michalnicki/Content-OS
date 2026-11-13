@@ -76,29 +76,43 @@ with SessionLocal() as db:
         # credentials, and must never trigger the Content Run endpoint.
         advisor_threads={};advisor_posts=[];advisor_fail=[False]
         def fake_advisor(route):
-            profile=route.request.url.rsplit('/',1)[-1]
+            is_stream=route.request.url.endswith('/stream')
+            profile=route.request.url.rstrip('/').split('/')[-2 if is_stream else -1]
             thread=advisor_threads.setdefault(profile,[])
             if route.request.method=='GET':
                 return route.fulfill(status=200,content_type='application/json',body=json.dumps(thread,ensure_ascii=False))
+            assert is_stream, "Command Center chat must use the streaming endpoint"
             advisor_posts.append(profile)
             if advisor_fail[0]:
-                return route.fulfill(status=503,content_type='application/json',body=json.dumps({'detail':'Controlled model failure'}))
+                return route.fulfill(status=200,content_type='application/x-ndjson',
+                    body=json.dumps({'type':'error','message':'Controlled model failure'})+'\n')
             submitted=json.loads(route.request.post_data)
             assert 'znajomych' in submitted['message']
             user={'role':'user','content':submitted['message']}
             answer={'role':'assistant','content':'To jest niezgodne z zasadami konkursów Facebooka. Zmień mechanikę.'}
             thread.extend([user,answer])
-            route.fulfill(status=200,content_type='application/json',body=json.dumps({
-                'user_message':user,
-                'assistant_message':answer,
-                'warnings':[{'code':'FACEBOOK_PROMOTION_FRIEND_TAGGING','severity':'policy_violation'}],
-                'usage':{}
-            },ensure_ascii=False))
+            steps=[
+                {'type':'status','stage':'context','message':'Sprawdzono kontekst profilu i historię.'},
+                {'type':'status','stage':'model','message':'Przygotowuję odpowiedź modelu…'},
+                {'type':'delta','text':answer['content'][:35]},
+                {'type':'delta','text':answer['content'][35:]},
+                {'type':'complete','user_message_id':1,'assistant_message_id':2,
+                 'content':answer['content'],'warnings':[{'code':'FACEBOOK_PROMOTION_FRIEND_TAGGING'}]},
+            ]
+            route.fulfill(status=200,content_type='application/x-ndjson',
+                          body=''.join(json.dumps(x,ensure_ascii=False)+'\n' for x in steps))
         page.route('**/advisor/**',fake_advisor)
         page.locator('#ccAdvisorInput').fill('Na Facebooku konkurs, wymagaj oznaczenia 20 znajomych')
-        page.locator('#ccAdvisorForm').evaluate('form=>{form.requestSubmit();form.requestSubmit()}')
+        page.locator('#ccAdvisorInput').press('Shift+Enter')
+        assert '\n' in page.locator('#ccAdvisorInput').input_value()
+        page.locator('#ccAdvisorInput').fill('Na Facebooku konkurs, wymagaj oznaczenia 20 znajomych')
+        page.locator('#ccAdvisorInput').press('Enter')
         expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
         expect(page.locator('#ccAdvisorHistory')).to_contain_text('niezgodne z zasadami')
+        expect(page.locator('#ccAdvisorHistory .cc-advisor-assistant')).to_contain_text('Zmień mechanikę')
+        assert page.locator('#ccAdvisorHistory .cc-pending').count()==0
+        assert page.locator('#commandView').evaluate("el=>el.classList.contains('cc-has-messages')")
+        assert page.locator('#commandView .cc-conversation').bounding_box()['height'] >= (500 if width==390 else 600)
         assert advisor_posts==['command_a']
         assert len(page.request.get(base+'/api/content-runs').json())==0
         page.reload(wait_until='networkidle')
@@ -111,18 +125,24 @@ with SessionLocal() as db:
         advisor_fail[0]=True;expected_failure[0]=True
         page.locator('#ccAdvisorInput').fill('Na Facebooku konkurs, wymagaj oznaczenia 20 znajomych')
         page.locator('#ccAdvisorSend').click()
-        expect(page.locator('#ccAdvisorStatus')).to_contain_text('Controlled model failure')
-        expect(page.locator('#ccAdvisorStatus')).to_contain_text('Nie uruchomiono produkcji ani publikacji')
-        expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
+        expect(page.locator('#ccAdvisorHistory .cc-failed')).to_have_count(2)
+        expect(page.locator('#ccAdvisorHistory')).to_contain_text('Controlled model failure')
+        expect(page.locator('#ccAdvisorStatus')).to_contain_text('Produkcja ani publikacja nie zostały uruchomione')
+        expect(page.locator('#ccAdvisorInput')).to_have_value('Na Facebooku konkurs, wymagaj oznaczenia 20 znajomych')
+        expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(4)
         advisor_fail[0]=False;expected_failure[0]=False
         page.unroute('**/advisor/**',fake_advisor)
         page.screenshot(path=f'artifacts/command-advisor-{width}.png',full_page=True)
-        expect(page.locator('#commandView .cc-heading')).to_be_visible()
+        expect(page.locator('#commandView .cc-heading')).to_be_hidden()
         expect(page.locator('#commandView .cc-prompt-box')).to_be_visible()
         expect(page.locator('#commandView .cc-quick-buttons')).to_have_count(1)
         expect(page.locator('#commandView #commandTitle')).to_contain_text('Co chcesz stworzyć?')
         assert page.locator('#commandView [data-cc-control],#commandView #ccBrief').count()==0
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        if width==390:
+            send=page.locator('#ccAdvisorSend').bounding_box()
+            nav=page.locator('.app-mobile-nav').bounding_box()
+            assert send and nav and send['y']+send['height'] < nav['y']-4
         page.locator('#ccOpenProduction').click()
         page.locator('#ccOperatorDetails').evaluate('el=>el.open=true')
         composer_box=page.locator('#ccForm').bounding_box();workspace_box=page.locator('.cc-workspace').bounding_box()
@@ -135,8 +155,9 @@ with SessionLocal() as db:
         pages.append(page)
     desktop,mobile=pages
     desktop.locator('.nav[data-view="command"]:visible').click()
-    # Existing conversation correctly hides empty-chat starter suggestions.
-    expect(desktop.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
+    # The failed attempt remains visible for recovery but is not persisted as a completed turn.
+    expect(desktop.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(4)
+    expect(desktop.locator('#ccAdvisorHistory .cc-failed')).to_have_count(2)
     assert not desktop.locator('[data-cc-example="video"]').is_visible()
     assert len(desktop.request.get(base+'/api/content-runs').json())==0
     desktop.locator('#ccOpenProduction').click()
