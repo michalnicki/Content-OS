@@ -380,7 +380,7 @@ def test_additive_migration_preserves_legacy_sessions_and_does_not_backfill_keys
         conn.execute(text('DROP TABLE content_sessions'));conn.execute(text('ALTER TABLE content_sessions_v13 RENAME TO content_sessions'))
         conn.execute(text('CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,name TEXT,applied_at TEXT)'))
         for version in range(1,14):conn.execute(text("INSERT INTO schema_migrations VALUES (:v,'existing','previous')"),{'v':version})
-    assert db_migrations.apply(engine)['applied']==[14,15]
+    assert db_migrations.apply(engine)['applied']==[14,15,16]
     assert db_migrations.apply(engine)['applied']==[]
     with factory() as restored:
         row=restored.get(ContentSession,sid)
