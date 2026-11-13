@@ -110,6 +110,8 @@ def _generate_advice(instructions: str, messages: list[dict]) -> tuple[str, dict
             raise RuntimeError(
                 f"LM Studio zwróciło HTTP {exc.response.status_code}. Sprawdź serwer i model."
             ) from exc
+        except httpx.HTTPError as exc:
+            raise RuntimeError("Nie udało się załadować modelu w LM Studio. Sprawdź serwer i wybrany model.") from exc
         except RuntimeError as exc:
             raise RuntimeError("Nie udało się załadować modelu w LM Studio: " + str(exc)) from exc
 
