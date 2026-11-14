@@ -416,6 +416,15 @@ shortcuts for selection, timeline navigation, split/delete/ripple delete, and th
 existing undo/redo actions in Video Studio. It does not change Rolling Autonomy
 priorities or authorize Checkpoint 3B2 or later work.
 
+## Approved exception: Video Studio Checkpoint 3B2
+
+On 2026-11-14, the Platform & Engineering Owner separately approved Checkpoint 3B2
+as a bounded **OUTSIDE CURRENT MILESTONE** exception. It covers direct same-track
+VIDEO/AUDIO clip movement and in-range trimming on the existing Video Studio timeline,
+using only the existing revision-checked `move_clip` and `trim_clip` operations. It
+does not change Rolling Autonomy priorities or authorize any later Video Studio
+checkpoint.
+
 ## Decision summary
 
 **Previous milestone is closed. Rolling Autonomy / Content Orchestration is active now.**

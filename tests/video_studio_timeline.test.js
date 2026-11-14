@@ -1,6 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { layoutTimeline } = require('../app/static/video-studio.js');
+const { layoutTimeline, framesForPixelDelta } = require('../app/static/video-studio.js');
+
+test('maps pixel deltas to integer frames at supported rational frame rates', () => {
+  for (const [numerator, denominator] of [[24, 1], [25, 1], [30, 1], [30000, 1001]]) {
+    const pixelsPerFrame = 80 * denominator / numerator;
+    assert.equal(framesForPixelDelta(pixelsPerFrame * 7, numerator, denominator), 7);
+    assert.equal(framesForPixelDelta(-pixelsPerFrame * 7, numerator, denominator), -7);
+  }
+});
 
 test('uses rational FPS and preserves real clip gaps across all track types', () => {
   const layout = layoutTimeline({

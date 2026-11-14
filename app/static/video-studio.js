@@ -16,6 +16,11 @@
     return Number(frame) * denominator / numerator;
   }
 
+  function framesForPixelDelta(deltaPx, numerator, denominator, scale = DEFAULT_SCALE) {
+    const pixelsPerFrame = scale * denominator / numerator;
+    return Math.round(Number(deltaPx) / pixelsPerFrame);
+  }
+
   function formatTime(frame, numerator, denominator) {
     const seconds = frameSeconds(frame, numerator, denominator);
     const whole = Math.floor(seconds + 1e-8);
@@ -70,7 +75,7 @@
       ticks, rows };
   }
 
-  return { layoutTimeline, frameSeconds, formatTime, fpsOf };
+  return { layoutTimeline, frameSeconds, framesForPixelDelta, formatTime, fpsOf };
 });
 
 (() => {
@@ -84,6 +89,8 @@
   let busy = false;
   let playheadFrame = 0;
   let selectedClipId = null;
+  let pointerGesture = null;
+  let suppressClipClickId = null;
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -106,6 +113,7 @@
     for (const button of mount.querySelectorAll('[data-clip-action]')) {
       button.disabled = busy || (button.id === 'videoSplitClip' && splitFrameFor() === null);
     }
+    for (const input of mount.querySelectorAll('[data-frame-value]')) input.disabled = busy;
   }
 
   function findClip(clipId = selectedClipId) {
@@ -153,7 +161,7 @@
         const description = `${trackName(row.type, trackIndex)}, początek ${item.startTime}, czas ${item.durationTime}${row.type === 'CAPTION' ? `, ${item.text}` : ''}`;
         if (row.type === 'CAPTION') return `<div class="video-timeline-item" data-type="CAPTION" style="left:${item.leftPx.toFixed(2)}px;width:${item.widthPx.toFixed(2)}px" title="${escapeHtml(description)}"><span>${escapeHtml(label)}</span><small>${escapeHtml(durationLabel)}</small></div>`;
         const selected = item.id === selectedClipId;
-        return `<button type="button" class="video-timeline-item" data-type="${row.type}" data-clip-id="${escapeHtml(item.id)}" data-selected="${selected}" aria-pressed="${selected}" style="left:${item.leftPx.toFixed(2)}px;width:${item.widthPx.toFixed(2)}px" title="${escapeHtml(description)}" aria-label="${escapeHtml(description)}"><span>${escapeHtml(label)}</span><small>${escapeHtml(durationLabel)}</small></button>`;
+        return `<button type="button" class="video-timeline-item" data-type="${row.type}" data-clip-id="${escapeHtml(item.id)}" data-frame-start="${item.startFrame}" data-frame-end="${item.startFrame + item.durationFrames}" data-selected="${selected}" aria-pressed="${selected}" style="left:${item.leftPx.toFixed(2)}px;width:${item.widthPx.toFixed(2)}px" title="${escapeHtml(description)}" aria-label="${escapeHtml(description)}"><span>${escapeHtml(label)}</span><small>${escapeHtml(durationLabel)}</small>${selected ? '<span class="video-trim-handle video-trim-handle-start" data-trim-edge="start" aria-hidden="true"></span><span class="video-trim-handle video-trim-handle-end" data-trim-edge="end" aria-hidden="true"></span>' : ''}</button>`;
       }).join('');
       return `<div class="video-timeline-track"><div class="video-timeline-label">${escapeHtml(trackName(row.type, trackIndex))}</div><div class="video-track-lane" style="width:${gridWidth}px;background-size:${layout.tickPx.toFixed(2)}px 100%">${items}<div class="video-playhead" style="left:${playheadLeft.toFixed(2)}px"></div></div></div>`;
     }).join('');
@@ -168,6 +176,10 @@
       </dl>
       <div class="video-clip-actions"><button class="button secondary" id="videoSplitClip" data-clip-action type="button" ${splitFrame === null ? 'disabled' : ''}>Podziel</button><button class="button secondary" id="videoDeleteClip" data-clip-action type="button">Usuń klip</button><button class="button danger" id="videoRippleDeleteClip" data-clip-action type="button">Ripple Delete</button></div>
       <p class="video-clip-hint">Podział użyje głowicy: ${splitFrame === null ? 'ustaw ją wewnątrz klipu, z dala od granic' : `klatka ${splitFrame}`}.</p>
+      <div class="video-frame-editors" aria-label="Edycja klatek">
+        <form data-frame-edit="move"><label for="videoMoveStartFrame">Pozycja początkowa (klatka)</label><div><input id="videoMoveStartFrame" data-frame-value type="number" min="0" step="1" required value="${selection.clip.start_frame}"><button class="button secondary" id="videoMoveClip" data-clip-action type="submit">Ustaw pozycję</button></div></form>
+        <form data-frame-edit="trim"><label>Zakres przycięcia (klatki)</label><div><input aria-label="Początek przycięcia, klatka" data-frame-value name="start_frame" type="number" min="${selection.clip.start_frame}" max="${selection.clip.start_frame + selection.clip.duration_frames - 1}" step="1" required value="${selection.clip.start_frame}"><input aria-label="Koniec przycięcia, klatka" data-frame-value name="end_frame" type="number" min="${selection.clip.start_frame + 1}" max="${selection.clip.start_frame + selection.clip.duration_frames}" step="1" required value="${selection.clip.start_frame + selection.clip.duration_frames}"><button class="button secondary" id="videoTrimClip" data-clip-action type="submit">Zastosuj przycięcie</button></div></form>
+      </div>
     </section>` : '<p class="video-clip-selection-hint">Wybierz klip wideo lub audio, aby zobaczyć szczegóły i dostępne akcje. Napisy są tylko do odczytu.</p>';
     mount.innerHTML = `<article class="video-timeline-card">
       <header class="video-project-heading"><div><h3>${escapeHtml(project.title)}</h3><p>${layout.fps.numerator}/${layout.fps.denominator} FPS · ${layout.fps.value.toFixed(3)} kl./s</p></div></header>
@@ -183,7 +195,9 @@
   }
 
   function clearProject(message = '') {
+    cancelPointerGesture();
     requestVersion += 1;
+    busy = false;
     project = null;
     history = { can_undo: false, can_redo: false };
     playheadFrame = 0;
@@ -294,24 +308,33 @@
     const version = requestVersion;
     const projectId = project.id;
     busy = true;
+    pointerGesture = null;
     renderProjectTimeline();
     setControls();
-    setStatus(operation.op === 'split_clip' ? 'Dzielę klip…' : operation.op === 'delete_clip' ? 'Usuwam zaznaczony klip…' : 'Przesuwam późniejszy materiał…');
+    const workingMessage = ({ split_clip: 'Dzielę klip…', delete_clip: 'Usuwam zaznaczony klip…',
+      ripple_delete: 'Przesuwam późniejszy materiał…', move_clip: 'Przesuwam klip…', trim_clip: 'Przycinam klip…' })[operation.op];
+    setStatus(workingMessage || 'Zapisuję oś czasu…');
     try {
       await window.contentOS.api(`/api/video/projects/${encodeURIComponent(projectId)}/operations`, {
         method: 'POST', body: JSON.stringify({ revision: project.revision, operation }),
       });
       if (version !== requestVersion) return;
       await fetchCurrentProject(projectId, version);
-      if (version === requestVersion) setStatus(operation.op === 'split_clip' ? 'Klip podzielony.' : operation.op === 'delete_clip' ? 'Klip usunięty.' : 'Ripple Delete wykonany.');
+      if (version === requestVersion) setStatus(({ split_clip: 'Klip podzielony.', delete_clip: 'Klip usunięty.',
+        ripple_delete: 'Ripple Delete wykonany.', move_clip: 'Pozycja klipu zmieniona.', trim_clip: 'Klip przycięty.' })[operation.op]);
     } catch (error) {
       if (version !== requestVersion) return;
       if (error?.status === 409) {
         await refreshCurrentProject('Projekt zmienił się w innym miejscu. Załadowałem aktualny stan; sprawdź wybór i wykonaj akcję ponownie.', 'notice');
+      } else if (error?.status === 403 || error?.status === 404) {
+        clearProject(explainLoadError(error));
+        setStatus(explainLoadError(error), 'error');
       } else if (error?.status === 422 && String(error.message).includes('ripple_delete overlaps')) {
         setStatus('Ripple Delete zablokowany: inny klip lub napis przecina ten zakres. Żadne zmiany nie zostały zapisane.', 'error');
       } else if (error?.status === 422 && String(error.message).includes('clip_id must identify exactly one clip')) {
         await refreshCurrentProject('Zaznaczony klip już nie istnieje. Załadowałem aktualny projekt.', 'notice');
+      } else if (error?.status === 422) {
+        await refreshCurrentProject('Edycja odrzucona: zakres jest nieprawidłowy lub koliduje z innym klipem. Załadowałem stan serwera.', 'error');
       } else {
         setStatus(explainLoadError(error), 'error');
       }
@@ -319,6 +342,98 @@
       if (version === requestVersion) { busy = false; renderProjectTimeline(); setControls(); }
     }
   }
+
+  function cancelPointerGesture() {
+    if (!pointerGesture) return;
+    const gesture = pointerGesture;
+    pointerGesture = null;
+    gesture.element.classList.remove('video-drag-preview');
+    gesture.element.style.left = `${gesture.originalStart * gesture.pixelsPerFrame}px`;
+    gesture.element.style.width = `${(gesture.originalEnd - gesture.originalStart) * gesture.pixelsPerFrame}px`;
+    delete gesture.element.dataset.previewStart;
+    delete gesture.element.dataset.previewEnd;
+    if (gesture.element.hasPointerCapture?.(gesture.pointerId)) gesture.element.releasePointerCapture(gesture.pointerId);
+  }
+
+  function gestureFrames(gesture, event) {
+    const scroll = mount.querySelector('.video-timeline-scroll');
+    const scrollLeft = scroll?.scrollLeft || 0;
+    const contentX = event.clientX + scrollLeft;
+    const delta = window.VideoStudioTimeline.framesForPixelDelta(contentX - gesture.startContentX,
+      gesture.fps.numerator, gesture.fps.denominator);
+    if (gesture.edge === 'move') {
+      gesture.nextStart = Math.max(0, gesture.originalStart + delta);
+      gesture.nextEnd = gesture.nextStart + (gesture.originalEnd - gesture.originalStart);
+    } else if (gesture.edge === 'start') {
+      gesture.nextStart = Math.max(gesture.originalStart, Math.min(gesture.originalEnd - 1, gesture.originalStart + delta));
+      gesture.nextEnd = gesture.originalEnd;
+    } else {
+      gesture.nextStart = gesture.originalStart;
+      gesture.nextEnd = Math.min(gesture.originalEnd, Math.max(gesture.originalStart + 1, gesture.originalEnd + delta));
+    }
+  }
+
+  function previewPointerGesture(gesture) {
+    const start = gesture.nextStart;
+    const end = gesture.nextEnd;
+    gesture.element.style.left = `${start * gesture.pixelsPerFrame}px`;
+    gesture.element.style.width = `${(end - start) * gesture.pixelsPerFrame}px`;
+    gesture.element.dataset.previewStart = String(start);
+    gesture.element.dataset.previewEnd = String(end);
+    gesture.element.classList.add('video-drag-preview');
+  }
+
+  mount.addEventListener('pointerdown', event => {
+    const clip = event.target.closest('.video-timeline-item[data-clip-id]');
+    if (!clip || !project || busy || event.button !== 0 || event.pointerType === 'touch') return;
+    const start = Number(clip.dataset.frameStart);
+    const end = Number(clip.dataset.frameEnd);
+    if (!Number.isInteger(start) || !Number.isInteger(end) || end <= start) return;
+    const layout = window.VideoStudioTimeline.layoutTimeline(project.document);
+    const scroll = mount.querySelector('.video-timeline-scroll');
+    pointerGesture = { pointerId: event.pointerId, clipId: clip.dataset.clipId, element: clip,
+      edge: event.target.closest('[data-trim-edge]')?.dataset.trimEdge || 'move',
+      startContentX: event.clientX + (scroll?.scrollLeft || 0), startX: event.clientX,
+      originalStart: start, originalEnd: end, nextStart: start, nextEnd: end,
+      pixelsPerFrame: layout.scale * layout.fps.denominator / layout.fps.numerator,
+      fps: layout.fps, started: false };
+    clip.setPointerCapture?.(event.pointerId);
+  });
+
+  mount.addEventListener('pointermove', event => {
+    const gesture = pointerGesture;
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    if (!gesture.started && Math.abs(event.clientX - gesture.startX) < 3) return;
+    gesture.started = true;
+    event.preventDefault();
+    gestureFrames(gesture, event);
+    previewPointerGesture(gesture);
+  });
+
+  mount.addEventListener('pointerup', event => {
+    const gesture = pointerGesture;
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    pointerGesture = null;
+    gesture.element.classList.remove('video-drag-preview');
+    delete gesture.element.dataset.previewStart;
+    delete gesture.element.dataset.previewEnd;
+    if (gesture.element.hasPointerCapture?.(gesture.pointerId)) gesture.element.releasePointerCapture(gesture.pointerId);
+    if (!gesture.started || (gesture.nextStart === gesture.originalStart && gesture.nextEnd === gesture.originalEnd)) return;
+    selectedClipId = gesture.clipId;
+    suppressClipClickId = gesture.clipId;
+    window.setTimeout(() => { if (suppressClipClickId === gesture.clipId) suppressClipClickId = null; }, 0);
+    const operation = gesture.edge === 'move'
+      ? { op: 'move_clip', clip_id: gesture.clipId, start_frame: gesture.nextStart }
+      : { op: 'trim_clip', clip_id: gesture.clipId, start_frame: gesture.nextStart, end_frame: gesture.nextEnd };
+    applyClipOperation(operation);
+  });
+
+  mount.addEventListener('pointercancel', event => {
+    if (pointerGesture?.pointerId === event.pointerId) cancelPointerGesture();
+  });
+  mount.addEventListener('lostpointercapture', event => {
+    if (pointerGesture?.pointerId === event.pointerId) cancelPointerGesture();
+  });
 
   function setPlayhead(frame) {
     if (!project) return;
@@ -330,6 +445,12 @@
   mount.addEventListener('click', event => {
     const clip = event.target.closest('.video-timeline-item[data-clip-id]');
     if (clip && project && !busy) {
+      if (suppressClipClickId === clip.dataset.clipId) {
+        suppressClipClickId = null;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       selectedClipId = selectedClipId === clip.dataset.clipId ? null : clip.dataset.clipId;
       renderProjectTimeline();
       setControls();
@@ -357,7 +478,13 @@
   }
 
   document.addEventListener('keydown', event => {
+    if (pointerGesture && event.key === 'Escape') {
+      event.preventDefault();
+      cancelPointerGesture();
+      return;
+    }
     if (!project || busy || !$('#videoView').classList.contains('active') || event.altKey || hasTextInputFocus(event.target) || hasActiveDialog()) return;
+    if (pointerGesture) return;
     const key = event.key.toLowerCase();
     const modifier = event.ctrlKey || event.metaKey;
     const selection = findClip();
@@ -418,6 +545,26 @@
       applyClipOperation({ op: 'delete_clip', clip_id: selection.clip.id });
     } else if (button.id === 'videoRippleDeleteClip') {
       applyClipOperation({ op: 'ripple_delete', clip_id: selection.clip.id });
+    }
+  });
+  mount.addEventListener('submit', event => {
+    const form = event.target.closest('[data-frame-edit]');
+    if (!form || !project || busy) return;
+    event.preventDefault();
+    const selection = findClip();
+    if (!selection) return;
+    if (form.dataset.frameEdit === 'move') {
+      const startFrame = Number(form.querySelector('#videoMoveStartFrame')?.value);
+      if (!Number.isInteger(startFrame) || startFrame < 0 || startFrame === selection.clip.start_frame) return;
+      applyClipOperation({ op: 'move_clip', clip_id: selection.clip.id, start_frame: startFrame });
+    } else {
+      const startFrame = Number(form.elements.start_frame.value);
+      const endFrame = Number(form.elements.end_frame.value);
+      const currentEnd = selection.clip.start_frame + selection.clip.duration_frames;
+      if (!Number.isInteger(startFrame) || !Number.isInteger(endFrame) ||
+          startFrame < selection.clip.start_frame || endFrame > currentEnd || endFrame <= startFrame ||
+          (startFrame === selection.clip.start_frame && endFrame === currentEnd)) return;
+      applyClipOperation({ op: 'trim_clip', clip_id: selection.clip.id, start_frame: startFrame, end_frame: endFrame });
     }
   });
   document.addEventListener('contentos:viewchange', event => {

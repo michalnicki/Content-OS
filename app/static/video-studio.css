@@ -44,7 +44,11 @@
 #videoView .video-timeline-item{position:absolute;top:5px;height:31px;min-width:1px;overflow:hidden;padding:3px 7px;border:1px solid var(--border-strong);border-radius:6px;background:var(--surface-selected);color:var(--text-primary);font-size:var(--font-meta);white-space:nowrap;text-overflow:ellipsis}
 #videoView button.video-timeline-item{display:block;margin:0;text-align:left;font:inherit;cursor:pointer}
 #videoView button.video-timeline-item[data-selected="true"]{z-index:1;border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
+#videoView button.video-timeline-item.video-drag-preview{z-index:4;outline:2px solid var(--focus-ring);opacity:.82;will-change:left,width}
 #videoView button.video-timeline-item:focus-visible{z-index:2;outline:2px solid var(--focus-ring);outline-offset:2px}
+#videoView .video-trim-handle{position:absolute;top:0;bottom:0;width:8px;border:1px solid color-mix(in srgb,var(--accent) 75%,var(--border-default));background:color-mix(in srgb,var(--accent) 35%,var(--surface-panel));cursor:ew-resize}
+#videoView .video-trim-handle-start{left:0;border-radius:4px 0 0 4px}
+#videoView .video-trim-handle-end{right:0;border-radius:0 4px 4px 0}
 #videoView .video-timeline-item span,#videoView .video-timeline-item small{display:block;overflow:hidden;text-overflow:ellipsis}
 #videoView .video-timeline-item small{font-size:10px;opacity:.78}
 #videoView .video-timeline-item[data-type="AUDIO"]{border-color:color-mix(in srgb,var(--state-success) 48%,var(--border-default));background:color-mix(in srgb,var(--state-success) 14%,var(--surface-panel))}
@@ -61,6 +65,13 @@
 #videoView .video-clip-actions{display:flex;flex-wrap:wrap;gap:8px}
 #videoView .video-clip-actions .button.danger{border-color:color-mix(in srgb,var(--state-danger) 55%,var(--border-default));color:var(--state-danger)}
 #videoView .video-clip-hint{grid-column:1/-1;margin:0}
+#videoView .video-frame-editors{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#videoView .video-frame-editors form{display:grid;gap:6px;min-width:0}
+#videoView .video-frame-editors label{color:var(--text-muted);font-size:var(--font-meta)}
+#videoView .video-frame-editors form>div{display:flex;gap:6px;min-width:0}
+#videoView .video-frame-editors input{width:100%;min-width:0;min-height:40px;padding:7px;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--surface-app);color:var(--text-primary);font:inherit}
+#videoView .video-frame-editors input:focus-visible,#videoView .video-frame-editors button:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+#videoView .video-frame-editors button{flex:0 0 auto;min-height:40px}
 #videoView .video-clip-selection-hint{margin:12px 0 0}
 #videoView .video-project-developer[open]{margin-bottom:4px}
 @media(max-width:720px){
@@ -73,6 +84,9 @@
   #videoView .video-project-open-form button{min-height:44px}
   #videoView .video-clip-selection{grid-template-columns:1fr}
   #videoView .video-clip-selection h4,#videoView .video-clip-hint{grid-column:auto}
+  #videoView .video-frame-editors{grid-template-columns:1fr}
+  #videoView .video-frame-editors form>div{flex-wrap:wrap}
+  #videoView .video-frame-editors button{width:100%;min-height:44px}
   #videoView .video-clip-actions{display:grid;grid-template-columns:1fr}
   #videoView .video-clip-actions .button{min-height:44px}
 }
