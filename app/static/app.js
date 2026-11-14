@@ -24,7 +24,9 @@ async function api(url, options={}) {
         const detail=j.detail??message;
         message=typeof detail==='string' ? detail : JSON.stringify(detail);
       } catch(_) {}
-      throw new Error(message);
+      const error=new Error(message);
+      error.status=res.status;
+      throw error;
     }
     return res.status===204 ? null : res.json();
   }finally{

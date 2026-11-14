@@ -2,10 +2,12 @@
 from __future__ import annotations
 from datetime import datetime, timedelta
 import os
+import json
 import re
 import subprocess
 import sys
 import time
+import uuid
 import urllib.request
 
 from playwright.sync_api import sync_playwright, expect
@@ -75,6 +77,20 @@ with SessionLocal() as db:
             result=visual_intelligence.assess(db,asset)
         visual_intelligence.apply_result(asset,result);db.commit()
     print(assets[-1].id)
+'''],env=env,text=True).strip())
+    video_fixture=json.loads(subprocess.check_output([sys.executable,'-c', '''
+import json,uuid
+from app import main
+from app.database import SessionLocal
+from app.models import Asset,ContentItem,Profile
+key='video-ui-'+uuid.uuid4().hex
+with SessionLocal() as db:
+    profile=db.get(Profile,'preview_demo')
+    asset=Asset(profile_id=profile.id,source='local_folder',path=f'/media/{key}.mp4',filename=f'{key}.mp4',media_type='video',content_hash=key)
+    db.add(asset);db.flush()
+    item=ContentItem(workspace_id=profile.workspace_id,profile_id=profile.id,item_key=key,title='Video Studio UI smoke')
+    db.add(item);db.commit()
+    print(json.dumps({'asset_id':asset.id,'content_item_id':item.id,'profile_id':profile.id}))
 '''],env=env,text=True).strip())
     with sync_playwright() as p:
         browser=p.chromium.launch()
@@ -161,6 +177,89 @@ with SessionLocal() as db:
         page.locator('[data-settings-category-select="advanced"]').click()
         expect(page.locator("#settingsAdvanced")).to_be_visible()
         page.locator("#settingsAdvanced [data-operator-dev-toggle]").check()
+        video_document={
+            "schema_version":1,
+            "canvas":{"width":1080,"height":1920,"fps_num":30000,"fps_den":1001},
+            "tracks":[
+                {"id":"picture","type":"VIDEO","clips":[
+                    {"id":"ui-first","asset_id":video_fixture["asset_id"],"start_frame":0,"duration_frames":30,"source_in_us":0,"source_out_us":1001000},
+                    {"id":"ui-second","asset_id":video_fixture["asset_id"],"start_frame":90,"duration_frames":30,"source_in_us":0,"source_out_us":1001000},
+                ]},
+                {"id":"sound","type":"AUDIO","clips":[
+                    {"id":"ui-audio","asset_id":video_fixture["asset_id"],"start_frame":30,"duration_frames":30,"source_in_us":0,"source_out_us":1001000},
+                ]},
+                {"id":"captions","type":"CAPTION","captions":[
+                    {"id":"ui-caption","start_frame":15,"end_frame":45,"text":"Caption over the gap"},
+                ]},
+            ],
+        }
+        video_created=page.request.post(BASE+"/api/video/projects",data={
+            "profile_id":video_fixture["profile_id"],"content_item_id":video_fixture["content_item_id"],
+            "title":"Video Studio UI smoke","document":video_document,
+        })
+        assert video_created.ok,video_created.text()
+        video_project=video_created.json()
+        video_saved=page.request.put(BASE+f"/api/video/projects/{video_project['id']}",data={
+            "revision":video_project["revision"],"title":"Video Studio UI smoke edited","document":video_document,
+        })
+        assert video_saved.ok,video_saved.text()
+        page.evaluate("switchView('video')")
+        page.locator("#videoView").wait_for(state="visible")
+        page.locator("#videoProjectDeveloper > summary").click()
+        page.locator("#videoProjectId").fill(str(video_project["id"]))
+        page.locator("#videoProjectOpenForm button[type='submit']").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("załadowany")
+        expect(page.locator(".video-project-heading h3")).to_have_text("Video Studio UI smoke edited")
+        assert page.locator(".video-timeline-track").count()==3
+        positions=page.locator(".video-timeline-item").evaluate_all("items=>items.map(el=>({type:el.dataset.type,left:parseFloat(el.style.left),width:parseFloat(el.style.width)}))")
+        video_items=[item for item in positions if item["type"]=="VIDEO"]
+        assert len(video_items)==2 and video_items[1]["left"]>video_items[0]["left"]+video_items[0]["width"]
+        assert any(item["type"]=="AUDIO" for item in positions)
+        assert "Caption over the gap" in page.locator(".video-timeline-track").last.inner_text()
+        ruler=page.locator(".video-timeline-ruler")
+        ruler.click(position={"x":min(200,ruler.bounding_box()["width"]-2),"y":10})
+        assert int(ruler.get_attribute("aria-valuenow"))>0
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.screenshot(path="artifacts/video-studio-1440.png",full_page=True)
+        page.locator("#videoUndo").click()
+        expect(page.locator(".video-project-heading h3")).to_have_text("Video Studio UI smoke")
+        page.locator("#videoRedo").click()
+        expect(page.locator(".video-project-heading h3")).to_have_text("Video Studio UI smoke edited")
+        concurrent=page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()
+        external=page.request.put(BASE+f"/api/video/projects/{video_project['id']}",data={
+            "revision":concurrent["revision"],"title":"Concurrent Video Studio edit","document":video_document,
+        })
+        assert external.ok,external.text()
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("zmienił się w innym miejscu")
+        expect(page.locator(".video-project-heading h3")).to_have_text("Concurrent Video Studio edit")
+        page.locator("#videoProjectId").fill("999999")
+        page.locator("#videoProjectOpenForm button[type='submit']").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Nie znaleziono projektu")
+        if os.getenv("VIDEO_STUDIO_ONLY") == "1":
+            mobile=browser.new_page(viewport={"width":390,"height":844})
+            mobile.add_init_script("localStorage.setItem('contentos.ui.developer','1')")
+            mobile_errors=[]
+            mobile.on("console",lambda msg: mobile_errors.append(msg.text) if msg.type=="error" else None)
+            mobile.on('pageerror',lambda error:mobile_errors.append(str(error)))
+            mobile.goto(BASE,wait_until="networkidle")
+            mobile.locator("#mobileMoreBtn").click()
+            mobile.locator("#mobileMorePanel [data-mobile-view='video']").click()
+            mobile.locator("#videoProjectDeveloper > summary").click()
+            mobile.locator("#videoProjectId").fill(str(video_project["id"]))
+            mobile.locator("#videoProjectOpenForm button[type='submit']").click()
+            expect(mobile.locator("#videoProjectStatus")).to_contain_text("załadowany")
+            expect(mobile.locator(".video-project-heading h3")).to_have_text("Concurrent Video Studio edit")
+            assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            assert mobile.locator(".video-timeline-scroll").evaluate("el=>el.scrollWidth>el.clientWidth")
+            mobile.locator("#videoProjectDeveloper > summary").click()
+            mobile.screenshot(path="artifacts/video-studio-390.png",full_page=True)
+            unexpected_console=[error for error in console_errors if "409 (Conflict)" not in error and "404 (Not Found)" not in error]
+            assert not unexpected_console,unexpected_console
+            assert not mobile_errors,mobile_errors
+            browser.close()
+            sys.exit(0)
+        page.locator("[data-view='command']").first.click()
         page.screenshot(path="artifacts/settings-1440.png",full_page=True)
         page.locator(".app-nav-more > summary").click()
         expect(page.locator(".app-nav-developer [data-view='campaigns']")).to_be_visible()
@@ -407,6 +506,7 @@ with SessionLocal() as db:
 
         # Mobile regression checks include the same actual image, not just layout dimensions.
         mobile=browser.new_page(viewport={"width":390,"height":844})
+        mobile.add_init_script("localStorage.setItem('contentos.ui.developer','1')")
         mobile_errors=[]
         mobile.on("console",lambda msg: mobile_errors.append(msg.text) if msg.type=="error" else None)
         mobile.on('pageerror',lambda error:mobile_errors.append(str(error)))
@@ -425,6 +525,17 @@ with SessionLocal() as db:
         assert mobile_review_image.count() == 1
         assert mobile_review_image.evaluate("el => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0")
         mobile.screenshot(path="artifacts/ui-mobile-review.png",full_page=True)
+        mobile.locator("#mobileMoreBtn").click()
+        mobile.locator("#mobileMorePanel [data-mobile-view='video']").click()
+        mobile.locator("#videoView").wait_for(state="visible")
+        mobile.locator("#videoProjectDeveloper > summary").click()
+        mobile.locator("#videoProjectId").fill(str(video_project["id"]))
+        mobile.locator("#videoProjectOpenForm button[type='submit']").click()
+        expect(mobile.locator("#videoProjectStatus")).to_contain_text("załadowany")
+        expect(mobile.locator(".video-project-heading h3")).to_have_text("Concurrent Video Studio edit")
+        assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert mobile.locator(".video-timeline-scroll").evaluate("el=>el.scrollWidth>el.clientWidth")
+        mobile.screenshot(path="artifacts/video-studio-390.png",full_page=True)
         mobile.locator(".app-mobile-nav [data-view='calendar']").click()
         mobile.locator("#calendarView").wait_for(state="visible")
         expect(mobile.locator("#calendarGrid")).to_have_class(re.compile(r"\bmode-7\b"))

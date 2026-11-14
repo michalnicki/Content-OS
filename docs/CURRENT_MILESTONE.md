@@ -390,6 +390,16 @@ VideoProject history, undo/redo, and required API, migration, and backend tests.
 not change the Rolling Autonomy priorities or authorize later Video Studio checkpoints.
 Checkpoint 3 and further Video Studio work remain out of scope until separately approved.
 
+## Approved exception: Video Studio Checkpoint 3A
+
+On 2026-11-14, the Product & AI Production Owner and Platform & Engineering Owner
+separately approved Checkpoint 3A as a bounded **OUTSIDE CURRENT MILESTONE** exception.
+It covers only the existing Video Studio screen loading persisted VideoProjects,
+rendering their editable VIDEO/AUDIO/CAPTION timeline, and connecting the existing
+undo/redo API. Project lookup by ID stays in the Developer area and uses the existing
+authorized API. This exception does not change Rolling Autonomy priorities, authorize
+Checkpoint 3B, or approve later Video Studio work.
+
 ## Decision summary
 
 **Previous milestone is closed. Rolling Autonomy / Content Orchestration is active now.**

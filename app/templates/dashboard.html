@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="/static/integrations.css?v=20261112-phase8" />
   <link rel="stylesheet" href="/static/settings.css?v=20261112-phase9" />
   <link rel="stylesheet" href="/static/analytics.css?v=20261112-phase10" />
+  <link rel="stylesheet" href="/static/video-studio.css?v=20261114-timeline-3a" />
 </head>
 <body>
   <div class="app-shell">
@@ -45,7 +46,7 @@
           <div class="developer-only app-nav-developer">
           <button class="nav" data-view="campaigns"><span class="nav-icon">◆</span><span>Kampanie (beta)</span></button>
           <button class="nav" data-view="creative"><span class="nav-icon">✦</span><span>Creative Studio (demo)</span></button>
-          <button class="nav" data-view="video"><span class="nav-icon">▶</span><span>Video Studio (demo)</span></button>
+          <button class="nav" data-view="video"><span class="nav-icon">▶</span><span>Video Studio</span></button>
           </div>
         </details>
       </nav>
@@ -147,8 +148,26 @@
       </section>
 
       <section id="videoView" class="view">
-        <div class="showcase-hero"><div><span class="showcase-badge">SHOWCASE · PLANNED MODULE</span><h2>Video Studio</h2><p>AI nie zwraca zamkniętego MP4. Buduje i edytuje ten sam VideoProject, który operator może dalej ciąć, przesuwać i poprawiać.</p></div></div>
-        <div class="showcase-grid"><article class="showcase-card full"><div class="showcase-card-head"><div><span class="showcase-sub">Editable timeline</span><h3>Reel · “3 rzeczy, które zmieniają salon”</h3></div><span class="showcase-state demo">AI rough cut</span></div><div class="timeline"><div class="timeline-ruler"><span>0s</span><span>3s</span><span>6s</span><span>9s</span><span>12s</span><span>15s</span></div><div class="timeline-track"><span>Video</span><div class="timeline-clips"><div class="clip accent" style="flex:1">HOOK</div><div class="clip" style="flex:1.5">SCENE 1</div><div class="clip" style="flex:1.2">SCENE 2</div><div class="clip" style="flex:1.4">SCENE 3</div><div class="clip accent" style="flex:.8">CTA</div></div></div><div class="timeline-track"><span>Captions</span><div class="timeline-clips"><div class="clip caption" style="flex:2">dynamic captions</div><div class="clip caption" style="flex:2">editable text</div><div class="clip caption" style="flex:1">CTA</div></div></div><div class="timeline-track"><span>Audio</span><div class="timeline-clips"><div class="clip audio" style="flex:5">music + ducking + VO</div></div></div></div></article><article class="showcase-card"><span class="showcase-sub">Scene QA</span><h3>Napraw tylko słaby fragment</h3><p>System wymienia pojedynczą scenę zamiast regenerować zaakceptowany montaż.</p></article><article class="showcase-card"><span class="showcase-sub">Source mix</span><h3>Library + stock + generation</h3><p>Każdy clip zachowuje provenance, licencję i pochodzenie.</p></article><article class="showcase-card"><span class="showcase-sub">Variants</span><h3>1 master → wiele formatów</h3><p>9:16, 1:1, 4:5 i platformowe wersje copy/captions.</p></article></div>
+        <header class="video-studio-header">
+          <div><span class="eyebrow">VIDEO STUDIO</span><h2>Video Studio</h2><p>Otwórz zapisany projekt, aby zobaczyć jego edytowalny timeline.</p></div>
+          <div class="video-studio-actions" aria-label="Historia projektu">
+            <button class="button secondary" id="videoUndo" type="button" disabled>Undo</button>
+            <button class="button secondary" id="videoRedo" type="button" disabled>Redo</button>
+          </div>
+        </header>
+        <p id="videoProjectStatus" class="video-project-status" role="status" aria-live="polite"></p>
+        <div id="videoTimelineMount" class="video-timeline-mount">
+          <div class="video-studio-empty"><strong>Nie otwarto projektu</strong><p>Wpisz ID zapisanej osi czasu w sekcji Developer, aby ją otworzyć.</p></div>
+        </div>
+        <details class="video-project-developer developer-only" id="videoProjectDeveloper">
+          <summary>Developer · Otwórz VideoProject</summary>
+          <form id="videoProjectOpenForm" class="video-project-open-form">
+            <label for="videoProjectId">ID projektu</label>
+            <div><input id="videoProjectId" name="project_id" type="number" min="1" step="1" inputmode="numeric" required aria-describedby="videoProjectOpenHint"><button class="button secondary" type="submit">Otwórz projekt</button></div>
+            <small id="videoProjectOpenHint">Dostęp zależy od aktywnego workspace i profilu.</small>
+          </form>
+          <small id="videoRevision" class="video-revision" hidden></small>
+        </details>
       </section>
 
       <section id="dashboardView" class="view active">
@@ -909,5 +928,6 @@
   <script src="/static/ui-interactions.js?v=20261113-library-close-owner"></script>
   <script src="/static/command-center.js?v=20261113-conversation-v2"></script>
   <script src="/static/operator-ui.js?v=20261113-library-filter-owner"></script>
+  <script src="/static/video-studio.js?v=20261114-timeline-3a"></script>
 </body>
 </html>
