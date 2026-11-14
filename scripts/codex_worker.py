@@ -336,6 +336,60 @@ def resume_blocked(repo: Path, state: dict, issue: dict, logdir: Path, timeout: 
     return f"Issue #{key}: {item['status']} {item.get('reason','')} {item.get('pr','')}"
 
 
+
+def finalize_blocked(repo: Path, state: dict, issue: dict) -> str:
+    """Finish an already generated checkpoint after a local-validation environment failure.
+
+    Does not invoke Codex or consume another model attempt. It is operator-initiated
+    and deliberately refuses unexpected branches, concurrent changes or remote drift.
+    """
+    key = str(issue["number"])
+    item = state["issues"].get(key)
+    if not item or item.get("status") != "BLOCKED":
+        raise WorkerError("Only a previously blocked approved issue can be finalized")
+    if "scripts/codex_check.sh failed:" not in item.get("reason", ""):
+        raise WorkerError("Blocked task did not fail during known local validation")
+    branch = branch_for(issue)
+    if item.get("branch") != branch or item.get("pr"):
+        raise WorkerError("Unexpected branch or existing PR; reconcile manually")
+    worktree = Path(item["worktree"]).resolve()
+    if not worktree.is_dir():
+        raise WorkerError("Existing issue worktree is missing")
+    registered = command(["git", "worktree", "list", "--porcelain"], cwd=repo).stdout
+    paths = [line[9:].replace("\\", "/").casefold()
+             for line in registered.splitlines() if line.startswith("worktree ")]
+    if str(worktree).replace("\\", "/").casefold() not in paths:
+        raise WorkerError("Issue worktree is not registered")
+    actual = command(["git", "branch", "--show-current"], cwd=worktree).stdout.strip()
+    if actual != branch:
+        raise WorkerError("Issue worktree is on a different branch")
+    local_sha = command(["git", "rev-parse", "HEAD"], cwd=worktree).stdout.strip()
+    dev_sha = command(["git", "rev-parse", "origin/dev"], cwd=worktree).stdout.strip()
+    if local_sha != dev_sha:
+        raise WorkerError("Issue base differs from current dev; reconcile before finalization")
+    remote = command(["git", "ls-remote", "--heads", "origin", branch], cwd=worktree).stdout
+    if not remote.strip() or remote.split()[0] != local_sha:
+        raise WorkerError("Remote issue branch changed or is missing")
+    unstaged = command(["git", "diff", "--name-only"], cwd=worktree).stdout.strip()
+    untracked = command(["git", "ls-files", "--others", "--exclude-standard"], cwd=worktree).stdout.strip()
+    staged = command(["git", "diff", "--cached", "--name-only"], cwd=worktree).stdout.strip()
+    if unstaged or untracked or not staged:
+        raise WorkerError("Worktree is not an entirely staged checkpoint; manual reconciliation needed")
+    check_open_overlap(repo, issue, branch)
+    # Preserve existing attempts/usage. This is a test/commit operation, not a Codex retry.
+    item.update(status="RUNNING", updated_at=utc())
+    save_state(repo / ".runtime/codex-worker/state.json", state)
+    try:
+        validated_changes(worktree)
+        local_check(worktree)
+        item["pr"] = push_and_pr(repo, worktree, issue, branch)
+        item.update(status="WAITING_CI", reason="", updated_at=utc())
+    except (WorkerError, subprocess.TimeoutExpired) as exc:
+        item.update(status="BLOCKED", reason=str(exc), updated_at=utc())
+    return f"Issue #{key}: {item['status']} {item.get('reason','')} {item.get('pr','')}"
+
+
+
 def process(repo: Path, state: dict, issues: list[dict], logdir: Path, execute: bool,
             timeout: int) -> str:
     by_id = {int(i["number"]): i for i in issues}
@@ -407,10 +461,13 @@ def run(args: argparse.Namespace) -> int:
         while True:
             state = load_state(state_path)
             issues = approved_issues(repo, args.issue)
-            if args.resume_blocked:
+            if args.resume_blocked or args.finalize_blocked:
                 if len(issues) != 1:
-                    raise WorkerError("Resume requires exactly one currently approved issue")
-                output = resume_blocked(repo, state, issues[0], logdir, args.timeout)
+                    raise WorkerError("Recovery requires exactly one currently approved issue")
+                if args.finalize_blocked:
+                    output = finalize_blocked(repo, state, issues[0])
+                else:
+                    output = resume_blocked(repo, state, issues[0], logdir, args.timeout)
             else:
                 output = process(repo, state, issues, logdir, args.execute, args.timeout)
             print(f"[{utc()}] {output}", flush=True)
@@ -452,6 +509,8 @@ def main() -> int:
     parser.add_argument("--loop", action="store_true", help="Keep polling (minimum 300s) until stopped")
     parser.add_argument("--resume-blocked", action="store_true",
                         help="Explicitly retry an approved clean blocked worktree; no duplicate branch")
+    parser.add_argument("--finalize-blocked", action="store_true",
+                        help="Validate and PR existing staged changes after environment failure; no Codex")
     parser.add_argument("--poll-seconds", type=int, default=300)
     parser.add_argument("--timeout", type=int, default=2400, help="Per-Codex invocation seconds")
     args = parser.parse_args()
@@ -460,8 +519,11 @@ def main() -> int:
         return 0
     if args.loop and not args.execute:
         parser.error("--loop requires --execute; test one dry run first")
-    if args.resume_blocked and (not args.execute or not args.issue or args.loop):
-        parser.error("--resume-blocked requires --execute and --issue, without --loop")
+    if args.resume_blocked and args.finalize_blocked:
+        parser.error("Choose one recovery mode")
+    if (args.resume_blocked or args.finalize_blocked) and (
+            not args.execute or not args.issue or args.loop):
+        parser.error("Recovery requires --execute and --issue, without --loop")
     try:
         return run(args)
     except (WorkerError, OSError, subprocess.TimeoutExpired, ValueError) as exc:
