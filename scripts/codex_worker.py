@@ -295,6 +295,45 @@ def latest_failed_log(repo: Path, branch: str) -> str:
     return (log.stdout or log.stderr)[-8000:]
 
 
+def resume_blocked(repo: Path, state: dict, issue: dict, logdir: Path, timeout: int) -> str:
+    """Explicit one-time retry of a clean, known blocked worktree; never create another."""
+    key = str(issue["number"])
+    item = state["issues"].get(key)
+    if not item or item.get("status") != "BLOCKED":
+        raise WorkerError(f"Issue #{key} is not a blocked worker task")
+    if item.get("reason") != "Codex made no file changes; no PR created":
+        raise WorkerError("This blocker is not safe for automatic resume; reconcile manually")
+    if item.get("attempts", 0) >= MAX_ATTEMPTS_PER_ISSUE:
+        raise WorkerError("Issue retry cap reached")
+    branch = branch_for(issue)
+    if item.get("branch") != branch or item.get("pr"):
+        raise WorkerError("Unexpected branch or PR on blocked task")
+    worktree = Path(item["worktree"])
+    if not worktree.is_dir():
+        raise WorkerError("Blocked worktree is missing")
+    registered = command(["git", "worktree", "list", "--porcelain"], cwd=repo).stdout
+    if f"worktree {worktree}" not in registered:
+        raise WorkerError("Blocked worktree is not registered in git")
+    current_branch = command(["git", "branch", "--show-current"], cwd=worktree).stdout.strip()
+    if current_branch != branch:
+        raise WorkerError("Blocked worktree branch changed; manual reconciliation required")
+    if command(["git", "status", "--porcelain"], cwd=worktree).stdout.strip():
+        raise WorkerError("Blocked worktree contains changes; manual reconciliation required")
+    prs = check_open_overlap(repo, issue, branch)
+    item.update(status="RUNNING", attempts=item["attempts"] + 1, updated_at=utc())
+    save_state(repo / ".runtime/codex-worker/state.json", state)
+    try:
+        codex_call(repo, worktree, build_prompt(issue, prs), state,
+                   logdir / f"issue-{key}-resume.log", timeout)
+        validated_changes(worktree)
+        local_check(worktree)
+        item["pr"] = push_and_pr(repo, worktree, issue, branch)
+        item.update(status="WAITING_CI", reason="", updated_at=utc())
+    except (WorkerError, subprocess.TimeoutExpired) as exc:
+        item.update(status="BLOCKED", reason=str(exc), updated_at=utc())
+    return f"Issue #{key}: {item['status']} {item.get('reason','')} {item.get('pr','')}"
+
+
 def process(repo: Path, state: dict, issues: list[dict], logdir: Path, execute: bool,
             timeout: int) -> str:
     by_id = {int(i["number"]): i for i in issues}
@@ -354,7 +393,7 @@ def process(repo: Path, state: dict, issues: list[dict], logdir: Path, execute: 
         item.update(status="WAITING_CI", updated_at=utc())
     except (WorkerError, subprocess.TimeoutExpired) as exc:
         item.update(status="BLOCKED", reason=str(exc), updated_at=utc())
-    return f"Issue #{issue['number']}: {item['status']} {item.get('pr','')}"
+    return f"Issue #{issue['number']}: {item['status']} {item.get('reason','')} {item.get('pr','')}"
 
 
 def run(args: argparse.Namespace) -> int:
@@ -366,7 +405,12 @@ def run(args: argparse.Namespace) -> int:
         while True:
             state = load_state(state_path)
             issues = approved_issues(repo, args.issue)
-            output = process(repo, state, issues, logdir, args.execute, args.timeout)
+            if args.resume_blocked:
+                if len(issues) != 1:
+                    raise WorkerError("Resume requires exactly one currently approved issue")
+                output = resume_blocked(repo, state, issues[0], logdir, args.timeout)
+            else:
+                output = process(repo, state, issues, logdir, args.execute, args.timeout)
             print(f"[{utc()}] {output}", flush=True)
             if args.execute:
                 save_state(state_path, state)
@@ -404,6 +448,8 @@ def main() -> int:
     parser.add_argument("--execute", action="store_true", help="Enable writes / Codex calls; default is read-only dry run")
     parser.add_argument("--report", action="store_true", help="Show local progress without network or model calls")
     parser.add_argument("--loop", action="store_true", help="Keep polling (minimum 300s) until stopped")
+    parser.add_argument("--resume-blocked", action="store_true",
+                        help="Explicitly retry an approved clean blocked worktree; no duplicate branch")
     parser.add_argument("--poll-seconds", type=int, default=300)
     parser.add_argument("--timeout", type=int, default=2400, help="Per-Codex invocation seconds")
     args = parser.parse_args()
@@ -412,6 +458,8 @@ def main() -> int:
         return 0
     if args.loop and not args.execute:
         parser.error("--loop requires --execute; test one dry run first")
+    if args.resume_blocked and (not args.execute or not args.issue or args.loop):
+        parser.error("--resume-blocked requires --execute and --issue, without --loop")
     try:
         return run(args)
     except (WorkerError, OSError, subprocess.TimeoutExpired, ValueError) as exc:
