@@ -463,6 +463,16 @@ ordinary blank-area `move_clip` remains available. No new editing operations bey
 authorized. This does not change Rolling Autonomy priorities or authorize a later
 Video Studio checkpoint.
 
+## Approved exception: Video Studio Checkpoint 3B4.1
+
+On 2026-11-14, the Platform & Engineering Owner approved this bounded **OUTSIDE
+CURRENT MILESTONE** refinement for issue #178. It covers only frontend drag geometry
+and preview for the existing same-track VIDEO `insert_clip`: use the whole clip box
+and frame intervals to choose the target and before/after side, provide a duration-aware
+overlap threshold and stable deterministic preview, and preserve the existing backend
+operation, free-area `move_clip`, magnetic snapping, history, and AUDIO/CAPTION refusal.
+No VideoProject model, endpoint, or additional editing behavior is authorized.
+
 ## Decision summary
 
 **Previous milestone is closed. Rolling Autonomy / Content Orchestration is active now.**

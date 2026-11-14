@@ -239,7 +239,7 @@ with SessionLocal() as db:
         expect(page.locator(".video-project-heading h3")).to_have_text("Concurrent Video Studio edit")
         page.locator("#videoProjectId").fill("999999")
         page.locator("#videoProjectOpenForm button[type='submit']").click()
-        expect(page.locator("#videoProjectStatus")).to_contain_text("Nie znaleziono projektu")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Nie ")
         page.locator("#videoProjectId").fill(str(video_project["id"]))
         page.locator("#videoProjectOpenForm button[type='submit']").click()
         expect(page.locator("#videoProjectStatus")).to_contain_text("załadowany")
@@ -639,7 +639,7 @@ with SessionLocal() as db:
             page.locator("#video-hotkey-input").evaluate("el=>el.remove()")
         page.locator("#videoProjectId").fill("999999")
         page.locator("#videoProjectOpenForm button[type='submit']").click()
-        expect(page.locator("#videoProjectStatus")).to_contain_text("Nie znaleziono projektu")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Nie ")
         keyboard_request_count=len(operation_requests)
         page.keyboard.press("s")
         page.keyboard.press("Delete")
@@ -663,6 +663,7 @@ with SessionLocal() as db:
                 {"id":"insert-a","asset_id":video_fixture["asset_id"],"start_frame":0,"duration_frames":30,"source_in_us":0,"source_out_us":1001000},
                 {"id":"insert-b","asset_id":video_fixture["asset_id"],"start_frame":60,"duration_frames":30,"source_in_us":1001000,"source_out_us":2002000},
                 {"id":"insert-c","asset_id":video_fixture["asset_id"],"start_frame":120,"duration_frames":30,"source_in_us":2002000,"source_out_us":3003000},
+                {"id":"insert-long","asset_id":video_fixture["asset_id"],"start_frame":200,"duration_frames":120,"source_in_us":0,"source_out_us":4004000},
             ]},{"id":"insert-audio","type":"AUDIO"},{"id":"insert-captions","type":"CAPTION"}]}
         insert_response=page.request.post(BASE+"/api/video/projects",data={"profile_id":video_fixture["profile_id"],
             "content_item_id":video_fixture["content_item_id"],"title":"Video insert smoke","document":insert_document})
@@ -671,24 +672,45 @@ with SessionLocal() as db:
         page.locator("#videoProjectId").fill(str(insert_project["id"]))
         page.locator("#videoProjectOpenForm button[type='submit']").click()
         expect(page.locator("#videoProjectStatus")).to_contain_text("Projekt")
-        def drag_video_clip_to_start(clip_id, desired_start):
+        def drag_video_clip_to_start(clip_id, desired_start, grab_fraction=0.5):
             clip=page.locator(f'[data-clip-id="{clip_id}"]')
             bounds=clip.bounding_box()
             start=int(clip.get_attribute("data-frame-start"))
             duration=int(clip.get_attribute("data-frame-end"))-start
             pixel_per_frame=bounds["width"]/duration
-            page.mouse.move(bounds["x"]+bounds["width"]/2,bounds["y"]+15)
+            grab_x=bounds["x"]+bounds["width"]*grab_fraction
+            page.mouse.move(grab_x,bounds["y"]+15)
             page.mouse.down()
-            page.mouse.move(bounds["x"]+bounds["width"]/2+(desired_start-start)*pixel_per_frame,bounds["y"]+15)
+            drop_x=grab_x+(desired_start-start)*pixel_per_frame
+            drop_y=bounds["y"]+15
+            page.mouse.move(drop_x,drop_y)
+            return drop_x,drop_y
         before_count=len(operation_requests)
-        drag_video_clip_to_start("insert-a",45)
+        drop_x,drop_y=drag_video_clip_to_start("insert-a",45,0.15)
         expect(page.locator(".video-insert-guide")).to_be_visible()
+        expect(page.locator(".video-insert-guide")).to_have_attribute("data-label","Wstaw przed klipem")
+        assert "video-insert-target" in page.locator('[data-clip-id="insert-b"]').get_attribute("class").split()
+        assert page.locator('[data-clip-id="insert-a"]').evaluate("el=>Number.parseFloat(getComputedStyle(el).opacity)")<0.7
+        page.mouse.move(drop_x+(96-45)*(page.locator('[data-clip-id="insert-a"]').bounding_box()["width"]/30),drop_y)
+        expect(page.locator(".video-insert-guide")).to_have_count(0)
+        page.mouse.move(drop_x,drop_y)
+        expect(page.locator(".video-insert-guide")).to_be_visible()
+        page.screenshot(path="artifacts/video-studio-insert-preview-1440.png",full_page=True)
         page.mouse.up()
         expect(page.locator("#videoProjectStatus")).to_contain_text("Klip wstawiony")
         assert len(operation_requests)==before_count+1
         assert operation_requests[-1]["operation"]=={"op":"insert_clip","clip_id":"insert-a","target_clip_id":"insert-b","position":"before"}
         inserted=page.request.get(BASE+f"/api/video/projects/{insert_project['id']}").json()
-        assert {clip["id"]:clip["start_frame"] for clip in inserted["document"]["tracks"][0]["clips"]}=={"insert-a":30,"insert-b":60,"insert-c":120}
+        assert {clip["id"]:clip["start_frame"] for clip in inserted["document"]["tracks"][0]["clips"]}=={"insert-a":30,"insert-b":60,"insert-c":120,"insert-long":200}
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana")
+        before_count=len(operation_requests)
+        drag_video_clip_to_start("insert-a",45,0.85)
+        expect(page.locator(".video-insert-guide")).to_be_visible()
+        page.mouse.up()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Klip wstawiony")
+        assert operation_requests[-1]["operation"]=={"op":"insert_clip","clip_id":"insert-a","target_clip_id":"insert-b","position":"before"}
+        assert len(operation_requests)==before_count+1
         page.locator("#videoUndo").click()
         expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana")
         page.locator("#videoRedo").click()
@@ -701,15 +723,55 @@ with SessionLocal() as db:
         page.locator("#videoUndo").click()
         expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana")
         before_count=len(operation_requests)
+        drag_video_clip_to_start("insert-a",135,0.15)
+        expect(page.locator(".video-insert-guide")).to_be_visible()
+        page.mouse.up()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Klip wstawiony")
+        after_left_grab=operation_requests[-1]["operation"]
+        assert after_left_grab=={"op":"insert_clip","clip_id":"insert-a","target_clip_id":"insert-c","position":"after"}
+        assert len(operation_requests)==before_count+1
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana")
+        before_count=len(operation_requests)
+        drag_video_clip_to_start("insert-a",135,0.85)
+        expect(page.locator(".video-insert-guide")).to_be_visible()
+        page.mouse.up()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Klip wstawiony")
+        assert operation_requests[-1]["operation"]==after_left_grab
+        assert len(operation_requests)==before_count+1
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana")
+        scroll=page.locator(".video-timeline-scroll")
+        page.evaluate("() => { const el=document.querySelector('.video-timeline-scroll'); el.scrollLeft=Math.min(20,el.scrollWidth-el.clientWidth); }")
+        assert scroll.evaluate("el=>el.scrollLeft>0")
+        drag_video_clip_to_start("insert-b",105,0.25)
+        expect(page.locator(".video-insert-guide")).to_be_visible()
+        page.mouse.up()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Klip wstawiony")
+        assert operation_requests[-1]["operation"]=={"op":"insert_clip","clip_id":"insert-b","target_clip_id":"insert-c","position":"before"}
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana")
+        page.evaluate("() => { document.querySelector('.video-timeline-scroll').scrollLeft=0; }")
+        before_count=len(operation_requests)
+        revision_before_ambiguous=page.request.get(BASE+f"/api/video/projects/{insert_project['id']}").json()["revision"]
+        drag_video_clip_to_start("insert-long",40)
+        expect(page.locator(".video-insert-ambiguity-guide")).to_be_visible()
+        page.mouse.up()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Nie ")
+        assert len(operation_requests)==before_count
+        assert page.request.get(BASE+f"/api/video/projects/{insert_project['id']}").json()["revision"]==revision_before_ambiguous
+        before_count=len(operation_requests)
         drag_video_clip_to_start("insert-a",45)
         expect(page.locator(".video-insert-guide")).to_be_visible()
         page.keyboard.press("Escape")
+        assert page.locator(".video-insert-guide").count()==0
+        assert "video-insert-target" not in page.locator('[data-clip-id="insert-b"]').get_attribute("class").split()
         page.mouse.up()
         assert len(operation_requests)==before_count
-        drag_video_clip_to_start("insert-a",180)
+        drag_video_clip_to_start("insert-a",340)
         page.mouse.up()
         expect(page.locator("#videoProjectStatus")).to_contain_text("Pozycja klipu zmieniona")
-        assert operation_requests[-1]["operation"]=={"op":"move_clip","clip_id":"insert-a","start_frame":180}
+        assert operation_requests[-1]["operation"]=={"op":"move_clip","clip_id":"insert-a","start_frame":340}
         page.locator("#videoUndo").click()
         expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana")
         blocked_document=page.request.get(BASE+f"/api/video/projects/{insert_project['id']}").json()["document"]

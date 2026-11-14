@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { layoutTimeline, framesForPixelDelta, snapMoveStart, clipsAtFrame } = require('../app/static/video-studio.js');
+const { layoutTimeline, framesForPixelDelta, snapMoveStart, clipsAtFrame, resolveInsertTarget } = require('../app/static/video-studio.js');
 
 test('maps pixel deltas to integer frames at supported rational frame rates', () => {
   for (const [numerator, denominator] of [[24, 1], [25, 1], [30, 1], [30000, 1001]]) {
@@ -67,6 +67,58 @@ test('magnetic move keeps intentional gaps and rejects snap positions that colli
   assert.equal(snapMoveStart(27, 10, peers, 'moving', 1), 20);
   assert.equal(snapMoveStart(43, 10, peers, 'moving', 1), 40);
   assert.equal(snapMoveStart(31, 20, [{ id: 'near', start_frame: 30, duration_frames: 10 }], 'moving', 0.25), 40);
+});
+
+test('insert preview uses whole-box overlap and gives the same result regardless of pointer grab offset', () => {
+  const target = [{ id: 'target', start_frame: 60, duration_frames: 30 }];
+  const leftGrabResult = resolveInsertTarget(45, 75, target, 'moving');
+  const rightGrabResult = resolveInsertTarget(45, 75, target, 'moving');
+  assert.deepEqual(leftGrabResult, rightGrabResult);
+  assert.deepEqual(leftGrabResult, { targetClipId: 'target', position: 'before', overlapFrames: 15 });
+  assert.deepEqual(resolveInsertTarget(75, 105, target, 'moving'),
+    { targetClipId: 'target', position: 'after', overlapFrames: 15 });
+  assert.deepEqual(resolveInsertTarget(60, 90, target, 'moving'),
+    { targetClipId: 'target', position: 'after', overlapFrames: 30 });
+  assert.deepEqual(resolveInsertTarget(59, 89, target, 'moving'),
+    { targetClipId: 'target', position: 'after', overlapFrames: 29 });
+  assert.deepEqual(resolveInsertTarget(58, 88, target, 'moving'),
+    { targetClipId: 'target', position: 'before', overlapFrames: 28 });
+});
+
+test('insert overlap threshold scales to the shorter box and rejects edge-touch or incidental overlap', () => {
+  const largeTarget = [{ id: 'large', start_frame: 0, duration_frames: 100 }];
+  const smallTarget = [{ id: 'small', start_frame: 45, duration_frames: 10 }];
+  assert.equal(resolveInsertTarget(99, 109, largeTarget, 'small'), null);
+  assert.deepEqual(resolveInsertTarget(97, 107, largeTarget, 'small'),
+    { targetClipId: 'large', position: 'after', overlapFrames: 3 });
+  const sameSizeTarget = [{ id: 'same-size', start_frame: 100, duration_frames: 30 }];
+  assert.equal(resolveInsertTarget(123, 153, sameSizeTarget, 'moving'), null);
+  assert.deepEqual(resolveInsertTarget(122, 152, sameSizeTarget, 'moving'),
+    { targetClipId: 'same-size', position: 'after', overlapFrames: 8 });
+  assert.deepEqual(resolveInsertTarget(0, 100, smallTarget, 'large'),
+    { targetClipId: 'small', position: 'after', overlapFrames: 10 });
+  assert.deepEqual(resolveInsertTarget(0, 90, smallTarget, 'large'),
+    { targetClipId: 'small', position: 'before', overlapFrames: 10 });
+  assert.equal(resolveInsertTarget(0, 30, [{ id: 'touch', start_frame: 30, duration_frames: 30 }], 'moving'), null);
+  assert.equal(resolveInsertTarget(31, 61, [{ id: 'touch', start_frame: 60, duration_frames: 30 }], 'moving'), null);
+});
+
+test('insert target and side are deterministic at 30 and 30000/1001 FPS', () => {
+  for (const [numerator, denominator] of [[30, 1], [30000, 1001]]) {
+    const pixelsPerFrame = 80 * denominator / numerator;
+    const frames = framesForPixelDelta(pixelsPerFrame * 45, numerator, denominator);
+    assert.equal(frames, 45);
+    assert.deepEqual(resolveInsertTarget(frames, frames + 30,
+      [{ id: 'target', start_frame: 60, duration_frames: 30 }], 'moving'),
+    { targetClipId: 'target', position: 'before', overlapFrames: 15 });
+  }
+});
+
+test('equally strong overlap with two targets is explicitly ambiguous', () => {
+  assert.deepEqual(resolveInsertTarget(30, 90, [
+    { id: 'left', start_frame: 40, duration_frames: 10 },
+    { id: 'right', start_frame: 70, duration_frames: 10 },
+  ], 'moving'), { ambiguous: true, targetClipIds: ['left', 'right'] });
 });
 
 test('split candidates use strict clip interiors and expose multi-track ambiguity', () => {

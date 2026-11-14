@@ -105,8 +105,16 @@ result identical to the saved layout is a no-op: it creates no revision or histo
 entry. Self-targets and invalid tracks are rejected. AUDIO clips and captions are
 never shifted by this operation.
 
-The drag preview selects a same-track target from the projected clip geometry. At
-least half of the dragged clip must overlap that target; the overlap with the
-target's left and right halves chooses `before` or `after`, with the pointer's
-timeline position breaking a tie. The preview marker is DOM-only. Dropping on
-empty timeline space continues to use `move_clip`.
+The drag preview selects a same-track target from the dragged box's projected
+half-open frame range. For a target, the minimum overlap is
+`min(shorter_duration, max(2, ceil(shorter_duration * 0.25)))` frames, where
+`shorter_duration` is the shorter of the dragged and target clips. The target with
+the greatest actual overlap is selected; equal best overlaps are ambiguous and do
+not submit an operation. The larger overlap with the target's left or right half
+chooses `before` or `after`. A tie uses the dragged box center relative to the
+target center. A deterministic one-frame center band holds `after` for near-ties
+whose centers are within one frame; exact overlap ties still use the box centers.
+The pointer grab offset never affects the result. Geometry is frame-based at both
+30 and 30000/1001 FPS. The DOM preview clears outside a valid target and the final
+placement is recomputed from the pointer-up box. Dropping on empty timeline space
+continues to use `move_clip`.

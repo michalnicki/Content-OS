@@ -57,6 +57,39 @@
       ).map(clip => ({ track, clip })));
   }
 
+  function resolveInsertTarget(boxStart, boxEnd, clips, clipId) {
+    if (!Number.isInteger(boxStart) || !Number.isInteger(boxEnd) || boxEnd <= boxStart) return null;
+    const boxDuration = boxEnd - boxStart;
+    const candidates = [];
+    for (const clip of clips || []) {
+      if (!clip || clip.id === clipId || !Number.isInteger(clip.start_frame) ||
+          !Number.isInteger(clip.duration_frames) || clip.duration_frames <= 0) continue;
+      const clipEnd = clip.start_frame + clip.duration_frames;
+      const overlap = Math.max(0, Math.min(boxEnd, clipEnd) - Math.max(boxStart, clip.start_frame));
+      if (!overlap) continue;
+      const shorterDuration = Math.min(boxDuration, clip.duration_frames);
+      const minimumOverlap = Math.min(shorterDuration, Math.max(2, Math.ceil(shorterDuration * 0.25)));
+      if (overlap >= minimumOverlap) candidates.push({ clip, overlap, clipEnd });
+    }
+    if (!candidates.length) return null;
+    const largestOverlap = Math.max(...candidates.map(candidate => candidate.overlap));
+    const best = candidates.filter(candidate => candidate.overlap === largestOverlap);
+    if (best.length > 1) return { ambiguous: true, targetClipIds: best.map(candidate => candidate.clip.id) };
+
+    const { clip, overlap, clipEnd } = best[0];
+    const midpoint = clip.start_frame + clip.duration_frames / 2;
+    const leftOverlap = Math.max(0, Math.min(boxEnd, midpoint) - Math.max(boxStart, clip.start_frame));
+    const rightOverlap = Math.max(0, Math.min(boxEnd, clipEnd) - Math.max(boxStart, midpoint));
+    const boxCenter = boxStart + boxDuration / 2;
+    const targetCenter = clip.start_frame + clip.duration_frames / 2;
+    const centerOffset = boxCenter - targetCenter;
+    const nearSplit = Math.abs(centerOffset) <= 1;
+    const position = leftOverlap === rightOverlap
+      ? (centerOffset < 0 ? 'before' : 'after')
+      : (nearSplit ? 'after' : (leftOverlap > rightOverlap ? 'before' : 'after'));
+    return { targetClipId: clip.id, position, overlapFrames: overlap };
+  }
+
   function formatTime(frame, numerator, denominator) {
     const seconds = frameSeconds(frame, numerator, denominator);
     const whole = Math.floor(seconds + 1e-8);
@@ -111,7 +144,7 @@
       ticks, rows };
   }
 
-  return { layoutTimeline, frameSeconds, framesForPixelDelta, formatTime, fpsOf, snapMoveStart, clipsAtFrame };
+  return { layoutTimeline, frameSeconds, framesForPixelDelta, formatTime, fpsOf, snapMoveStart, clipsAtFrame, resolveInsertTarget };
 });
 
 (() => {
@@ -397,6 +430,8 @@
     gesture.element.style.width = `${(gesture.originalEnd - gesture.originalStart) * gesture.pixelsPerFrame}px`;
     delete gesture.element.dataset.previewStart;
     delete gesture.element.dataset.previewEnd;
+    gesture.targetElement?.classList.remove('video-insert-target');
+    for (const element of gesture.ambiguousElements || []) element.classList.remove('video-insert-target-ambiguous');
     gesture.lane?.querySelector('.video-snap-guide')?.remove();
     gesture.lane?.querySelector('.video-insert-guide')?.remove();
     if (gesture.element.hasPointerCapture?.(gesture.pointerId)) gesture.element.releasePointerCapture(gesture.pointerId);
@@ -416,28 +451,18 @@
       gesture.snapFrame = null;
       gesture.insertTargetId = null;
       gesture.insertPosition = null;
+      gesture.insertAmbiguous = false;
+      gesture.ambiguousTargetIds = [];
       const track = project.document.tracks.find(item => item.id === gesture.trackId);
       if (track?.type === 'VIDEO') {
-        const peers = (track.clips || []).filter(item => item.id !== gesture.clipId);
-        let best = null;
-        for (const peer of peers) {
-          const peerEnd = peer.start_frame + peer.duration_frames;
-          const overlap = Math.max(0, Math.min(gesture.rawEnd, peerEnd) - Math.max(gesture.rawStart, peer.start_frame));
-          if (overlap > 0 && (!best || overlap > best.overlap)) best = { peer, overlap };
-        }
-        if (best && best.overlap * 2 >= gesture.rawEnd - gesture.rawStart) {
-          const middle = best.peer.start_frame + best.peer.duration_frames / 2;
-          const peerEnd = best.peer.start_frame + best.peer.duration_frames;
-          const leftOverlap = Math.max(0, Math.min(gesture.rawEnd, middle) - Math.max(gesture.rawStart, best.peer.start_frame));
-          const rightOverlap = Math.max(0, Math.min(gesture.rawEnd, peerEnd) - Math.max(gesture.rawStart, middle));
-          const pointerFrame = gesture.rawStart + gesture.pointerOffsetPx / gesture.pixelsPerFrame;
-          gesture.insertTargetId = best.peer.id;
-          gesture.insertPosition = leftOverlap === rightOverlap
-            ? (pointerFrame < middle ? 'before' : 'after')
-            : (leftOverlap > rightOverlap ? 'before' : 'after');
-        }
+        const target = window.VideoStudioTimeline.resolveInsertTarget(
+          gesture.rawStart, gesture.rawEnd, track.clips || [], gesture.clipId);
+        gesture.insertTargetId = target?.targetClipId || null;
+        gesture.insertPosition = target?.position || null;
+        gesture.insertAmbiguous = Boolean(target?.ambiguous);
+        gesture.ambiguousTargetIds = target?.targetClipIds || [];
       }
-      if (magneticSnapping && !gesture.insertTargetId) {
+      if (magneticSnapping && !gesture.insertTargetId && !gesture.insertAmbiguous) {
         const snapped = window.VideoStudioTimeline.snapMoveStart(gesture.nextStart, gesture.originalEnd - gesture.originalStart,
           track?.clips || [], gesture.clipId, gesture.pixelsPerFrame, 8);
         if (snapped !== null) {
@@ -468,12 +493,19 @@
     gesture.element.dataset.previewStart = String(start);
     gesture.element.dataset.previewEnd = String(end);
     gesture.element.classList.add('video-drag-preview');
+    gesture.targetElement?.classList.remove('video-insert-target');
+    gesture.targetElement = null;
+    for (const element of gesture.ambiguousElements || []) element.classList.remove('video-insert-target-ambiguous');
+    gesture.ambiguousElements = [];
     gesture.lane?.querySelector('.video-snap-guide')?.remove();
     gesture.lane?.querySelector('.video-insert-guide')?.remove();
     if (gesture.insertTargetId) {
       const track = project.document.tracks.find(item => item.id === gesture.trackId);
       const target = track?.clips?.find(item => item.id === gesture.insertTargetId);
       if (target) {
+        gesture.targetElement = [...(gesture.lane?.querySelectorAll('.video-timeline-item[data-clip-id]') || [])]
+          .find(element => element.dataset.clipId === target.id) || null;
+        gesture.targetElement?.classList.add('video-insert-target');
         const guide = document.createElement('span');
         guide.className = 'video-insert-guide';
         guide.dataset.label = gesture.insertPosition === 'before' ? 'Wstaw przed klipem' : 'Wstaw po klipie';
@@ -482,6 +514,16 @@
         guide.style.left = `${frame * gesture.pixelsPerFrame}px`;
         gesture.lane?.append(guide);
       }
+    } else if (gesture.insertAmbiguous) {
+      gesture.ambiguousElements = [...(gesture.lane?.querySelectorAll('.video-timeline-item[data-clip-id]') || [])]
+        .filter(element => gesture.ambiguousTargetIds.includes(element.dataset.clipId));
+      for (const element of gesture.ambiguousElements) element.classList.add('video-insert-target-ambiguous');
+      const guide = document.createElement('span');
+      guide.className = 'video-insert-guide video-insert-ambiguity-guide';
+      guide.dataset.label = 'Wybierz jeden klip docelowy';
+      guide.setAttribute('aria-hidden', 'true');
+      guide.style.left = `${((gesture.rawStart + gesture.rawEnd) / 2) * gesture.pixelsPerFrame}px`;
+      gesture.lane?.append(guide);
     }
     if (gesture.snapFrame !== null && gesture.snapFrame !== undefined) {
       const guide = document.createElement('span');
@@ -505,9 +547,9 @@
       lane: clip.closest('.video-track-lane'), element: clip,
       edge: event.target.closest('[data-trim-edge]')?.dataset.trimEdge || 'move',
       startContentX: event.clientX + (scroll?.scrollLeft || 0), startX: event.clientX,
-      pointerOffsetPx: event.clientX - clip.getBoundingClientRect().left,
       originalStart: start, originalEnd: end, nextStart: start, nextEnd: end,
       rawStart: start, rawEnd: end, insertTargetId: null, insertPosition: null,
+      insertAmbiguous: false, ambiguousTargetIds: [], targetElement: null, ambiguousElements: [],
       pixelsPerFrame: layout.scale * layout.fps.denominator / layout.fps.numerator,
       fps: layout.fps, started: false };
     clip.setPointerCapture?.(event.pointerId);
@@ -526,13 +568,24 @@
   mount.addEventListener('pointerup', event => {
     const gesture = pointerGesture;
     if (!gesture || event.pointerId !== gesture.pointerId) return;
+    if (gesture.started) {
+      gestureFrames(gesture, event);
+      previewPointerGesture(gesture);
+    }
     pointerGesture = null;
     gesture.element.classList.remove('video-drag-preview');
+    gesture.targetElement?.classList.remove('video-insert-target');
+    for (const element of gesture.ambiguousElements || []) element.classList.remove('video-insert-target-ambiguous');
     gesture.lane?.querySelector('.video-snap-guide')?.remove();
     gesture.lane?.querySelector('.video-insert-guide')?.remove();
     delete gesture.element.dataset.previewStart;
     delete gesture.element.dataset.previewEnd;
     if (gesture.element.hasPointerCapture?.(gesture.pointerId)) gesture.element.releasePointerCapture(gesture.pointerId);
+    if (gesture.insertAmbiguous) {
+      renderProjectTimeline();
+      setStatus('Nie mo\u017cna ustali\u0107 jednego klipu docelowego. Wybierz jeden klip, aby wstawi\u0107.', 'error');
+      return;
+    }
     if (!gesture.started || (!gesture.insertTargetId && gesture.nextStart === gesture.originalStart && gesture.nextEnd === gesture.originalEnd)) return;
     selectedClipId = gesture.clipId;
     suppressClipClickId = gesture.clipId;
