@@ -357,13 +357,17 @@ async def stream_reply(db: Session, context, profile_id: str, message: str,
     usage = {}
     if cfg["model"]:
         model = cfg["model"]
-        async for event in _local_stream(instructions, messages):
-            if event["type"] == "usage":
-                usage = {"input_tokens": event.get("input_tokens"),
-                         "output_tokens": event.get("output_tokens")}
-            elif event["type"] == "delta":
-                pieces.append(event["text"])
-                yield event
+        upstream = _local_stream(instructions, messages)
+        try:
+            async for event in upstream:
+                if event["type"] == "usage":
+                    usage = {"input_tokens": event.get("input_tokens"),
+                             "output_tokens": event.get("output_tokens")}
+                elif event["type"] == "delta":
+                    pieces.append(event["text"])
+                    yield event
+        finally:
+            await upstream.aclose()
     else:
         answer, usage, model = await asyncio.to_thread(_generate_advice, instructions, messages)
         pieces.append(answer)
