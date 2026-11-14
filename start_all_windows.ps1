@@ -4,6 +4,7 @@ Set-StrictMode -Version Latest
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
 $Quote = [char]34
+. (Join-Path $Root "scripts\windows_runtime.ps1")
 
 function Read-DotEnv([string]$Path) {
     $map = @{}
@@ -24,6 +25,15 @@ function Read-DotEnv([string]$Path) {
 }
 
 $DotEnv = Read-DotEnv (Join-Path $Root ".env")
+
+$LaunchConfig = Initialize-ContentOsNormalEnvironment $Root $DotEnv
+$ContentUrl = "http://127.0.0.1:8000"
+$ContentPort = 8000
+$InitialContentProbe = Test-ContentOsRuntime $ContentUrl $LaunchConfig.WorkspaceId
+$InitialContentOwner = Get-ContentOsPortOwner $ContentPort
+if (($InitialContentOwner -or (Test-ContentOsHttpReachable $ContentUrl)) -and -not $InitialContentProbe.IsValid) {
+    throw (Format-ContentOsPortConflict $ContentPort $InitialContentProbe.Reason $InitialContentOwner)
+}
 
 function Get-Config([string]$Name, [string]$Default = "") {
     $processValue = [Environment]::GetEnvironmentVariable($Name, "Process")
@@ -222,55 +232,29 @@ function Start-CmdWindow([string]$Title, [string]$Command, [string]$WorkingDirec
 }
 
 function Stop-ContentOsBackend() {
-    $pidFile = Join-Path $Root ".runtime\backend.pid"
-    $candidatePid = 0
-
-    if (Test-Path $pidFile) {
-        try {
-            $candidatePid = [int](Get-Content -LiteralPath $pidFile -Raw).Trim()
-        } catch {
-            $candidatePid = 0
-        }
-    }
-
-    if ($candidatePid -le 0) {
-        try {
-            $listener = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction Stop | Select-Object -First 1
-            if ($listener) {
-                $candidatePid = [int]$listener.OwningProcess
-            }
-        } catch {
-            $candidatePid = 0
-        }
-    }
-
-    if ($candidatePid -le 0) {
-        return $false
-    }
-
+    $owner = Get-ContentOsPortOwner $ContentPort
+    if (-not $owner) { return $false }
     try {
-        $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$candidatePid" -ErrorAction Stop
-        $current = $proc
-        $safePid = 0
-
-        for ($i = 0; $i -lt 5 -and $current; $i++) {
-            $cmd = [string]$current.CommandLine
-            if ($cmd -match "(?i)(run\.py|uvicorn)" -or ([string]$current.ExecutablePath).StartsWith((Join-Path $Root ".venv"), [System.StringComparison]::OrdinalIgnoreCase)) {
-                $safePid = [int]$current.ProcessId
-            }
-            if (-not $current.ParentProcessId -or $current.ParentProcessId -eq $current.ProcessId) { break }
-            $current = Get-CimInstance Win32_Process -Filter "ProcessId=$($current.ParentProcessId)" -ErrorAction SilentlyContinue
-        }
-
-        if ($safePid -le 0) {
-            Write-Host "[UPDATE] Nie zatrzymuję procesu PID $candidatePid, bo nie potwierdzono że to Content OS." -ForegroundColor Yellow
+        $probe = Test-ContentOsRuntime $ContentUrl $LaunchConfig.WorkspaceId
+        $process = Get-CimInstance Win32_Process -Filter "ProcessId=$($owner.ProcessId)" -ErrorAction Stop
+        $venv = (Join-Path $Root ".venv\Scripts\").TrimEnd("\")
+        $exePath = [string]$process.ExecutablePath
+        $commandLine = [string]$process.CommandLine
+        $isRepoPython = $exePath.StartsWith($venv, [System.StringComparison]::OrdinalIgnoreCase)
+        $isBackendCommand = $commandLine -match "(?i)(run\.py|uvicorn)"
+        if (-not $probe.IsValid -or -not $isRepoPython -or -not $isBackendCommand) {
+            Write-Host (Format-ContentOsPortConflict $ContentPort $probe.Reason $owner) -ForegroundColor Yellow
             return $false
         }
 
-        Write-Host "[UPDATE] Zatrzymuję starą instancję Content OS (PID $safePid)..." -ForegroundColor Cyan
-        & taskkill /PID $safePid /T /F | Out-Null
+        Write-Host "[UPDATE] Zatrzymuję zweryfikowany lokalny backend Content OS (PID $($owner.ProcessId))..." -ForegroundColor Cyan
+        & taskkill /PID $owner.ProcessId /T /F | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "[UPDATE] taskkill nie zatrzymał zweryfikowanego backendu; nie będę otwierać przeglądarki na starej wersji." -ForegroundColor Yellow
+            return $false
+        }
         Start-Sleep -Milliseconds 800
-        return $true
+        return (-not (Get-ContentOsPortOwner $ContentPort))
     } catch {
         Write-Host "[UPDATE] Nie udało się zatrzymać starego backendu: $($_.Exception.Message)" -ForegroundColor Yellow
         return $false
@@ -299,7 +283,10 @@ if ($AutoUpdateOnStart -in @("1", "true", "yes", "on")) {
                 $AfterUpdateSha = (& git rev-parse HEAD 2>$null).Trim()
                 if ($BeforeUpdateSha -and $AfterUpdateSha -and $BeforeUpdateSha -ne $AfterUpdateSha) {
                     Write-Host "[UPDATE] Kod zmieniony: $($BeforeUpdateSha.Substring(0,7)) -> $($AfterUpdateSha.Substring(0,7))" -ForegroundColor Green
-                    [void](Stop-ContentOsBackend)
+                    $backendStopped = Stop-ContentOsBackend
+                    if (-not $backendStopped -and (Get-ContentOsPortOwner $ContentPort)) {
+                        throw (Format-ContentOsPortConflict $ContentPort "Updated files, but the existing backend could not be safely restarted." (Get-ContentOsPortOwner $ContentPort))
+                    }
                 }
                 Write-Host "[OK] Aktualizacja startowa zakonczona." -ForegroundColor Green
             }
@@ -462,21 +449,24 @@ if (Test-Endpoint $ComfyHealth) {
     Wait-Endpoint "ComfyUI" $ComfyHealth 180
 }
 
-$ContentUrl = "http://127.0.0.1:8000"
-$ContentHealth = "$ContentUrl/api/health"
-
-if (Test-Endpoint $ContentHealth) {
-    Write-Host "[OK] Content OS juz dziala." -ForegroundColor Green
-    Start-Process $ContentUrl | Out-Null
+$CurrentContentProbe = Test-ContentOsRuntime $ContentUrl $LaunchConfig.WorkspaceId
+$CurrentContentOwner = Get-ContentOsPortOwner $ContentPort
+if ($CurrentContentProbe.IsValid) {
+    Write-Host "[OK] Content OS i workspace '$($CurrentContentProbe.WorkspaceId)' potwierdzone; profile: $($CurrentContentProbe.ProfileIds.Count)." -ForegroundColor Green
+    Open-VerifiedContentOsBrowser $CurrentContentProbe $ContentUrl
     Write-Host ""
     Write-Host "Wszystko gotowe." -ForegroundColor Green
     exit 0
+}
+if ($CurrentContentOwner -or (Test-ContentOsHttpReachable $ContentUrl)) {
+    throw (Format-ContentOsPortConflict $ContentPort $CurrentContentProbe.Reason $CurrentContentOwner)
 }
 
 Write-Host "[START] Content OS" -ForegroundColor Cyan
 $startBat = Join-Path $Root "start_windows.bat"
 Start-Process -FilePath "cmd.exe" -ArgumentList @("/k", "call $Quote$startBat$Quote") -WorkingDirectory $Root | Out-Null
-Wait-Endpoint "Content OS" $ContentHealth 60
+$readyContentOs = Wait-ContentOsRuntime $ContentUrl $LaunchConfig.WorkspaceId 60
+Write-Host "[OK] Content OS i workspace '$($readyContentOs.WorkspaceId)' potwierdzone; profile: $($readyContentOs.ProfileIds.Count)." -ForegroundColor Green
 
 Write-Host ""
 Write-Host "=========================================="

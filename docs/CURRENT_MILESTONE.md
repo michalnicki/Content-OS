@@ -473,6 +473,17 @@ overlap threshold and stable deterministic preview, and preserve the existing ba
 operation, free-area `move_clip`, magnetic snapping, history, and AUDIO/CAPTION refusal.
 No VideoProject model, endpoint, or additional editing behavior is authorized.
 
+## Approved exception: Windows launcher hotfix #179
+
+On 2026-11-14, the Platform & Engineering Owner approved this bounded **OUTSIDE
+CURRENT MILESTONE** fix for Windows startup. The full-stack and standalone launchers
+must identify Content OS through its existing health and tenant-scoped workspace/profile
+APIs before reusing port 8000 or opening a browser. They must reject Preview Workspace
+and unrelated listeners without stopping them, clear inherited preview-only process
+settings while preserving intentional local environment-file and database configuration,
+and verify the normal operator workspace before opening the app. No database, tenancy,
+backend, project, or Video Studio behavior changes are authorized.
+
 ## Decision summary
 
 **Previous milestone is closed. Rolling Autonomy / Content Orchestration is active now.**
