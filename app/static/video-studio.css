@@ -30,6 +30,8 @@
 #videoView .video-project-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
 #videoView .video-project-heading h3{margin:0;color:var(--text-primary);font-size:18px;overflow-wrap:anywhere}
 #videoView .video-project-heading p{margin:5px 0 0;color:var(--text-muted);font-size:var(--font-meta)}
+#videoView .video-snap-toggle{min-height:38px;flex:0 0 auto}
+#videoView .video-snap-toggle[aria-pressed="false"]{color:var(--text-muted)}
 #videoView .video-timeline-scroll{max-width:100%;overflow:auto;overscroll-behavior-x:contain;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--surface-app);scrollbar-color:var(--border-strong) transparent}
 #videoView .video-timeline{position:relative;padding:8px 0 12px}
 #videoView .video-timeline-ruler-row,#videoView .video-timeline-track{display:grid;grid-template-columns:104px max-content;min-height:42px}
@@ -41,6 +43,7 @@
 #videoView .video-timeline-track{border-bottom:1px solid color-mix(in srgb,var(--border-default) 65%,transparent)}
 #videoView .video-timeline-track:last-of-type{border-bottom:0}
 #videoView .video-track-lane{position:relative;min-height:41px;background-image:linear-gradient(to right,color-mix(in srgb,var(--border-default) 52%,transparent) 1px,transparent 1px);background-size:160px 100%}
+#videoView .video-snap-guide{position:absolute;z-index:5;top:0;bottom:0;width:1px;background:var(--accent);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 25%,transparent);pointer-events:none}
 #videoView .video-timeline-item{position:absolute;top:5px;height:31px;min-width:1px;overflow:hidden;padding:3px 7px;border:1px solid var(--border-strong);border-radius:6px;background:var(--surface-selected);color:var(--text-primary);font-size:var(--font-meta);white-space:nowrap;text-overflow:ellipsis}
 #videoView button.video-timeline-item{display:block;margin:0;text-align:left;font:inherit;cursor:pointer}
 #videoView button.video-timeline-item[data-selected="true"]{z-index:1;border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
@@ -80,6 +83,7 @@
   #videoView .video-studio-actions .button{flex:1;min-height:44px}
   #videoView .video-timeline-card{padding:10px}
   #videoView .video-project-heading{flex-direction:column}
+  #videoView .video-snap-toggle{min-height:44px;width:100%}
   #videoView .video-project-open-form>div{align-items:stretch;flex-direction:column}
   #videoView .video-project-open-form button{min-height:44px}
   #videoView .video-clip-selection{grid-template-columns:1fr}

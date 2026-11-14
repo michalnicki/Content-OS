@@ -425,6 +425,19 @@ using only the existing revision-checked `move_clip` and `trim_clip` operations.
 does not change Rolling Autonomy priorities or authorize any later Video Studio
 checkpoint.
 
+## Approved exception: Video Studio Checkpoint 3B3
+
+On 2026-11-14, the Platform & Engineering Owner separately approved Checkpoint 3B3
+as a bounded **OUTSIDE CURRENT MILESTONE** exception. It covers only optional magnetic
+snapping while moving VIDEO/AUDIO clips in the existing Video Studio (default ON,
+frame-zero and same-track boundary alignment within a small screen-space tolerance)
+and the specified `S` split targeting/messages/shortcut guidance. Moves continue through
+the existing revision-checked `move_clip` operation and split through `split_clip`, with
+one save on drop and existing Undo/Redo. The preference is UI-only; no project fields,
+new operations, insert/reorder behavior, Rolling Edit, trim snapping or unrelated work
+are authorized. This does not change Rolling Autonomy priorities or authorize a later
+Video Studio checkpoint.
+
 ## Decision summary
 
 **Previous milestone is closed. Rolling Autonomy / Content Orchestration is active now.**

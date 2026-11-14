@@ -23,7 +23,7 @@
   <link rel="stylesheet" href="/static/integrations.css?v=20261112-phase8" />
   <link rel="stylesheet" href="/static/settings.css?v=20261112-phase9" />
   <link rel="stylesheet" href="/static/analytics.css?v=20261112-phase10" />
-  <link rel="stylesheet" href="/static/video-studio.css?v=20261114-drag-trim-3b2" />
+  <link rel="stylesheet" href="/static/video-studio.css?v=20261114-magnetic-3b3" />
 </head>
 <body>
   <div class="app-shell">
@@ -158,12 +158,12 @@
         <details class="video-shortcut-help" id="videoShortcutHelp">
           <summary>Skróty klawiszowe</summary>
           <ul>
-            <li><kbd>S</kbd> Podziel klip w miejscu głowicy</li>
+            <li><kbd>S</kbd> Podziel zaznaczony klip, gdy głowica leży wewnątrz; bez zaznaczenia podzieli jedyny kwalifikujący się klip pod głowicą</li>
             <li><kbd>Delete</kbd> Usuń klip · <kbd>Shift</kbd>+<kbd>Delete</kbd> Ripple Delete</li>
             <li><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Z</kbd> Cofnij · <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> Ponów</li>
             <li><kbd>←</kbd>/<kbd>→</kbd> Klatka · <kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> Około sekundy · <kbd>Esc</kbd> Odznacz</li>
           </ul>
-          <small>Dostępne w Video Studio, gdy projekt jest otwarty i kursor nie znajduje się w polu tekstowym.</small>
+          <small>Dostępne tylko w aktywnym Video Studio, gdy projekt jest otwarty i kursor nie znajduje się w polu tekstowym ani dialogu.</small>
         </details>
         <p id="videoProjectStatus" class="video-project-status" role="status" aria-live="polite"></p>
         <div id="videoTimelineMount" class="video-timeline-mount">
@@ -938,6 +938,6 @@
   <script src="/static/ui-interactions.js?v=20261113-library-close-owner"></script>
   <script src="/static/command-center.js?v=20261113-conversation-v2"></script>
   <script src="/static/operator-ui.js?v=20261113-library-filter-owner"></script>
-  <script src="/static/video-studio.js?v=20261114-drag-trim-3b2"></script>
+  <script src="/static/video-studio.js?v=20261114-magnetic-3b3"></script>
 </body>
 </html>

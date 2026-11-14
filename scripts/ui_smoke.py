@@ -187,6 +187,7 @@ with SessionLocal() as db:
                     {"id":"ui-third","asset_id":video_fixture["asset_id"],"start_frame":150,"duration_frames":30,"source_in_us":0,"source_out_us":1001000},
                 ]},
                 {"id":"sound","type":"AUDIO","clips":[
+                    {"id":"ui-audio-overlap","asset_id":video_fixture["asset_id"],"start_frame":10,"duration_frames":20,"source_in_us":0,"source_out_us":667333},
                     {"id":"ui-audio","asset_id":video_fixture["asset_id"],"start_frame":30,"duration_frames":30,"source_in_us":0,"source_out_us":1001000},
                     {"id":"ui-audio-late","asset_id":video_fixture["asset_id"],"start_frame":120,"duration_frames":30,"source_in_us":0,"source_out_us":1001000},
                 ]},
@@ -252,6 +253,10 @@ with SessionLocal() as db:
         expect(page.locator(".video-clip-facts")).to_contain_text("Wideo 1")
         assert page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["revision"]==loaded_revision
         drag_clip=page.locator('[data-clip-id="ui-first"]')
+        snap_toggle=page.locator("#videoSnapToggle")
+        expect(snap_toggle).to_have_attribute("aria-pressed","true")
+        snap_toggle.click()
+        expect(snap_toggle).to_have_attribute("aria-pressed","false")
         drag_box=drag_clip.bounding_box()
         page.mouse.move(drag_box["x"]+32,drag_box["y"]+15)
         page.mouse.down()
@@ -261,6 +266,43 @@ with SessionLocal() as db:
         assert operation_requests[-1]["operation"]=={"op":"move_clip","clip_id":"ui-first","start_frame":3}
         moved=page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()
         assert next(clip for track in moved["document"]["tracks"] for clip in track.get("clips",[]) if clip["id"]=="ui-first")["start_frame"]==3
+        snap_toggle=page.locator("#videoSnapToggle")
+        snap_toggle.click()
+        expect(snap_toggle).to_have_attribute("aria-pressed","true")
+        drag_clip=page.locator('[data-clip-id="ui-first"]')
+        drag_box=drag_clip.bounding_box()
+        page.mouse.move(drag_box["x"]+32,drag_box["y"]+15)
+        page.mouse.down()
+        page.mouse.move(drag_box["x"]+32+(58-3)*80*1001/30000,drag_box["y"]+15)
+        assert page.locator(".video-snap-guide").count()==1, page.locator('[data-clip-id="ui-first"]').evaluate("el=>({start:el.dataset.previewStart,end:el.dataset.previewEnd,left:el.style.left})")
+        page.mouse.up()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Pozycja klipu zmieniona")
+        assert operation_requests[-1]["operation"]=={"op":"move_clip","clip_id":"ui-first","start_frame":60}
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana cofnięta")
+        drag_clip=page.locator('[data-clip-id="ui-first"]')
+        drag_box=drag_clip.bounding_box()
+        page.mouse.move(drag_box["x"]+32,drag_box["y"]+15)
+        page.mouse.down()
+        page.mouse.move(drag_box["x"]+32+(0-3)*80*1001/30000,drag_box["y"]+15)
+        assert page.locator(".video-snap-guide").count()==1, page.locator('[data-clip-id="ui-first"]').evaluate("el=>({start:el.dataset.previewStart,end:el.dataset.previewEnd,left:el.style.left})")
+        page.mouse.up()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Pozycja klipu zmieniona")
+        assert operation_requests[-1]["operation"]=={"op":"move_clip","clip_id":"ui-first","start_frame":0}
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana cofnięta")
+        drag_clip=page.locator('[data-clip-id="ui-first"]')
+        drag_box=drag_clip.bounding_box()
+        page.mouse.move(drag_box["x"]+32,drag_box["y"]+15)
+        page.mouse.down()
+        page.mouse.move(drag_box["x"]+32+(122-3)*80*1001/30000,drag_box["y"]+15)
+        assert page.locator(".video-snap-guide").count()==1
+        page.mouse.up()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Pozycja klipu zmieniona")
+        assert operation_requests[-1]["operation"]=={"op":"move_clip","clip_id":"ui-first","start_frame":120}
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana cofnięta")
+        moved=page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()
         page.locator('[data-clip-id="ui-first"]').click()
         expect(page.locator('[data-clip-id="ui-first"]')).to_have_attribute("aria-pressed","false")
         assert page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["revision"]==moved["revision"]
@@ -365,6 +407,30 @@ with SessionLocal() as db:
         assert page.locator("#videoSplitClip").is_disabled()
         for _ in range(15): page.keyboard.press("ArrowLeft")
         assert ruler.get_attribute("aria-valuenow")=="15"
+        expect(page.locator("#videoSplitClip")).to_be_enabled()
+        page.keyboard.press("Escape")
+        ruler.focus()
+        page.keyboard.press("Home")
+        for _ in range(5): page.keyboard.press("ArrowRight")
+        auto_split_count=len(operation_requests)
+        page.keyboard.press("s")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Klip podzielony")
+        assert len(operation_requests)==auto_split_count+1
+        assert operation_requests[-1]["operation"]["clip_id"]=="ui-first" and operation_requests[-1]["operation"]["split_frame"]==5
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana cofnięta")
+        page.keyboard.press("Escape")
+        ruler=page.locator(".video-timeline-ruler")
+        ruler.focus()
+        page.keyboard.press("Home")
+        for _ in range(15): page.keyboard.press("ArrowRight")
+        ambiguous_count=len(operation_requests)
+        page.keyboard.press("s")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Wybierz klip do podziału")
+        assert len(operation_requests)==ambiguous_count
+        page.locator('[data-clip-id="ui-first"]').click()
+        for _ in range(15): page.keyboard.press("ArrowLeft")
+        for _ in range(15): page.keyboard.press("ArrowRight")
         expect(page.locator("#videoSplitClip")).to_be_enabled()
         page.screenshot(path="artifacts/video-studio-1440.png",full_page=True)
         page.locator("#videoSplitClip").click()
@@ -480,8 +546,12 @@ with SessionLocal() as db:
         assert page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["revision"]==cancel_revision
         page.keyboard.press("Escape")
         assert page.locator("#videoClipSelectionTitle").count()==0
+        ruler=page.locator(".video-timeline-ruler")
+        ruler.focus()
+        page.keyboard.press("Home")
         keyboard_request_count=len(operation_requests)
         page.keyboard.press("s")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("nie ma klipu do podziału")
         page.keyboard.press("Delete")
         page.keyboard.press("Shift+Delete")
         assert len(operation_requests)==keyboard_request_count

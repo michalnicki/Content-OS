@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { layoutTimeline, framesForPixelDelta } = require('../app/static/video-studio.js');
+const { layoutTimeline, framesForPixelDelta, snapMoveStart, clipsAtFrame } = require('../app/static/video-studio.js');
 
 test('maps pixel deltas to integer frames at supported rational frame rates', () => {
   for (const [numerator, denominator] of [[24, 1], [25, 1], [30, 1], [30000, 1001]]) {
@@ -45,4 +45,38 @@ test('empty documents get a usable ruler without inventing timeline items', () =
   assert.equal(layout.rows.length, 0);
   assert.equal(layout.durationFrames, 360);
   assert.equal(layout.widthPx, 1200);
+});
+
+test('magnetic move snaps either edge and frame zero within an 8px tolerance at rational FPS', () => {
+  for (const [numerator, denominator] of [[24, 1], [25, 1], [30, 1], [30000, 1001]]) {
+    const pixelsPerFrame = 80 * denominator / numerator;
+    const peers = [{ id: 'peer', start_frame: 60, duration_frames: 20 }];
+    assert.equal(snapMoveStart(48, 10, peers, 'moving', pixelsPerFrame), 50);
+    assert.equal(snapMoveStart(82, 10, peers, 'moving', pixelsPerFrame), 80);
+    assert.equal(snapMoveStart(2, 10, [], 'moving', pixelsPerFrame), 0);
+    assert.equal(snapMoveStart(44, 10, peers, 'moving', pixelsPerFrame), null);
+  }
+});
+
+test('magnetic move keeps intentional gaps and rejects snap positions that collide', () => {
+  const peers = [
+    { id: 'left', start_frame: 0, duration_frames: 20 },
+    { id: 'right', start_frame: 50, duration_frames: 20 },
+  ];
+  assert.equal(snapMoveStart(30, 10, peers, 'moving', 2), null);
+  assert.equal(snapMoveStart(27, 10, peers, 'moving', 1), 20);
+  assert.equal(snapMoveStart(43, 10, peers, 'moving', 1), 40);
+  assert.equal(snapMoveStart(31, 20, [{ id: 'near', start_frame: 30, duration_frames: 10 }], 'moving', 0.25), 40);
+});
+
+test('split candidates use strict clip interiors and expose multi-track ambiguity', () => {
+  const tracks = [
+    { id: 'video', type: 'VIDEO', clips: [{ id: 'picture', start_frame: 10, duration_frames: 20 }] },
+    { id: 'audio', type: 'AUDIO', clips: [{ id: 'sound', start_frame: 15, duration_frames: 20 }] },
+    { id: 'captions', type: 'CAPTION', clips: [{ id: 'ignored', start_frame: 15, duration_frames: 20 }] },
+  ];
+  assert.equal(clipsAtFrame(tracks, 10).length, 0);
+  assert.equal(clipsAtFrame(tracks, 35).length, 0);
+  assert.equal(clipsAtFrame(tracks, 12)[0].clip.id, 'picture');
+  assert.equal(clipsAtFrame(tracks, 16).length, 2);
 });

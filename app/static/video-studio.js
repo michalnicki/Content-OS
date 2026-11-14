@@ -21,6 +21,42 @@
     return Math.round(Number(deltaPx) / pixelsPerFrame);
   }
 
+  function snapMoveStart(desiredStart, durationFrames, clips, clipId, pixelsPerFrame, tolerancePx = 8) {
+    const duration = Number(durationFrames);
+    if (!Number.isInteger(desiredStart) || !Number.isInteger(duration) || duration < 1 || !(pixelsPerFrame > 0)) return null;
+    const candidates = new Set([0]);
+    for (const clip of clips || []) {
+      if (clip.id === clipId) continue;
+      const start = Number(clip.start_frame);
+      const end = start + Number(clip.duration_frames);
+      if (!Number.isInteger(start) || !Number.isInteger(end)) continue;
+      candidates.add(start);
+      candidates.add(end);
+      candidates.add(start - duration);
+      candidates.add(end - duration);
+    }
+    const valid = [...candidates].filter(start => {
+      if (!Number.isInteger(start) || start < 0) return false;
+      const end = start + duration;
+      return !(clips || []).some(clip => {
+        if (clip.id === clipId) return false;
+        const otherStart = Number(clip.start_frame);
+        const otherEnd = otherStart + Number(clip.duration_frames);
+        return start < otherEnd && end > otherStart;
+      });
+    }).map(start => ({ start, distancePx: Math.abs(start - desiredStart) * pixelsPerFrame }))
+      .filter(candidate => candidate.distancePx <= tolerancePx)
+      .sort((left, right) => left.distancePx - right.distancePx || left.start - right.start);
+    return valid.length ? valid[0].start : null;
+  }
+
+  function clipsAtFrame(tracks, frame) {
+    return (tracks || []).filter(track => track.type === 'VIDEO' || track.type === 'AUDIO')
+      .flatMap(track => (track.clips || []).filter(clip =>
+        Number.isInteger(frame) && clip.start_frame < frame && frame < clip.start_frame + clip.duration_frames
+      ).map(clip => ({ track, clip })));
+  }
+
   function formatTime(frame, numerator, denominator) {
     const seconds = frameSeconds(frame, numerator, denominator);
     const whole = Math.floor(seconds + 1e-8);
@@ -75,7 +111,7 @@
       ticks, rows };
   }
 
-  return { layoutTimeline, frameSeconds, framesForPixelDelta, formatTime, fpsOf };
+  return { layoutTimeline, frameSeconds, framesForPixelDelta, formatTime, fpsOf, snapMoveStart, clipsAtFrame };
 });
 
 (() => {
@@ -91,6 +127,7 @@
   let selectedClipId = null;
   let pointerGesture = null;
   let suppressClipClickId = null;
+  let magneticSnapping = true;
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -108,6 +145,12 @@
   function setControls() {
     $('#videoUndo').disabled = busy || !project || !history.can_undo;
     $('#videoRedo').disabled = busy || !project || !history.can_redo;
+    const snapButton = $('#videoSnapToggle');
+    if (snapButton) {
+      snapButton.disabled = busy || !project;
+      snapButton.setAttribute('aria-pressed', String(magneticSnapping));
+      snapButton.textContent = `Magnes: ${magneticSnapping ? 'Wł.' : 'Wył.'}`;
+    }
     $('#videoRevision').hidden = !project;
     $('#videoRevision').textContent = project ? `Revision ${project.revision}` : '';
     for (const button of mount.querySelectorAll('[data-clip-action]')) {
@@ -182,7 +225,7 @@
       </div>
     </section>` : '<p class="video-clip-selection-hint">Wybierz klip wideo lub audio, aby zobaczyć szczegóły i dostępne akcje. Napisy są tylko do odczytu.</p>';
     mount.innerHTML = `<article class="video-timeline-card">
-      <header class="video-project-heading"><div><h3>${escapeHtml(project.title)}</h3><p>${layout.fps.numerator}/${layout.fps.denominator} FPS · ${layout.fps.value.toFixed(3)} kl./s</p></div></header>
+      <header class="video-project-heading"><div><h3>${escapeHtml(project.title)}</h3><p>${layout.fps.numerator}/${layout.fps.denominator} FPS · ${layout.fps.value.toFixed(3)} kl./s</p></div><button class="button secondary video-snap-toggle" id="videoSnapToggle" type="button" aria-pressed="${magneticSnapping}" aria-label="Magnetyczne przyciąganie klipów">Magnes: ${magneticSnapping ? 'Wł.' : 'Wył.'}</button></header>
       <div class="video-timeline-scroll" aria-label="Oś czasu projektu">
         <div class="video-timeline" style="width:${104 + gridWidth}px" data-duration-frames="${layout.durationFrames}" data-fps-num="${layout.fps.numerator}" data-fps-den="${layout.fps.denominator}">
           <div class="video-timeline-ruler-row"><div class="video-timeline-label">Czas</div><div class="video-timeline-ruler" style="width:${gridWidth}px" role="slider" tabindex="0" aria-label="Głowica osi czasu" aria-valuemin="0" aria-valuemax="${layout.durationFrames}" aria-valuenow="${playhead}">${ticks}<div class="video-playhead" style="left:${playheadLeft.toFixed(2)}px"></div></div></div>
@@ -352,6 +395,7 @@
     gesture.element.style.width = `${(gesture.originalEnd - gesture.originalStart) * gesture.pixelsPerFrame}px`;
     delete gesture.element.dataset.previewStart;
     delete gesture.element.dataset.previewEnd;
+    gesture.lane?.querySelector('.video-snap-guide')?.remove();
     if (gesture.element.hasPointerCapture?.(gesture.pointerId)) gesture.element.releasePointerCapture(gesture.pointerId);
   }
 
@@ -364,6 +408,22 @@
     if (gesture.edge === 'move') {
       gesture.nextStart = Math.max(0, gesture.originalStart + delta);
       gesture.nextEnd = gesture.nextStart + (gesture.originalEnd - gesture.originalStart);
+      gesture.snapFrame = null;
+      if (magneticSnapping) {
+        const track = project.document.tracks.find(item => item.id === gesture.trackId);
+        const snapped = window.VideoStudioTimeline.snapMoveStart(gesture.nextStart, gesture.originalEnd - gesture.originalStart,
+          track?.clips || [], gesture.clipId, gesture.pixelsPerFrame, 8);
+        if (snapped !== null) {
+          gesture.nextStart = snapped;
+          gesture.nextEnd = snapped + (gesture.originalEnd - gesture.originalStart);
+          gesture.snapFrame = gesture.nextStart === 0 ? 0 : gesture.nextStart;
+          const peers = (track?.clips || []).filter(item => item.id !== gesture.clipId);
+          for (const peer of peers) {
+            if (peer.start_frame === gesture.nextStart || peer.start_frame + peer.duration_frames === gesture.nextStart) gesture.snapFrame = gesture.nextStart;
+            if (peer.start_frame === gesture.nextEnd || peer.start_frame + peer.duration_frames === gesture.nextEnd) gesture.snapFrame = gesture.nextEnd;
+          }
+        }
+      }
     } else if (gesture.edge === 'start') {
       gesture.nextStart = Math.max(gesture.originalStart, Math.min(gesture.originalEnd - 1, gesture.originalStart + delta));
       gesture.nextEnd = gesture.originalEnd;
@@ -381,6 +441,14 @@
     gesture.element.dataset.previewStart = String(start);
     gesture.element.dataset.previewEnd = String(end);
     gesture.element.classList.add('video-drag-preview');
+    gesture.lane?.querySelector('.video-snap-guide')?.remove();
+    if (gesture.snapFrame !== null && gesture.snapFrame !== undefined) {
+      const guide = document.createElement('span');
+      guide.className = 'video-snap-guide';
+      guide.setAttribute('aria-hidden', 'true');
+      guide.style.left = `${gesture.snapFrame * gesture.pixelsPerFrame}px`;
+      gesture.lane?.append(guide);
+    }
   }
 
   mount.addEventListener('pointerdown', event => {
@@ -391,7 +459,9 @@
     if (!Number.isInteger(start) || !Number.isInteger(end) || end <= start) return;
     const layout = window.VideoStudioTimeline.layoutTimeline(project.document);
     const scroll = mount.querySelector('.video-timeline-scroll');
-    pointerGesture = { pointerId: event.pointerId, clipId: clip.dataset.clipId, element: clip,
+    const track = project.document.tracks.find(item => item.clips?.some(candidate => candidate.id === clip.dataset.clipId));
+    pointerGesture = { pointerId: event.pointerId, clipId: clip.dataset.clipId, trackId: track?.id,
+      lane: clip.closest('.video-track-lane'), element: clip,
       edge: event.target.closest('[data-trim-edge]')?.dataset.trimEdge || 'move',
       startContentX: event.clientX + (scroll?.scrollLeft || 0), startX: event.clientX,
       originalStart: start, originalEnd: end, nextStart: start, nextEnd: end,
@@ -415,6 +485,7 @@
     if (!gesture || event.pointerId !== gesture.pointerId) return;
     pointerGesture = null;
     gesture.element.classList.remove('video-drag-preview');
+    gesture.lane?.querySelector('.video-snap-guide')?.remove();
     delete gesture.element.dataset.previewStart;
     delete gesture.element.dataset.previewEnd;
     if (gesture.element.hasPointerCapture?.(gesture.pointerId)) gesture.element.releasePointerCapture(gesture.pointerId);
@@ -518,9 +589,27 @@
       setControls();
       [...mount.querySelectorAll('[data-clip-id]')].find(item => item.dataset.clipId === previousClipId)?.focus();
       event.preventDefault();
-    } else if (key === 's' && selection && splitFrameFor(selection) !== null) {
+    } else if (key === 's') {
       event.preventDefault();
-      applyClipOperation({ op: 'split_clip', clip_id: selection.clip.id, split_frame: splitFrameFor(selection), new_clip_id: `clip-${crypto.randomUUID()}` });
+      let target = selection && splitFrameFor(selection) !== null ? selection : null;
+      if (selection && !target) {
+        setStatus('Ustaw głowicę ściśle wewnątrz zaznaczonego klipu.', 'notice');
+        return;
+      }
+      if (!selection) {
+        const candidates = window.VideoStudioTimeline.clipsAtFrame(project.document.tracks, playheadFrame);
+        if (candidates.length === 1) target = candidates[0];
+        else if (candidates.length > 1) {
+          setStatus('Wybierz klip do podziału — pod głowicą jest kilka klipów.', 'notice');
+          return;
+        }
+      }
+      if (!target) {
+        setStatus('Pod głowicą nie ma klipu do podziału.', 'notice');
+        return;
+      }
+      selectedClipId = target.clip.id;
+      applyClipOperation({ op: 'split_clip', clip_id: target.clip.id, split_frame: playheadFrame, new_clip_id: `clip-${crypto.randomUUID()}` });
     } else if (key === 'delete' && selection) {
       event.preventDefault();
       applyClipOperation({ op: event.shiftKey ? 'ripple_delete' : 'delete_clip', clip_id: selection.clip.id });
@@ -532,6 +621,13 @@
   });
   $('#videoUndo')?.addEventListener('click', () => changeHistory('undo'));
   $('#videoRedo')?.addEventListener('click', () => changeHistory('redo'));
+  mount.addEventListener('click', event => {
+    if (event.target.closest('#videoSnapToggle')) {
+      magneticSnapping = !magneticSnapping;
+      setControls();
+      setStatus(`Magnes ${magneticSnapping ? 'włączony' : 'wyłączony'}.`);
+    }
+  });
   mount.addEventListener('click', event => {
     const button = event.target.closest('[data-clip-action]');
     if (!button || !selectedClipId || !project || busy) return;
