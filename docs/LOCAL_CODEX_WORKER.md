@@ -39,6 +39,22 @@ py -3 scripts\codex_worker.py --execute --loop --poll-seconds 300
 
 The loop checks GitHub every 5 minutes using ordinary CLI requests and spends **zero Codex tokens while idle**. When CI fails it attempts one bounded repair (max 2 total Codex runs per issue). It stops/blocks instead of endlessly retrying. When CI passes it leaves the PR for manual acceptance and can proceed to another *independent, approved* issue without merging the first. For unattended launch on Windows, configure Task Scheduler **only after** successful one-shot workstation acceptance, using the logged-in user account and its ChatGPT credential context. Configure no overlapping task instances.
 
+## Recovering the first pilot after approval mismatch
+
+If an approved issue was blocked with **"Codex made no file changes; no PR created"** because its body still said `Approval status: PENDING`, correct the issue body on GitHub first. The `codex-approved` label must remain present.
+
+In the **original worker pilot directory** (not the issue worktree), after fetching the latest worker branch without resetting the stored state:
+
+```powershell
+cd E:\contentOS\Content-OS-worker-pilot
+git fetch origin tooling/local-codex-worker-20261114
+git merge --ff-only origin/tooling/local-codex-worker-20261114
+py -3 scripts\codex_worker.py --issue 184 --execute --resume-blocked
+py -3 scripts\codex_worker.py --report
+```
+
+`--resume-blocked` is a **manual one-time recovery only**, never part of the unattended loop. It requires a still-approved issue, the exact known no-change blocker, remaining attempt budget, the same registered clean worktree and unchanged expected branch. It neither deletes/recreates the worktree nor resets usage or attempts. An unexpected state or dirty worktree fails closed. Do not manually remove `.runtime/` to force a retry.
+
 ## Safety and recovery
 
 - A process lock prevents concurrent workers. A daily cap of **4** Codex invocations and **40 minutes per invocation** bounds consumption; these are local limits, **not a guarantee** of ChatGPT-plan usage availability.
