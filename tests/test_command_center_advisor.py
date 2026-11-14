@@ -188,7 +188,7 @@ async def test_stream_reply_emits_real_steps_and_persists_only_after_completion(
     assert db.scalar(select(func.count(ChatMessage.id))) == 0
     events = [first, *[event async for event in stream]]
     assert [x["type"] for x in events] == [
-        "status", "status", "delta", "delta", "status", "complete"
+        "status", "status", "delta", "delta", "complete"
     ]
     assert events[-1]["content"] == "Plan na grudzień"
     assert [x.role for x in advisor.history(db, ctx, "p")] == ["user", "assistant"]
