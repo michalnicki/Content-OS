@@ -133,8 +133,98 @@ def thread_history(db: Session, context, profile_id: str, thread_id: str, *, lim
     return list(reversed(rows))
 
 
+def _advisor_provider():
+    """Advisor-only provider selection; secrets never leave the server."""
+    provider = os.getenv("CONTENT_OS_ADVISOR_PROVIDER", "local").strip().lower()
+    if provider not in ("local", "gemini", "groq"):
+        raise RuntimeError("Nieznany dostawca rozmowy. Wybierz local, gemini lub groq.")
+    if provider == "local":
+        return None
+    configs = {
+        "gemini": ("GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai",
+                   "gemini-2.5-flash"),
+        "groq": ("GROQ_API_KEY", "https://api.groq.com/openai/v1",
+                 "openai/gpt-oss-120b"),
+    }
+    key_name, base_url, default_model = configs[provider]
+    key = os.getenv(key_name, "").strip()
+    if not key:
+        raise RuntimeError(f"Brak {key_name}. Dodaj klucz po stronie serwera.")
+    model = os.getenv("CONTENT_OS_ADVISOR_MODEL", "").strip() or default_model
+    return {"provider": provider, "base_url": base_url, "model": model, "key": key}
+
+
+async def _cloud_stream(instructions: str, messages: list[dict], cfg: dict):
+    """OpenAI-compatible streaming for Gemini and Groq, with socket-safe cancellation."""
+    payload = {
+        "model": cfg["model"],
+        "messages": [{"role": "system", "content": instructions}, *messages],
+        "stream": True,
+        "max_tokens": max(300, min(3000, int(os.getenv("CONTENT_OS_ADVISOR_MAX_TOKENS", "1300")))),
+    }
+    finished = False
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(connect=12, read=180, write=30, pool=30)) as client:
+            async with client.stream(
+                "POST", cfg["base_url"] + "/chat/completions", json=payload,
+                headers={"Authorization": "Bearer " + cfg["key"]},
+            ) as response:
+                response.raise_for_status()
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    raw = line[5:].strip()
+                    if raw == "[DONE]":
+                        finished = True
+                        break
+                    if not raw:
+                        continue
+                    try:
+                        event = json.loads(raw)
+                    except (ValueError, TypeError):
+                        continue
+                    if event.get("error"):
+                        raise RuntimeError("Dostawca AI przerwał generowanie.")
+                    usage = event.get("usage") or {}
+                    if usage:
+                        yield {"type": "usage", "input_tokens": usage.get("prompt_tokens"),
+                               "output_tokens": usage.get("completion_tokens")}
+                    for choice in event.get("choices") or []:
+                        delta = (choice.get("delta") or {}).get("content")
+                        if isinstance(delta, list):
+                            delta = "".join(str(x.get("text") or "") for x in delta if isinstance(x, dict))
+                        if isinstance(delta, str) and delta:
+                            yield {"type": "delta", "text": delta}
+        if not finished:
+            raise RuntimeError("Dostawca AI przerwał odpowiedź. Spróbuj ponownie.")
+    except asyncio.CancelledError:
+        raise
+    except httpx.TimeoutException as exc:
+        raise RuntimeError("Dostawca AI nie odpowiedział w wyznaczonym czasie.") from exc
+    except httpx.RequestError as exc:
+        raise RuntimeError("Nie udało się połączyć z dostawcą AI.") from exc
+    except httpx.HTTPStatusError as exc:
+        raise RuntimeError(f"Dostawca AI odrzucił żądanie (HTTP {exc.response.status_code}).") from exc
+
+
 def _generate_advice(instructions: str, messages: list[dict]) -> tuple[str, dict, str]:
     """Use the canonical local planner model, with existing OpenAI fallback only if no local model is configured."""
+    cloud = _advisor_provider()
+    if cloud:
+        async def collect():
+            parts = []
+            usage = {}
+            async for event in _cloud_stream(instructions, messages, cloud):
+                if event["type"] == "delta":
+                    parts.append(event["text"])
+                elif event["type"] == "usage":
+                    usage = {"input_tokens": event.get("input_tokens"),
+                             "output_tokens": event.get("output_tokens")}
+            return "".join(parts).strip(), usage
+        answer, usage = asyncio.run(collect())
+        if not answer:
+            raise RuntimeError("Dostawca AI nie zwrócił tekstu.")
+        return answer, usage, cloud["model"]
     cfg = copy_agent._cfg()
     if cfg["model"]:
         model = cfg["model"]
@@ -351,13 +441,14 @@ async def stream_reply(db: Session, context, profile_id: str, message: str,
     """One canonical advisor path. Only complete model responses are persisted."""
     profile, warnings, instructions, messages = _prepare_reply(db, context, profile_id, message, thread_id)
     yield {"type": "status", "stage": "context", "message": "Kontekst rozmowy gotowy"}
-    cfg = copy_agent._cfg()
+    cloud = _advisor_provider()
+    cfg = copy_agent._cfg() if not cloud else None
     yield {"type": "status", "stage": "model", "message": "Oczekiwanie na odpowiedź…"}
     pieces = []
     usage = {}
-    if cfg["model"]:
-        model = cfg["model"]
-        upstream = _local_stream(instructions, messages)
+    if cloud or cfg["model"]:
+        model = cloud["model"] if cloud else cfg["model"]
+        upstream = _cloud_stream(instructions, messages, cloud) if cloud else _local_stream(instructions, messages)
         try:
             async for event in upstream:
                 if event["type"] == "usage":
