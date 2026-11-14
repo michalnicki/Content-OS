@@ -55,6 +55,24 @@ py -3 scripts\codex_worker.py --report
 
 `--resume-blocked` is a **manual one-time recovery only**, never part of the unattended loop. It requires a still-approved issue, the exact known no-change blocker, remaining attempt budget, the same registered clean worktree and unchanged expected branch. It neither deletes/recreates the worktree nor resets usage or attempts. An unexpected state or dirty worktree fails closed. Do not manually remove `.runtime/` to force a retry.
 
+## Finalize an already generated checkpoint after missing local test dependencies
+
+If a task is \`BLOCKED\` **after Codex successfully generated changes** and the blocker says \`scripts/codex_check.sh failed\`, do **not** call Codex again or reset \`.runtime\`. The worker now supports explicit test-only finalization, with no further model usage.
+
+On Windows, \`node: command not found\` means the host Git Bash cannot find Node.js. Check \`node --version\` and \`where.exe node\` in PowerShell, and \`& "C:\Program Files\Git\bin\bash.exe" -lc 'command -v node; node --version'\`. If missing, install Node.js LTS via \`winget install OpenJS.NodeJS.LTS\`, restart PowerShell and verify both shells. Also check Python availability as required by the repository validation script. Never disable tests or remove test commands to bypass a dependency error.
+
+After **checking CI on the worker PR**, update the worker pilot directory with a fast-forward (preserving \`.runtime\`). Then run:
+
+\`\`\`powershell
+cd E:\contentOS\Content-OS-worker-pilot
+git fetch origin tooling/local-codex-worker-20261114
+git merge --ff-only origin/tooling/local-codex-worker-20261114
+py -3 scripts\codex_worker.py --issue 184 --execute --finalize-blocked
+py -3 scripts\codex_worker.py --report
+\`\`\`
+
+\`--finalize-blocked\` refuses unexpected blockers, non-staged/dirty changes, PR/branch collisions, missing worktrees and stale \`dev\`. It re-runs normal validation and only then creates the commit and PR; no new \`codex exec\` occurs. An unexpected state is a manual reconciliation request, not a reason to delete folders or bypass gates.
+
 ## Safety and recovery
 
 - A process lock prevents concurrent workers. A daily cap of **4** Codex invocations and **40 minutes per invocation** bounds consumption; these are local limits, **not a guarantee** of ChatGPT-plan usage availability.
