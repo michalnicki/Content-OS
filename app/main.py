@@ -1019,17 +1019,21 @@ def create_review_from_assets(
     db.add(slot)
     db.flush()
 
-    option = ReviewOption(
-        slot_id=slot.id,
-        profile_id=profile_id,
-        option_no=1,
-        status="COPY_PENDING",
-        asset_ids_json=json.dumps([asset.id for asset in assets]),
-        caption="",
-        rationale="Materiały wybrane ręcznie z Biblioteki.",
-        score=1.0,
-    )
-    db.add(option)
+    options = []
+    asset_ids = [asset.id for asset in assets]
+    for option_no in range(1, payload.copy_variants + 1):
+        option = ReviewOption(
+            slot_id=slot.id,
+            profile_id=profile_id,
+            option_no=option_no,
+            status="COPY_PENDING",
+            asset_ids_json=json.dumps(asset_ids),
+            caption="",
+            rationale="Materiały wybrane ręcznie z Biblioteki. Wariant copy %d." % option_no,
+            score=1.0,
+        )
+        db.add(option)
+        options.append(option)
     db.commit()
 
     copy_error = ""
@@ -1037,12 +1041,14 @@ def create_review_from_assets(
         copy_result = copy_agent.write_slot_copy(db, slot)
     except Exception as exc:
         db.rollback()
-        option = db.get(ReviewOption, option.id)
+        option_ids = [row.id for row in options]
+        options = [db.get(ReviewOption, option_id) for option_id in option_ids]
         slot = db.get(EditorialSlot, slot.id)
-        if option:
-            option.status = "READY"
-            option.caption = ""
-            db.add(option)
+        for option in options:
+            if option:
+                option.status = "READY"
+                option.caption = ""
+                db.add(option)
         if slot:
             slot.status = "WAITING_FOR_HUMAN"
             db.add(slot)
@@ -1060,13 +1066,15 @@ def create_review_from_assets(
             "asset_ids": [asset.id for asset in assets],
             "platform": platform,
             "format": post_format,
+            "copy_variants": payload.copy_variants,
         },
     )
     db.commit()
     return {
         "session_id": session.id,
         "slot_id": slot.id,
-        "option_id": option.id,
+        "option_ids": [row.id for row in options if row],
+        "copy_variants": len([row for row in options if row]),
         "platform": platform,
         "format": post_format,
         "copy": copy_result,

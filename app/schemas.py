@@ -339,6 +339,7 @@ class LibraryReviewCreate(BaseModel):
     theme: str = Field(min_length=1, max_length=250)
     objective: str = Field(default="reach", max_length=64)
     platform: str | None = Field(default=None, max_length=32)
+    copy_variants: int = Field(default=3, ge=1, le=3)
     scheduled_for: datetime | None = None
 
 
