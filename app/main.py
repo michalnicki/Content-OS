@@ -418,8 +418,8 @@ def advisor_message(
 
 
 @app.post("/api/workspaces/{workspace_id}/advisor/{profile_id}/stream")
-def advisor_message_stream(
-    workspace_id: str, profile_id: str, payload: AdvisorMessageRequest,
+async def advisor_message_stream(
+    workspace_id: str, profile_id: str, payload: AdvisorMessageRequest, request: Request,
     db: Session = Depends(get_db), context: TenantContext = Depends(current_tenant),
     thread_id: str | None = Query(None, max_length=36),
 ):
@@ -430,11 +430,19 @@ def advisor_message_stream(
     if thread_id:
         advisor.thread(db, context, profile_id, thread_id)
 
-    def events():
+    async def events():
         try:
-            for event in advisor.stream_reply(db, context, profile_id, payload.message, thread_id):
+            async for event in advisor.stream_reply(
+                db, context, profile_id, payload.message, thread_id, request.is_disconnected
+            ):
+                if await request.is_disconnected():
+                    return
                 yield json.dumps(event, ensure_ascii=False) + "\n"
+        except asyncio.CancelledError:
+            raise
         except Exception as exc:
+            if await request.is_disconnected():
+                return
             detail = str(exc) if isinstance(exc, (RuntimeError, ValueError)) else "Model nie zakończył odpowiedzi. Sprawdź log Content OS."
             yield json.dumps({"type": "error", "message": detail}, ensure_ascii=False) + "\n"
 

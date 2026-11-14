@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/static/ui-interactions.css?v=20261113-library-owner" />
   <link rel="stylesheet" href="/static/library.css?v=20261113-library-owner" />
   <link rel="stylesheet" href="/static/calendar.css?v=20261113-calendar-details-and-more" />
-  <link rel="stylesheet" href="/static/command-center.css?v=20261113-conversation-v2" />
+  <link rel="stylesheet" href="/static/command-center.css?v=20261114-stop-sidebar" />
   <link rel="stylesheet" href="/static/operator-ui.css?v=20261113-replacement2" />
   <link rel="stylesheet" href="/static/brand.css?v=20261112-phase7" />
   <link rel="stylesheet" href="/static/integrations.css?v=20261112-phase8" />
@@ -87,15 +87,19 @@
       </header>
 
       <section id="commandView" class="view cc-chat" aria-labelledby="commandTitle">
-        <div class="cc-conversation">
-          <div class="cc-thread-toolbar">
-            <label class="cc-thread-label" for="ccThreadSelect">Rozmowa</label>
-            <select id="ccThreadSelect" aria-label="Wybierz rozmowę">
-              <option value="">Nowa rozmowa</option>
-            </select>
-            <button id="ccThreadNew" class="button secondary" type="button" aria-label="Nowa rozmowa" title="Nowa rozmowa">＋</button>
-            <button id="ccThreadRename" class="button secondary" type="button" aria-label="Zmień nazwę rozmowy" title="Zmień nazwę rozmowy" disabled>✎</button>
-          </div>
+        <div class="cc-chat-layout">
+          <aside id="ccThreadSidebar" class="cc-thread-sidebar" aria-label="Twoje rozmowy">
+            <div class="cc-thread-sidebar-head">
+              <strong>Rozmowy</strong>
+              <button id="ccThreadNew" class="button secondary" type="button" aria-label="Nowa rozmowa">＋ Nowa</button>
+            </div>
+            <nav id="ccThreadList" class="cc-thread-list" aria-label="Historia rozmów"></nav>
+            <button id="ccThreadRename" class="button secondary cc-thread-rename" type="button" disabled>Zmień nazwę</button>
+          </aside>
+          <div class="cc-conversation">
+            <div class="cc-thread-mobile">
+              <button id="ccThreadToggle" class="button secondary" type="button" aria-controls="ccThreadSidebar" aria-expanded="false">☰ Rozmowy</button>
+            </div>
           <header class="cc-heading">
             <div class="cc-heading-copy">
               <span class="cc-eyebrow" data-cc-text="heroEyebrow"></span>
@@ -111,6 +115,7 @@
                 <textarea id="ccAdvisorInput" rows="1" minlength="1" maxlength="4000" aria-keyshortcuts="Enter" placeholder="Opisz pomysł, zadaj pytanie lub poproś o pomoc w stworzeniu treści…"></textarea>
                 <div class="cc-advisor-foot">
                   <span class="cc-composer-note">Wiadomość do Content OS</span>
+                  <button id="ccAdvisorStop" type="button" class="button secondary" hidden>■ Stop</button>
                   <button id="ccAdvisorSend" type="submit" class="button primary">Wyślij</button>
                 </div>
               </div>
@@ -128,6 +133,7 @@
           <div class="cc-chat-next">
             <span>Masz gotowy brief i chcesz rozpocząć produkcję?</span>
             <button type="button" id="ccOpenProduction" class="button secondary">Przejdź do Content Run</button>
+          </div>
           </div>
         </div>
       </section>
@@ -907,7 +913,7 @@
   <script src="/static/facebook-history-ui.js?v=20261109-meta-history-v2"></script>
   <script src="/static/ui-shell.js?v=20261109-shell-v1"></script>
   <script src="/static/ui-interactions.js?v=20261113-library-close-owner"></script>
-  <script src="/static/command-center.js?v=20261113-conversation-v2"></script>
+  <script src="/static/command-center.js?v=20261114-stop-sidebar"></script>
   <script src="/static/operator-ui.js?v=20261113-library-filter-owner"></script>
 </body>
 </html>

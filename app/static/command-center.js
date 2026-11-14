@@ -206,8 +206,8 @@
     }
   });
   // One scoped, durable conversation at a time. No parallel browser-owned chat store.
-  let advisorBusy=false,advisorKey='',currentThread='',threadList=[];
-  const threadPicker=$('ccThreadSelect'),historyBox=$('ccAdvisorHistory');
+  let advisorBusy=false,advisorKey='',currentThread='',threadList=[],advisorController=null,advisorStopped=false;
+  const threadListEl=$('ccThreadList'),historyBox=$('ccAdvisorHistory');
   const status=$('ccAdvisorStatus'),input=$('ccAdvisorInput');
   const currentScope=()=>[c()?.state.workspaceId,c()?.state.profileId].join(':');
   const url=()=>'/api/workspaces/'+encodeURIComponent(c().state.workspaceId)+'/advisor/'+encodeURIComponent(c().state.profileId);
@@ -226,17 +226,33 @@
     return el;
   }
   const updatePicker=()=>{
-    threadPicker.replaceChildren();
-    const empty=document.createElement('option');
-    empty.value='';empty.textContent='Nowa rozmowa';threadPicker.append(empty);
+    threadListEl.replaceChildren();
     threadList.forEach(t=>{
-      const option=document.createElement('option');
-      option.value=t.id;option.textContent=t.title||'Rozmowa';
-      threadPicker.append(option);
+      const btn=document.createElement('button');
+      btn.type='button';btn.className='cc-thread-item'+(t.id===currentThread?' is-current':'');
+      btn.textContent=t.title||'Rozmowa';
+      btn.setAttribute('aria-current',t.id===currentThread?'page':'false');
+      btn.disabled=advisorBusy;
+      btn.addEventListener('click',()=>{
+        if(advisorBusy)return;
+        currentThread=t.id;updatePicker();loadHistory();
+        $('ccThreadSidebar').classList.remove('is-open');
+        $('ccThreadToggle').setAttribute('aria-expanded','false');
+      });
+      threadListEl.append(btn);
     });
-    threadPicker.value=currentThread;
     $('ccThreadRename').disabled=!currentThread||advisorBusy;
   };
+  $('ccThreadToggle').addEventListener('click',()=>{
+    const open=$('ccThreadSidebar').classList.toggle('is-open');
+    $('ccThreadToggle').setAttribute('aria-expanded',String(open));
+  });
+  $('ccAdvisorStop').addEventListener('click',()=>{
+    if(!advisorBusy)return;
+    advisorStopped=true;
+    advisorController?.abort();
+    status.textContent='Zatrzymano generowanie. Nie zapisano niepełnej odpowiedzi.';
+  });
   async function getThreads(keep=false){
     const key=currentScope();
     const list=await c().api(url()+'/threads');
@@ -271,7 +287,6 @@
       if(key===currentScope())await loadHistory();
     }catch(err){if(key===currentScope())status.textContent='Nie udało się wczytać listy rozmów.';}
   }
-  threadPicker.addEventListener('change',()=>{if(advisorBusy)return;currentThread=threadPicker.value;updatePicker();loadHistory();});
   $('ccThreadNew').addEventListener('click',()=>{
     if(advisorBusy)return;
     currentThread='';updatePicker();historyBox.replaceChildren();chatState();input.value='';resizeInput();
@@ -312,7 +327,8 @@
     event.preventDefault();
     const message=input.value.trim(),scope=currentScope();
     if(!message||advisorBusy||!c()?.state.workspaceId||!c()?.state.profileId)return;
-    advisorBusy=true;$('ccAdvisorSend').disabled=true;threadPicker.disabled=true;
+    advisorBusy=true;advisorStopped=false;advisorController=new AbortController();
+    $('ccAdvisorSend').hidden=true;$('ccAdvisorStop').hidden=false;
     $('ccThreadNew').disabled=true;$('ccThreadRename').disabled=true;
     status.classList.remove('cc-error');status.textContent='';
     // A failed attempt was never stored; remove only its provisional display on retry.
@@ -335,12 +351,14 @@
       if(!thread){
         const created=await c().api(url()+'/threads',{method:'POST'});
         thread=created.id;currentThread=thread;
+        if(advisorStopped)throw new DOMException('Stopped','AbortError');
         await getThreads(true);
       }
+      if(advisorStopped)throw new DOMException('Stopped','AbortError');
       const response=await fetch('/api/workspaces/'+encodeURIComponent(scope.split(':')[0])+
         '/advisor/'+encodeURIComponent(scope.split(':').slice(1).join(':'))+
         '/stream?thread_id='+encodeURIComponent(thread),{
-        method:'POST',headers:{'Content-Type':'application/json','X-Workspace-ID':scope.split(':')[0]},
+        method:'POST',signal:advisorController.signal,headers:{'Content-Type':'application/json','X-Workspace-ID':scope.split(':')[0]},
         body:JSON.stringify({message})
       });
       await readStream(response,event=>{
@@ -366,14 +384,15 @@
       if(scope===currentScope()){
         assistant.classList.remove('cc-pending');assistant.classList.add('cc-failed');
         user.classList.add('cc-failed');
-        working.textContent='Nie udało się uzyskać odpowiedzi';
-        p.textContent=String(error.message||error);
-        input.value=message;resizeInput();status.classList.add('cc-error');
-        status.textContent='Wiadomość nie została zapisana. Możesz spróbować ponownie.';
+        working.textContent=advisorStopped?'Generowanie zatrzymane':'Nie udało się uzyskać odpowiedzi';
+        p.textContent=advisorStopped?'':String(error.message||error);
+        input.value=message;resizeInput();
+        if(!advisorStopped)status.classList.add('cc-error');
+        status.textContent=advisorStopped?'Zatrzymano generowanie. Nie zapisano niepełnej odpowiedzi.':'Wiadomość nie została zapisana. Możesz spróbować ponownie.';
       }
     }finally{
-      clearInterval(elapsedTimer);advisorBusy=false;
-      $('ccAdvisorSend').disabled=false;threadPicker.disabled=false;$('ccThreadNew').disabled=false;
+      clearInterval(elapsedTimer);advisorBusy=false;advisorController=null;
+      $('ccAdvisorSend').hidden=false;$('ccAdvisorStop').hidden=true;$('ccThreadNew').disabled=false;
       updatePicker();
       if(scope!==currentScope()){advisorKey='';activateConversation();}
       else scrollChat();

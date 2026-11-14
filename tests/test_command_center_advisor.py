@@ -1,3 +1,4 @@
+import pytest
 """Critical adviser remains tenant-scoped, auditable and non-executing."""
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select, text
@@ -170,23 +171,24 @@ def test_api_tenant_guard_and_no_run_creation(env, monkeypatch):
         main.app.dependency_overrides.clear()
 
 
-def test_stream_reply_emits_real_steps_and_persists_only_after_completion(env, monkeypatch):
+@pytest.mark.asyncio
+async def test_stream_reply_emits_real_steps_and_persists_only_after_completion(env, monkeypatch):
     db, _, ctx, *_ = env
     monkeypatch.setattr(advisor.copy_agent, "_cfg", lambda: {
         "base_url": "http://127.0.0.1:1234/v1", "model": "local-planner"
     })
-    def simulated_stream(instructions, messages):
+    async def simulated_stream(instructions, messages):
         assert messages[-1]["content"] == "Zaplanuj grudniowe posty"
         yield {"type": "delta", "text": "Plan "}
         yield {"type": "delta", "text": "na grudzień"}
     monkeypatch.setattr(advisor, "_local_stream", simulated_stream)
     stream = advisor.stream_reply(db, ctx, "p", "Zaplanuj grudniowe posty")
-    first = next(stream)
+    first = await anext(stream)
     assert first["stage"] == "context"
     assert db.scalar(select(func.count(ChatMessage.id))) == 0
-    events = [first, *stream]
+    events = [first, *[event async for event in stream]]
     assert [x["type"] for x in events] == [
-        "status", "status", "delta", "delta", "status", "complete"
+        "status", "status", "delta", "delta", "complete"
     ]
     assert events[-1]["content"] == "Plan na grudzień"
     assert [x.role for x in advisor.history(db, ctx, "p")] == ["user", "assistant"]
@@ -194,22 +196,23 @@ def test_stream_reply_emits_real_steps_and_persists_only_after_completion(env, m
     assert db.scalar(select(func.count(PublicationAttempt.id))) == 0
 
 
-def test_stream_reply_failed_model_does_not_persist_partial_chat(env, monkeypatch):
+@pytest.mark.asyncio
+async def test_stream_reply_failed_model_does_not_persist_partial_chat(env, monkeypatch):
     import pytest
     db, _, ctx, *_ = env
     monkeypatch.setattr(advisor.copy_agent, "_cfg", lambda: {
         "base_url": "http://127.0.0.1:1234/v1", "model": "local-planner"
     })
-    def partial_stream(instructions, messages):
+    async def partial_stream(instructions, messages):
         yield {"type": "delta", "text": "Fragment"}
         raise RuntimeError("Model offline")
     monkeypatch.setattr(advisor, "_local_stream", partial_stream)
     stream = advisor.stream_reply(db, ctx, "p", "Zaplanuj grudzień")
-    assert next(stream)["type"] == "status"
-    assert next(stream)["type"] == "status"
-    assert next(stream)["text"] == "Fragment"
+    assert (await anext(stream))["type"] == "status"
+    assert (await anext(stream))["type"] == "status"
+    assert (await anext(stream))["text"] == "Fragment"
     with pytest.raises(RuntimeError, match="Model offline"):
-        next(stream)
+        await anext(stream)
     assert db.scalar(select(func.count(ChatMessage.id))) == 0
     assert db.scalar(select(func.count(ContentSession.id))) == 0
 
@@ -248,40 +251,62 @@ def test_thread_scope_prevents_cross_actor_access(env):
         advisor.thread(db,other,"p",thread.id)
 
 
-def test_native_lmstudio_progress_and_answer_are_real_and_reasoning_is_not_exposed(monkeypatch):
+@pytest.mark.asyncio
+async def test_local_stream_uses_role_messages_and_preserves_partial_words(monkeypatch):
     import json
     monkeypatch.setattr(advisor.copy_agent,"_cfg",lambda:{
         "base_url":"http://127.0.0.1:1234/v1","model":"bionic-test"
     })
-    monkeypatch.setenv("LM_STUDIO_NATIVE_BASE_URL","http://127.0.0.1:1234")
-    mock_events=[
-        {"type":"chat.start"},
-        {"type":"model_load.start"},
-        {"type":"model_load.progress","progress":0.5},
-        {"type":"prompt_processing.start"},
-        {"type":"reasoning.delta","content":"PRIVATE_INTERNAL_REASONING"},
-        {"type":"message.delta","content":"Proponuję 4 posty."},
-        {"type":"chat.end","stats":{"input_tokens":14,"total_output_tokens":21}},
-    ]
-    captured=[]
+    calls=[]
     class FakeResponse:
-        status_code=200
-        def __enter__(self):return self
-        def __exit__(self,*args):return False
         def raise_for_status(self):pass
-        def iter_lines(self):
-            for item in mock_events:
-                yield "event: "+item["type"]
-                yield "data: "+json.dumps(item)
-    def mock_stream(method,url,**kwargs):
-        captured.append((url,kwargs))
-        return FakeResponse()
-    monkeypatch.setattr(advisor.httpx,"stream",mock_stream)
-    events=list(advisor._local_stream("Follow profile policy",[{"role":"user","content":"Święta"}]))
-    assert [e["type"] for e in events]==["status","status","status","delta","usage"]
-    assert events[-2]["text"]=="Proponuję 4 posty."
-    assert "PRIVATE_INTERNAL_REASONING" not in str(events)
-    assert captured[0][0].endswith("/api/v1/chat")
-    assert captured[0][1]["json"]["reasoning"]=="off"
-    assert captured[0][1]["json"]["store"] is False
-    assert captured[0][1]["timeout"].read>=240
+        async def aiter_lines(self):
+            for chunk in ["Przy","gotuj ","3 posty"]:
+                yield "data: "+json.dumps({"choices":[{"delta":{"content":chunk}}]})
+            yield "data: [DONE]"
+    class FakeStream:
+        async def __aenter__(self):return FakeResponse()
+        async def __aexit__(self,*args):return False
+    class FakeClient:
+        def __init__(self,**kwargs):pass
+        async def __aenter__(self):return self
+        async def __aexit__(self,*args):return False
+        def stream(self,method,url,**kwargs):
+            calls.append(kwargs["json"])
+            return FakeStream()
+    monkeypatch.setattr(advisor.httpx,"AsyncClient",FakeClient)
+    events=[event async for event in advisor._local_stream("System",[
+        {"role":"user","content":"Grudzień"},{"role":"assistant","content":"Trzy pomysły"},
+        {"role":"user","content":"Przygotuj je"}])]
+    assert "".join(e["text"] for e in events)=="Przygotuj 3 posty"
+    assert [x["role"] for x in calls[0]["messages"]]==["system","user","assistant","user"]
+    assert calls[0]["messages"][-1]["content"]=="Przygotuj je"
+    assert "reasoning" not in calls[0]
+
+
+@pytest.mark.asyncio
+async def test_local_stream_disconnect_closes_socket_without_saving(env,monkeypatch):
+    import asyncio
+    db,_,ctx,*_=env
+    monkeypatch.setattr(advisor.copy_agent,"_cfg",lambda:{"base_url":"http://127.0.0.1:1234/v1","model":"test"})
+    closed=[]
+    async def stalled_stream(instructions,messages):
+        try:
+            yield {"type":"delta","text":"Niepełny"}
+            await asyncio.sleep(999)
+        finally:
+            closed.append(True)
+    monkeypatch.setattr(advisor,"_local_stream",stalled_stream)
+    stream=advisor.stream_reply(db,ctx,"p","Przygotuj posty")
+    assert (await anext(stream))["type"]=="status"
+    assert (await anext(stream))["type"]=="status"
+    assert (await anext(stream))["text"]=="Niepełny"
+    await stream.aclose()
+    assert closed==[True]
+    assert db.scalar(select(func.count(ChatMessage.id)))==0
+
+
+def test_prompt_supports_creative_work_without_unnecessary_reapproval():
+    assert "napisz" in advisor.INSTRUCTIONS.lower()
+    assert "NIE jest publikacją" in advisor.INSTRUCTIONS
+    assert "nie renegocjuj" in advisor.INSTRUCTIONS.lower()

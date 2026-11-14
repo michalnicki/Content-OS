@@ -6,22 +6,34 @@ body:has(#commandView.active) .app-context-bar{
 body:has(#commandView.active) .app-context-bar .topbar-title-wrap,
 body:has(#commandView.active) #createPostBtn{display:none}
 body:has(#commandView.active) .app-context-actions{margin-left:auto}
-#commandView{width:min(100%,72rem);margin-inline:auto;color:var(--text-primary);min-width:0}
+#commandView{width:min(100%,84rem);margin-inline:auto;color:var(--text-primary);min-width:0}
 #commandView .cc-conversation{
-  width:min(100%,57rem);margin:auto;min-height:calc(100dvh - 12rem);
+  width:min(100%,57rem);margin-inline:auto;min-height:calc(100dvh - 12rem);
   display:flex;flex-direction:column;justify-content:center;gap:0;
 }
-#commandView .cc-thread-toolbar{
-  display:flex;align-items:center;gap:.55rem;max-width:100%;
-  margin:0 0 1rem;color:var(--text-secondary);
+#commandView .cc-chat-layout{
+  display:grid;grid-template-columns:minmax(12rem,15.5rem) minmax(0,1fr);
+  gap:clamp(1rem,3vw,2.5rem);width:100%;min-height:calc(100dvh - 12rem);
 }
-#commandView .cc-thread-label{font-size:var(--font-meta);font-weight:650}
-#commandView #ccThreadSelect{
-  min-width:0;max-width:26rem;flex:1;height:2.4rem;
-  border:1px solid var(--border-default);border-radius:var(--radius-md);
-  padding:.4rem .6rem;background:var(--surface-panel);color:var(--text-primary);
+#commandView .cc-thread-sidebar{
+  min-width:0;border-right:1px solid var(--border-default);
+  padding:.5rem .8rem .8rem 0;display:flex;flex-direction:column;gap:.7rem;
+  max-height:calc(100dvh - 12rem);
 }
-#commandView .cc-thread-toolbar .button{min-width:2.4rem;min-height:2.4rem;padding:.35rem}
+#commandView .cc-thread-sidebar-head{display:flex;align-items:center;justify-content:space-between;gap:.4rem}
+#commandView .cc-thread-sidebar-head strong{font-size:var(--font-control)}
+#commandView .cc-thread-sidebar-head button{padding:.35rem .5rem;font-size:var(--font-meta);min-height:2.25rem}
+#commandView .cc-thread-list{display:flex;flex-direction:column;gap:.2rem;overflow-y:auto;min-height:0}
+#commandView .cc-thread-item{
+  display:block;width:100%;border:0;border-radius:.6rem;padding:.7rem .65rem;
+  text-align:left;background:transparent;color:var(--text-secondary);font:inherit;
+  font-size:var(--font-control);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  cursor:pointer;
+}
+#commandView .cc-thread-item:hover{background:var(--surface-hover)}
+#commandView .cc-thread-item.is-current{background:var(--surface-selected);color:var(--text-primary);font-weight:650}
+#commandView .cc-thread-rename{margin-top:auto;min-height:2.2rem}
+#commandView .cc-thread-mobile{display:none}
 #commandView .cc-heading{text-align:center;margin:1.6rem auto 1.35rem}
 #commandView .cc-heading h2{
   font-size:clamp(1.9rem,4vw,3rem);font-weight:750;letter-spacing:-.045em;
@@ -69,7 +81,8 @@ body:has(#commandView.active) .app-context-actions{margin-left:auto}
 #commandView #ccAdvisorInput::placeholder{color:var(--text-muted)}
 #commandView .cc-advisor-foot{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
 #commandView .cc-composer-note{font-size:var(--font-meta);color:var(--text-muted)}
-#commandView #ccAdvisorSend{min-height:2.35rem;padding:.4rem 1.15rem}
+#commandView #ccAdvisorSend,#commandView #ccAdvisorStop{min-height:2.35rem;padding:.4rem 1.15rem}
+#commandView #ccAdvisorSend[hidden],#commandView #ccAdvisorStop[hidden]{display:none}
 #commandView #ccAdvisorStatus{margin:.5rem 0;min-height:0;color:var(--text-muted);font-size:var(--font-meta)}
 #commandView #ccAdvisorStatus:empty{display:none}
 #commandView #ccAdvisorStatus.cc-error{color:var(--state-danger)}
@@ -343,9 +356,15 @@ body:has(#commandView.active) .app-context-actions{margin-left:auto}
   body:has(#commandView.active) .profile-switcher{margin-left:auto}
   #commandView{padding-bottom:calc(5.8rem + env(safe-area-inset-bottom))}
   #commandView .cc-conversation{min-height:calc(100dvh - 15rem)}
-  #commandView .cc-thread-toolbar{gap:.35rem;margin-bottom:.7rem}
-  #commandView .cc-thread-label{display:none}
-  #commandView #ccThreadSelect{max-width:none}
+  #commandView .cc-chat-layout{display:block;position:relative;min-height:calc(100dvh - 15rem)}
+  #commandView .cc-thread-mobile{display:block;margin-bottom:.5rem}
+  #commandView .cc-thread-sidebar{
+    display:none;position:absolute;z-index:30;top:2.9rem;left:0;right:0;
+    max-height:65dvh;overflow-y:auto;padding:1rem;background:var(--surface-panel);
+    border:1px solid var(--border-default);border-radius:var(--radius-lg);
+    box-shadow:var(--shadow-raised);
+  }
+  #commandView .cc-thread-sidebar.is-open{display:flex}
   #commandView .cc-heading{margin:1rem auto}
   #commandView .cc-heading h2{font-size:2rem}
   #commandView .cc-prompt-box{padding:.7rem .8rem}

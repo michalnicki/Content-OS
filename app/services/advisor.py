@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import re
 import os
+import asyncio
 from uuid import uuid4
 
 import httpx
@@ -22,25 +23,28 @@ from .openai_copy import api_status, generate_reply
 CHANNEL = "advisor"
 POLICY_URL = "https://www.facebook.com/policies_center/pages_groups_events"
 
-INSTRUCTIONS = """Jesteś krytycznym doradcą kreatywnym i marketingowym Content OS.
-Twoim celem są trafniejsze decyzje użytkownika, nie zgadzanie się z nim.
-- Nie traktuj stanowczych twierdzeń użytkownika jako faktów. Sprawdzaj założenia.
-- Kiedy pomysł jest słaby, powiedz wprost co jest nie tak, jakie są konsekwencje
-  i co proponujesz zamiast. Nie sprzeciwiaj się dla samego sprzeciwu.
-- Rozróżniaj fakt potwierdzony, przypuszczenie i ocenę strategiczną.
-- Dostępne sygnały badawcze to obserwacje, nie dowód aktualnego trendu ani
-  gwarancja wyników. Nie twierdź, że wykonałeś bieżące wyszukiwanie, jeśli go nie było.
-- Jeśli użytkownik nie wie czego chce, pomóż mu porównać koncepcje.
-  Zadawaj jedno konkretne pytanie, jeśli odpowiedź istotnie wpływa na decyzję.
-- W razie ryzyka prawa lub polityki platformy nazwij je jasno i wskaż
-  możliwą alternatywę. Nie przedstawiaj niezweryfikowanych przepisów jako pewnik.
-- W przypadku potwierdzonego naruszenia reguł Facebooka, które jest dostarczone
-  w ostrzeżeniu systemowym, nie minimalizuj go: nie wolno opublikować ani zaplanować
-  naruszającego materiału. Możliwy jest wyłącznie szkic do korekty.
-- Jesteś wyłącznie doradcą: nie uruchamiasz Content Run, nie akceptujesz Review,
-  nie zapisujesz harmonogramów ani nie publikujesz. Wykonanie wymaga odrębnej
-  decyzji użytkownika w Command Center.
-Odpowiadaj naturalnie, po polsku, bez nadmiernych list i bez pustych pochwał.
+INSTRUCTIONS = """Jesteś asystentem kreatywnym Content OS dla konkretnego profilu.
+Pomagasz planować, pisać i poprawiać posty, scenariusze, briefy i strategie.
+
+Zasady rozmowy:
+- Wykonuj aktualne polecenie. Gdy użytkownik mówi „przygotuj te trzy posty”, napisz
+  trzy kompletne propozycje tekstów, a nie kolejną analizę czy pytanie o zgodę.
+- Pamiętaj ustalenia z tej rozmowy. Ostatnia świadoma decyzja użytkownika zastępuje
+  wcześniejszą propozycję. Nie renegocjuj zaakceptowanych pomysłów bez nowego powodu.
+- Krytykuj tylko konkretne błędy, ryzyka lub nieprawdziwe twierdzenia. Nie dopisuj
+  sztucznych zagrożeń algorytmicznych, niepowiązanych ostrzeżeń i wymyślonych faktów.
+- Pisz po polsku, konkretnie i naturalnie. Nie powtarzaj proceduralnych formułek,
+  nie zadawaj pytań, gdy można wykonać zadanie.
+- Tworzenie szkiców, copy i briefów w rozmowie jest dozwolone. Samo napisanie
+  propozycji NIE jest publikacją ani uruchomieniem produkcji.
+- Nie wywołujesz Content Run, nie zatwierdzasz Review, nie zapisujesz harmonogramów
+  ani nie publikujesz. Gdy użytkownik chce rozpocząć produkcję, potwierdź gotowy
+  zakres i skieruj do osobnego działania „Przejdź do Content Run”, bez kolejnego
+  oceniania zaakceptowanego briefu. Nie twierdź, że produkcja ruszyła.
+- Respektuj potwierdzone ograniczenia prawa i polityki platform. Jeśli system
+  zgłasza konkretny zakaz, wskaż go i przygotuj bezpieczną korektę. Nie blokuj
+  niezwiązanych z nim działań kreatywnych.
+- Nie ujawniaj wewnętrznego rozumowania. Pokazuj jedynie wyniki i uzasadnienia.
 """
 
 def classify(message: str) -> list[dict]:
@@ -221,7 +225,20 @@ def _prepare_reply(db: Session, context, profile_id: str, message: str, thread_i
     )
     messages = [{"role": item.role, "content": item.content} for item in prior]
     messages.append({"role": "user", "content": message})
-    return profile, warnings, instructions, messages
+    # Keep recent role-separated turns, rather than a giant transcript-as-prompt.
+    # This reduces repeated text, token prefill and stale context drift on local GPUs.
+    recent_messages = []
+    budget = 12000
+    for item in reversed(messages[-16:]):
+        content = str(item["content"])
+        if recent_messages and len(content) > budget:
+            break
+        if len(content) > budget:
+            content = content[-budget:]
+        recent_messages.append({"role": item["role"], "content": content})
+        budget -= len(content)
+    recent_messages.reverse()
+    return profile, warnings, instructions, recent_messages
 
 
 def _persist_reply(db: Session, context, profile, message: str,
@@ -266,151 +283,99 @@ def reply(db: Session, context, profile_id: str, message: str, thread_id: str | 
     return _persist_reply(db, context, profile, message, response, usage, model, warnings, thread_id)
 
 
-def _local_stream(instructions: str, messages: list[dict]):
-    """Native LM Studio events where available; OpenAI-compatible stream for older servers."""
+async def _local_stream(instructions: str, messages: list[dict]):
+    """Stream role-correct, stateless messages to LM Studio; cancellation closes the upstream socket."""
     cfg = copy_agent._cfg()
-    model = cfg["model"]
-    native = os.getenv("LM_STUDIO_NATIVE_BASE_URL", "").strip().rstrip("/")
-    if not native:
-        native = cfg["base_url"].removesuffix("/v1").rstrip("/")
-
-    # LM Studio native API takes a user-input string (not assistant-role history).
-    # Keep the canonical transcript in Content OS and pass a bounded conversation recap.
-    transcript = "\n\n".join(
-        f"{'Użytkownik' if item['role']=='user' else 'Asystent'}:\n{item['content']}"
-        for item in messages
-    )[-26000:]
-    payload = {
-        "model": model, "system_prompt": instructions,
-        "input": "Dotychczasowa rozmowa, kontynuuj odpowiedź na ostatnią wiadomość:\n\n"+transcript,
-        "stream": True, "store": False, "reasoning": "off",
-        "temperature": 0.55, "max_output_tokens": 1800,
-    }
     token = os.getenv("LM_STUDIO_API_TOKEN", "").strip()
-    headers = {"Authorization": "Bearer "+token} if token else {}
-    timeout = httpx.Timeout(connect=12, read=max(90, min(600, int(os.getenv("CONTENT_OS_ADVISOR_READ_TIMEOUT", "240")))), write=30, pool=30)
-
-    def compatible():
-        with httpx.stream("POST", cfg["base_url"]+"/chat/completions",
-                          json={"model": model,
-                                "messages": [{"role": "system", "content": instructions}, *messages],
-                                "temperature": 0.55, "max_tokens": 1800, "stream": True},
-                          headers=headers, timeout=timeout) as response:
-            response.raise_for_status()
-            finished=False
-            for line in response.iter_lines():
-                if not line.startswith("data:"):
-                    continue
-                data=line[5:].strip()
-                if data=="[DONE]":
-                    finished=True
-                    continue
-                if not data:
-                    continue
-                event=json.loads(data)
-                usage=event.get("usage") or {}
-                if usage:
-                    yield {"type":"usage","input_tokens":usage.get("prompt_tokens"),
-                           "output_tokens":usage.get("completion_tokens")}
-                for choice in event.get("choices") or []:
-                    delta=(choice.get("delta") or {}).get("content")
-                    if isinstance(delta,list):
-                        delta="".join(str(part.get("text") or "") for part in delta if isinstance(part,dict))
-                    if isinstance(delta,str) and delta:
-                        yield {"type":"delta","text":delta}
-            if not finished:
-                raise RuntimeError("LM Studio przerwało odpowiedź przed zakończeniem transmisji.")
-
-    def native_events(request_payload):
-        with httpx.stream("POST",native+"/api/v1/chat",json=request_payload,
-                          headers=headers,timeout=timeout) as response:
-            if response.status_code in (404,405):
-                yield from compatible()
-                return
-            if response.status_code==400 and "reasoning" in response.read().decode("utf-8",errors="replace").lower() and "reasoning" in request_payload:
-                retry={k:v for k,v in request_payload.items() if k!="reasoning"}
-                yield from native_events(retry)
-                return
-            response.raise_for_status()
-            produced=False
-            ended=False
-            for line in response.iter_lines():
-                if not line.startswith("data:"):
-                    continue
-                raw=line[5:].strip()
-                if not raw or raw=="[DONE]":
-                    continue
-                event=json.loads(raw)
-                typ=event.get("type")
-                if typ=="model_load.start":
-                    yield {"type":"status","stage":"load","message":"Ładowanie modelu w LM Studio…"}
-                elif typ=="model_load.progress":
-                    progress=event.get("progress")
-                    if isinstance(progress,(float,int)):
-                        yield {"type":"status","stage":"load","message":f"Ładowanie modelu: {round(progress*100)}%"}
-                elif typ=="prompt_processing.start":
-                    yield {"type":"status","stage":"prompt","message":"Model przetwarza kontekst rozmowy…"}
-                elif typ=="message.delta":
-                    chunk=event.get("content")
-                    if isinstance(chunk,str) and chunk:
-                        produced=True
-                        yield {"type":"delta","text":chunk}
-                elif typ=="error":
-                    raise RuntimeError("LM Studio zgłosiło błąd generowania. Sprawdź model i pamięć GPU.")
-                elif typ=="chat.end":
-                    ended=True
-                    stats=event.get("stats") or {}
-                    yield {"type":"usage","input_tokens":stats.get("input_tokens"),
-                           "output_tokens":stats.get("total_output_tokens")}
-                    if not produced:
-                        for part in event.get("output") or []:
-                            if isinstance(part,dict) and part.get("type")=="message" and part.get("content"):
-                                produced=True
-                                yield {"type":"delta","text":str(part["content"])}
-            if not ended:
-                raise RuntimeError("LM Studio przerwało transmisję bez zakończenia odpowiedzi.")
-            if not produced:
-                raise RuntimeError("LM Studio nie zwróciło treści. Sprawdź, czy model potrafi odpowiadać bez trybu reasoning.")
-
+    headers = {"Authorization": "Bearer " + token} if token else {}
+    timeout = httpx.Timeout(
+        connect=12,
+        read=max(60, min(600, int(os.getenv("CONTENT_OS_ADVISOR_READ_TIMEOUT", "180")))),
+        write=30, pool=30,
+    )
+    payload = {
+        "model": cfg["model"],
+        "messages": [{"role": "system", "content": instructions}, *messages],
+        "temperature": 0.6,
+        "max_tokens": max(300, min(3000, int(os.getenv("CONTENT_OS_ADVISOR_MAX_TOKENS", "1300")))),
+        "stream": True,
+    }
+    finished = False
     try:
-        yield from native_events(payload)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream(
+                "POST", cfg["base_url"] + "/chat/completions",
+                json=payload, headers=headers,
+            ) as response:
+                response.raise_for_status()
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    raw = line[5:].strip()
+                    if raw == "[DONE]":
+                        finished = True
+                        break
+                    if not raw:
+                        continue
+                    try:
+                        event = json.loads(raw)
+                    except (ValueError, TypeError):
+                        continue
+                    if event.get("error"):
+                        raise RuntimeError("LM Studio zgłosiło błąd odpowiedzi. Sprawdź model.")
+                    usage = event.get("usage") or {}
+                    if usage:
+                        yield {"type": "usage", "input_tokens": usage.get("prompt_tokens"),
+                               "output_tokens": usage.get("completion_tokens")}
+                    for choice in event.get("choices") or []:
+                        delta = (choice.get("delta") or {}).get("content")
+                        if isinstance(delta, list):
+                            delta = "".join(str(x.get("text") or "") for x in delta if isinstance(x, dict))
+                        if isinstance(delta, str) and delta:
+                            yield {"type": "delta", "text": delta}
+        if not finished:
+            raise RuntimeError("LM Studio przerwało odpowiedź. Możesz ją ponowić.")
+    except asyncio.CancelledError:
+        # Stop / client disconnect must never persist an unfinished assistant reply.
+        raise
     except httpx.TimeoutException as exc:
-        raise RuntimeError("LM Studio nie zwróciło danych przez zbyt długi czas. Sprawdź model, VRAM i log serwera.") from exc
+        raise RuntimeError("LM Studio zbyt długo nie odpowiada. Sprawdź model lub pamięć GPU.") from exc
     except httpx.RequestError as exc:
-        raise RuntimeError("Nie można połączyć się z LM Studio. Sprawdź uruchomiony serwer i model.") from exc
+        raise RuntimeError("Nie można połączyć się z LM Studio. Sprawdź serwer i model.") from exc
     except httpx.HTTPStatusError as exc:
-        code=exc.response.status_code
-        raise RuntimeError(f"LM Studio odmówiło odpowiedzi (HTTP {code}). Sprawdź wybrany model w LM Studio.") from exc
+        raise RuntimeError(f"LM Studio odrzuciło odpowiedź (HTTP {exc.response.status_code}).") from exc
 
 
-def stream_reply(db: Session, context, profile_id: str, message: str, thread_id: str | None = None):
-    """NDJSON events: real backend milestones and answer deltas, no hidden reasoning."""
+async def stream_reply(db: Session, context, profile_id: str, message: str,
+                       thread_id: str | None = None, is_disconnected=None):
+    """One canonical advisor path. Only complete model responses are persisted."""
     profile, warnings, instructions, messages = _prepare_reply(db, context, profile_id, message, thread_id)
-    yield {"type": "status", "stage": "context",
-           "message": "Sprawdzono kontekst profilu, historię rozmowy i zapisane sygnały."}
+    yield {"type": "status", "stage": "context", "message": "Kontekst rozmowy gotowy"}
     cfg = copy_agent._cfg()
-    yield {"type": "status", "stage": "model", "message": "Oczekiwanie na LM Studio…"}
+    yield {"type": "status", "stage": "model", "message": "Oczekiwanie na odpowiedź…"}
     pieces = []
     usage = {}
     if cfg["model"]:
         model = cfg["model"]
-        for event in _local_stream(instructions, messages):
-            if event["type"] == "usage":
-                usage = {"input_tokens": event.get("input_tokens"),
-                         "output_tokens": event.get("output_tokens")}
-            elif event["type"] == "delta":
-                pieces.append(event["text"])
-                yield event
-            elif event["type"] == "status":
-                yield event
+        upstream = _local_stream(instructions, messages)
+        try:
+            async for event in upstream:
+                if event["type"] == "usage":
+                    usage = {"input_tokens": event.get("input_tokens"),
+                             "output_tokens": event.get("output_tokens")}
+                elif event["type"] == "delta":
+                    pieces.append(event["text"])
+                    yield event
+        finally:
+            await upstream.aclose()
     else:
-        answer, usage, model = _generate_advice(instructions, messages)
+        answer, usage, model = await asyncio.to_thread(_generate_advice, instructions, messages)
         pieces.append(answer)
         yield {"type": "delta", "text": answer}
+    if is_disconnected and await is_disconnected():
+        return
     response = "".join(pieces).strip()
-    yield {"type": "status", "stage": "saving", "message": "Zapisuję odpowiedź w rozmowie…"}
     saved = _persist_reply(db, context, profile, message, response, usage, model, warnings, thread_id)
-    # The final event is an acknowledgement of durable storage, not an execution receipt.
     yield {"type": "complete", "user_message_id": saved["user_message"].id,
            "assistant_message_id": saved["assistant_message"].id,
            "warnings": warnings, "content": saved["assistant_message"].content}
