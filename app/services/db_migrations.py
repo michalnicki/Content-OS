@@ -419,6 +419,11 @@ def _reconcile_video_projects_and_advisor_threads(conn):
     _advisor_threads(conn)
 
 
+def _video_project_history(conn):
+    from ..models import VideoProjectHistory
+    VideoProjectHistory.__table__.create(bind=conn, checkfirst=True)
+
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_autonomous_content_os", _baseline),
     (2, "creator_business_foundation", _creator_business_foundation),
@@ -438,6 +443,7 @@ MIGRATIONS: list[Migration] = [
     (16,"advisor_chat_scope",_advisor_chat_scope),
     (17,"advisor_threads",_advisor_threads),
     (18,"reconcile_video_projects_and_advisor_threads",_reconcile_video_projects_and_advisor_threads),
+    (19,"video_project_persistent_undo_redo",_video_project_history),
 ]
 
 def apply(engine:Engine)->dict:

@@ -2203,7 +2203,8 @@ def handoff_production_artifact(artifact_id:int,payload:production_artifacts.Rev
 
 def video_project_call(db, operation):
     try:
-        return video_projects.serialize(operation())
+        result = operation()
+        return result if isinstance(result, dict) else video_projects.serialize(result)
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(409, "Concurrent VideoProject change; reload and retry") from exc
@@ -2236,6 +2237,21 @@ def update_video_project(project_id:int,payload:video_projects.ProjectUpdate,db:
 @app.post("/api/video/projects/{project_id}/operations")
 def operate_video_project(project_id:int,payload:video_projects.ProjectOperationRequest,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
     return video_project_call(db,lambda:video_projects.execute_operation(db,context,project_id,payload))
+
+
+@app.get("/api/video/projects/{project_id}/history")
+def get_video_project_history(project_id:int,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return video_project_call(db,lambda:video_projects.history_status(db,context,project_id))
+
+
+@app.post("/api/video/projects/{project_id}/undo")
+def undo_video_project(project_id:int,payload:video_projects.HistoryActionRequest,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return video_project_call(db,lambda:video_projects.undo(db,context,project_id,payload))
+
+
+@app.post("/api/video/projects/{project_id}/redo")
+def redo_video_project(project_id:int,payload:video_projects.HistoryActionRequest,db:Session=Depends(get_db),context:TenantContext=Depends(current_tenant)):
+    return video_project_call(db,lambda:video_projects.redo(db,context,project_id,payload))
 
 
 @app.get('/api/profile-relationships')

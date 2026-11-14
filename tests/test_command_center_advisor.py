@@ -24,7 +24,7 @@ def _mock_provider(monkeypatch):
     return seen
 
 
-def test_migration_16_to_18_preserves_legacy_chat_and_is_idempotent():
+def test_migration_16_to_19_preserves_legacy_chat_and_is_idempotent():
     engine = create_engine("sqlite://")
     with engine.begin() as conn:
         conn.execute(text("CREATE TABLE users (id VARCHAR(64) PRIMARY KEY)"))
@@ -54,7 +54,7 @@ def test_migration_16_to_18_preserves_legacy_chat_and_is_idempotent():
                 {"version": version, "name": f"legacy_{version}"},
             )
 
-    assert db_migrations.apply(engine)["applied"] == [16, 17, 18]
+    assert db_migrations.apply(engine)["applied"] == [16, 17, 18, 19]
     assert db_migrations.apply(engine)["applied"] == []
 
     with engine.begin() as conn:

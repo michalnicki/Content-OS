@@ -38,6 +38,23 @@ Every accepted request increments `revision`. A stale revision returns HTTP 409.
 Invalid operation data/ranges return 422. Workspace/profile scoping and mutating
 workspace roles follow the existing VideoProject API.
 
+## Persistent undo and redo
+
+Every accepted timeline operation and direct `PUT /api/video/projects/{project_id}`
+stores the complete title and timeline document before and after the change in the
+project-scoped `video_project_history` table. The project update, revision increment,
+and history insert happen in one database transaction. AI and human clients use the
+same APIs and therefore the same history.
+
+- `GET /api/video/projects/{project_id}/history` returns `revision`, `can_undo`, and
+  `can_redo`.
+- `POST /api/video/projects/{project_id}/undo` and `/redo` accept `{"revision": N}`.
+  They restore the snapshot and increment the current revision; they never restore an
+  old revision number. Stale requests return HTTP 409.
+- A new edit after undo removes that project's redo branch. History is limited to the
+  latest 100 changes per project. Existing projects start recording history on their
+  next accepted edit; migration 19 preserves their current title, document, and revision.
+
 ## Time, identity, and collisions
 
 Timeline values are integer frames. Frame-to-source-microsecond conversion uses

@@ -381,6 +381,15 @@ Do not let these displace the orchestration core:
 - Ads expansion;
 - unrelated UI redesign.
 
+## Approved exception: Video Studio Checkpoint 2C
+
+On 2026-11-14, the Product & AI Production Owner and Platform & Engineering Owner
+approved Video Studio Checkpoint 2C (Persistent Undo/Redo) as a deliberate, bounded
+exception to the active Rolling Autonomy milestone. The exception covers only durable
+VideoProject history, undo/redo, and required API, migration, and backend tests. It does
+not change the Rolling Autonomy priorities or authorize later Video Studio checkpoints.
+Checkpoint 3 and further Video Studio work remain out of scope until separately approved.
+
 ## Decision summary
 
 **Previous milestone is closed. Rolling Autonomy / Content Orchestration is active now.**

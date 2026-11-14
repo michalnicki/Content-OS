@@ -2,9 +2,9 @@ import json
 from unittest.mock import Mock
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
-from app.models import Asset, ArtifactAsset, ArtifactEvent, ContentItem, ContentSession, EditorialSlot, PipelineJob, Post, ProductionArtifact, ReviewOption, SlotAsset, VideoProject, Workspace, WorkspaceMember, User
+from app.models import Asset, ArtifactAsset, ArtifactEvent, ContentItem, ContentSession, EditorialSlot, PipelineJob, Post, ProductionArtifact, ReviewOption, SlotAsset, VideoProject, VideoProjectHistory, Workspace, WorkspaceMember, User
 from app.services import content_runs, production_artifacts as production, review_service, video_projects
 from app.services.tenancy import TenantAccessDenied, TenantContext
 from test_content_runs import setup, drain
@@ -261,7 +261,7 @@ def test_migration_is_additive_preserves_existing_rows_and_replays(tmp_path):
         conn.execute(text('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY,name TEXT,applied_at TEXT)'))
         for n in range(1,11):
             conn.execute(text("INSERT INTO schema_migrations VALUES (:n,'existing','now')"),{'n':n})
-    assert db_migrations.apply(engine)['applied']==[11,12,13,14,15,16,17,18]
+    assert db_migrations.apply(engine)['applied']==[11,12,13,14,15,16,17,18,19]
     assert db_migrations.apply(engine)['applied']==[]
     with Session(engine) as db:
         assert db.scalar(select(Post)).caption=='Keep accepted work'
@@ -313,6 +313,129 @@ def test_video_project_document_validation_and_durable_revision(setup):
     with pytest.raises(video_projects.ProjectConflict):
         video_projects.update(db,ctx,project_id,video_projects.ProjectUpdate(revision=1,
             title='Stale overwrite',document=video_projects.TimelineDocument()))
+
+
+@pytest.mark.parametrize(('operation','expected_ids','expected_start'),[
+    ({'op':'split_clip','clip_id':'clip-1','split_frame':15,'new_clip_id':'clip-split'},['clip-1','clip-2','clip-split'],0),
+    ({'op':'trim_clip','clip_id':'clip-1','start_frame':5,'end_frame':25},['clip-1','clip-2'],5),
+    ({'op':'move_clip','clip_id':'clip-1','start_frame':30},['clip-1','clip-2'],30),
+    ({'op':'delete_clip','clip_id':'clip-1'},['clip-2'],None),
+    ({'op':'ripple_delete','clip_id':'clip-1'},['clip-2'],30),
+])
+def test_video_project_timeline_operations_undo_redo_preserve_ids_and_monotonic_revision(
+        setup,operation,expected_ids,expected_start):
+    db,_,ctx=setup
+    asset=video_asset(db)
+    document=video_projects.TimelineDocument.model_validate({'tracks':[
+        {'id':'v1','type':'VIDEO','clips':[
+            {'id':'clip-1','asset_id':asset.id,'start_frame':0,'duration_frames':30,'source_in_us':0,'source_out_us':1_000_000},
+            {'id':'clip-2','asset_id':asset.id,'start_frame':60,'duration_frames':30,'source_in_us':0,'source_out_us':1_000_000}]},
+        {'id':'a1','type':'AUDIO'},
+        {'id':'captions','type':'CAPTION','captions':[{'id':'caption-1','start_frame':90,'end_frame':120,'text':'Later'}]},
+    ]})
+    project=create_video_project(db,ctx,'undo-'+operation['op'],document.model_dump(mode='json'))
+    initial_title=project.title
+    initial_document=json.loads(project.document_json)
+    project=video_projects.execute_operation(db,ctx,project.id,
+        video_projects.ProjectOperationRequest(revision=1,operation=operation))
+    assert project.revision==2
+    changed=json.loads(project.document_json)
+    actual_clips=[clip for track in changed['tracks'] for clip in track['clips']]
+    assert sorted(clip['id'] for clip in actual_clips)==sorted(expected_ids)
+    if expected_start is not None:
+        target_id='clip-2' if operation['op']=='ripple_delete' else 'clip-1'
+        assert next(clip for clip in actual_clips if clip['id']==target_id)['start_frame']==expected_start
+    status=video_projects.history_status(db,ctx,project.id)
+    assert status=={'project_id':project.id,'revision':2,'can_undo':True,'can_redo':False}
+
+    project=video_projects.undo(db,ctx,project.id,video_projects.HistoryActionRequest(revision=2))
+    assert project.revision==3 and project.title==initial_title
+    assert json.loads(project.document_json)==initial_document
+    assert video_projects.history_status(db,ctx,project.id)['can_redo'] is True
+    project=video_projects.redo(db,ctx,project.id,video_projects.HistoryActionRequest(revision=3))
+    assert project.revision==4 and project.title==initial_title
+    assert json.loads(project.document_json)==changed
+    assert video_projects.history_status(db,ctx,project.id)['can_undo'] is True
+    assert video_projects.history_status(db,ctx,project.id)['can_redo'] is False
+
+
+def test_video_project_history_includes_put_and_survives_session_restart(setup):
+    db,factory,ctx=setup
+    asset=video_asset(db)
+    document=video_projects.TimelineDocument.model_validate(video_document(asset.id))
+    project=create_video_project(db,ctx,'history-restart',document.model_dump(mode='json'))
+    edited=document.model_copy(deep=True)
+    edited.tracks[2].captions[0].text='Saved caption'
+    updated=video_projects.update(db,ctx,project.id,video_projects.ProjectUpdate(
+        revision=1,title='Renamed project',document=edited))
+    assert updated.revision==2
+    db.close()
+
+    db=factory()
+    restored=video_projects.undo(db,ctx,project.id,video_projects.HistoryActionRequest(revision=2))
+    assert restored.revision==3 and restored.title=='history-restart'
+    assert json.loads(restored.document_json)==document.model_dump(mode='json')
+    redone=video_projects.redo(db,ctx,project.id,video_projects.HistoryActionRequest(revision=3))
+    assert redone.revision==4 and redone.title=='Renamed project'
+    assert json.loads(redone.document_json)==edited.model_dump(mode='json')
+    db.close()
+
+
+def test_video_project_new_put_after_undo_invalidates_redo_and_is_tenant_scoped(setup):
+    db,_,ctx=setup
+    asset=video_asset(db)
+    document=video_projects.TimelineDocument.model_validate(video_document(asset.id))
+    project=create_video_project(db,ctx,'history-branch',document.model_dump(mode='json'))
+    updated=video_projects.update(db,ctx,project.id,video_projects.ProjectUpdate(
+        revision=1,title='First edit',document=document))
+    undone=video_projects.undo(db,ctx,project.id,video_projects.HistoryActionRequest(revision=updated.revision))
+    branched=video_projects.update(db,ctx,project.id,video_projects.ProjectUpdate(
+        revision=undone.revision,title='New branch',document=document))
+    assert branched.revision==4
+    assert video_projects.history_status(db,ctx,project.id)['can_redo'] is False
+    with pytest.raises(video_projects.ProjectConflict,match='No project history'):
+        video_projects.redo(db,ctx,project.id,video_projects.HistoryActionRequest(revision=4))
+    with pytest.raises(TenantAccessDenied):
+        video_projects.history_status(db,TenantContext(user_id='v',workspace_id='other',role='owner'),project.id)
+    with pytest.raises(TenantAccessDenied):
+        video_projects.undo(db,TenantContext(user_id='u',workspace_id='w',role='viewer'),project.id,
+            video_projects.HistoryActionRequest(revision=4))
+
+
+def test_video_project_history_is_bounded_to_recent_changes(setup):
+    db,_,ctx=setup
+    asset=video_asset(db)
+    document=video_projects.TimelineDocument.model_validate(video_document(asset.id))
+    project=create_video_project(db,ctx,'history-limit',document.model_dump(mode='json'))
+    for index in range(video_projects.HISTORY_LIMIT + 3):
+        project=video_projects.update(db,ctx,project.id,video_projects.ProjectUpdate(
+            revision=project.revision,title=f'Edit {index}',document=document))
+    assert db.scalar(select(VideoProjectHistory.id).where(
+        VideoProjectHistory.project_id==project.id).order_by(VideoProjectHistory.id.desc()).offset(
+            video_projects.HISTORY_LIMIT)) is None
+    for _ in range(video_projects.HISTORY_LIMIT):
+        project=video_projects.undo(db,ctx,project.id,
+            video_projects.HistoryActionRequest(revision=project.revision))
+    assert video_projects.history_status(db,ctx,project.id)['can_undo'] is False
+
+
+def test_video_project_history_write_failure_rolls_back_project_revision_and_state(setup):
+    db,_,ctx=setup
+    asset=video_asset(db)
+    document=video_projects.TimelineDocument.model_validate(video_document(asset.id))
+    project=create_video_project(db,ctx,'history-atomic',document.model_dump(mode='json'))
+    db.execute(text("""CREATE TRIGGER fail_video_history BEFORE INSERT ON video_project_history
+        BEGIN SELECT RAISE(ABORT, 'history insert failed'); END"""))
+    db.commit()
+    with pytest.raises(Exception,match='history insert failed'):
+        video_projects.update(db,ctx,project.id,video_projects.ProjectUpdate(
+            revision=1,title='Must roll back',document=document))
+    db.rollback()
+    db.expire_all()
+    unchanged=db.get(VideoProject,project.id)
+    assert unchanged.revision==1 and unchanged.title=='history-atomic'
+    assert json.loads(unchanged.document_json)==document.model_dump(mode='json')
+    assert db.scalar(select(VideoProjectHistory.id).where(VideoProjectHistory.project_id==project.id)) is None
 
 
 def test_video_project_rejects_invalid_timeline_and_foreign_assets(setup):
@@ -631,13 +754,22 @@ def test_video_project_api_creation_read_update_and_tenant_isolation(setup,monke
             operated=client.post(f'/api/video/projects/{project_id}/operations',json={
                 'revision':2,'operation':{'op':'split_clip','clip_id':'clip-1','split_frame':15,'new_clip_id':'clip-2'}})
             assert operated.status_code==200 and operated.json()['revision']==3
+            history=client.get(f'/api/video/projects/{project_id}/history')
+            assert history.status_code==200 and history.json()['can_undo'] is True
+            assert history.json()['can_redo'] is False
+            undone=client.post(f'/api/video/projects/{project_id}/undo',json={'revision':3})
+            assert undone.status_code==200 and undone.json()['revision']==4
+            redone=client.post(f'/api/video/projects/{project_id}/redo',json={'revision':4})
+            assert redone.status_code==200 and redone.json()['revision']==5
+            stale_undo=client.post(f'/api/video/projects/{project_id}/undo',json={'revision':3})
+            assert stale_undo.status_code==409
             stale_operation=client.post(f'/api/video/projects/{project_id}/operations',json={
                 'revision':2,'operation':{'op':'delete_clip','clip_id':'clip-1'}})
             assert stale_operation.status_code==409
             invalid_operation=client.post(f'/api/video/projects/{project_id}/operations',json={
-                'revision':3,'operation':{'op':'trim_clip','clip_id':'clip-1','start_frame':0,'end_frame':0}})
+                'revision':5,'operation':{'op':'trim_clip','clip_id':'clip-1','start_frame':0,'end_frame':0}})
             assert invalid_operation.status_code==422
-            assert client.get(f'/api/video/projects/{project_id}').json()['revision']==3
+            assert client.get(f'/api/video/projects/{project_id}').json()['revision']==5
             denied_operation=client.post(f'/api/video/projects/{foreign_project_id}/operations',json={
                 'revision':1,'operation':{'op':'split_clip','clip_id':'clip-1','split_frame':10,'new_clip_id':'split'}})
             assert denied_operation.status_code==404

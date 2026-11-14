@@ -12,6 +12,7 @@ from app.models import (
     Profile,
     VideoProject,
     User,
+    VideoProjectHistory,
     Workspace,
     WorkspaceMember,
 )
@@ -20,7 +21,10 @@ from app.services import db_migrations
 
 def _engine(tmp_path, name):
     engine = create_engine(f"sqlite:///{tmp_path / name}")
-    Base.metadata.create_all(engine)
+    Base.metadata.create_all(engine, tables=[
+        table for table in Base.metadata.sorted_tables
+        if table is not VideoProjectHistory.__table__
+    ])
     with Session(engine) as db:
         db.add_all([
             User(id="u", email="u@example.invalid", display_name="U"),
@@ -58,23 +62,26 @@ def _ledger(engine, v17_name):
         ), {"name": v17_name})
 
 
-def _assert_v18(engine, expected_v17_name, expected_v17_applied_at=None):
+def _assert_v19(engine, expected_v17_name, expected_v17_applied_at=None):
     with engine.connect() as conn:
         history = conn.execute(text(
             "SELECT version,name,applied_at FROM schema_migrations ORDER BY version"
         )).all()
-        assert len(history) == 18
-        assert tuple(history[-2][:2]) == (17, expected_v17_name)
+        assert len(history) == 19
+        assert tuple(history[-3][:2]) == (17, expected_v17_name)
         if expected_v17_applied_at is not None:
-            assert history[-2][2] == expected_v17_applied_at
-        assert history[-2][2]
-        assert tuple(history[-1][:2]) == (
+            assert history[-3][2] == expected_v17_applied_at
+        assert history[-3][2]
+        assert tuple(history[-2][:2]) == (
             18, "reconcile_video_projects_and_advisor_threads"
+        )
+        assert tuple(history[-1][:2]) == (
+            19, "video_project_persistent_undo_redo"
         )
         tables = {row[0] for row in conn.execute(text(
             "SELECT name FROM sqlite_master WHERE type='table'"
         ))}
-        assert {"video_projects", "advisor_threads"}.issubset(tables)
+        assert {"video_projects", "advisor_threads", "video_project_history"}.issubset(tables)
         columns = {row[1] for row in conn.execute(text("PRAGMA table_info(chat_messages)"))}
         assert "advisor_thread_id" in columns
         indexes = {row[1] for row in conn.execute(text("PRAGMA index_list(chat_messages)"))}
@@ -115,8 +122,8 @@ def test_reconciles_database_where_v17_was_video_projects(tmp_path):
         conn.execute(text("DROP TABLE advisor_threads"))
     _ledger(engine, "video_projects_v1")
 
-    assert db_migrations.apply(engine)["applied"] == [18]
-    _assert_v18(engine, "video_projects_v1", "original-v17")
+    assert db_migrations.apply(engine)["applied"] == [18, 19]
+    _assert_v19(engine, "video_projects_v1", "original-v17")
     with engine.connect() as conn:
         project = conn.execute(text(
             "SELECT title,document_json,revision FROM video_projects"
@@ -162,8 +169,8 @@ def test_reconciles_database_where_v17_was_advisor_threads(tmp_path):
         conn.execute(text("DROP TABLE video_projects"))
     _ledger(engine, "advisor_threads")
 
-    assert db_migrations.apply(engine)["applied"] == [18]
-    _assert_v18(engine, "advisor_threads", "original-v17")
+    assert db_migrations.apply(engine)["applied"] == [18, 19]
+    _assert_v19(engine, "advisor_threads", "original-v17")
     with engine.connect() as conn:
         assert conn.execute(text("SELECT id,title FROM advisor_threads")).one() == (
             "thread-existing", "Existing thread"
@@ -178,15 +185,18 @@ def test_reconciles_database_where_v17_was_advisor_threads(tmp_path):
     engine.dispose()
 
 
-def test_fresh_database_applies_through_v18_idempotently(tmp_path):
+def test_fresh_database_applies_through_v19_idempotently(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'fresh.db'}")
-    Base.metadata.create_all(engine)
+    Base.metadata.create_all(engine, tables=[
+        table for table in Base.metadata.sorted_tables
+        if table is not VideoProjectHistory.__table__
+    ])
 
     result = db_migrations.apply(engine)
 
-    assert result["latest"] == 18
-    assert result["applied"] == list(range(1, 19))
-    _assert_v18(engine, "advisor_threads")
+    assert result["latest"] == 19
+    assert result["applied"] == list(range(1, 20))
+    _assert_v19(engine, "advisor_threads")
     assert db_migrations.apply(engine)["applied"] == []
     with engine.connect() as conn:
         assert conn.execute(text("SELECT COUNT(*) FROM advisor_threads")).scalar_one() == 0

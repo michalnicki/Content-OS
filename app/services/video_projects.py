@@ -6,10 +6,10 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select, update as sql_update
+from sqlalchemy import delete as sql_delete, select, update as sql_update
 from sqlalchemy.orm import Session
 
-from ..models import Asset, ContentItem, Profile, VideoProject
+from ..models import Asset, ContentItem, Profile, VideoProject, VideoProjectHistory
 from . import workspace_scope
 from .tenancy import TenantAccessDenied, TenantContext
 
@@ -111,6 +111,11 @@ class ProjectUpdate(BaseModel):
     document: TimelineDocument
 
 
+class HistoryActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: int = Field(ge=1)
+
+
 class SplitClip(BaseModel):
     model_config = ConfigDict(extra="forbid")
     op: Literal["split_clip"]
@@ -161,6 +166,9 @@ class ProjectOperationRequest(BaseModel):
 
 class ProjectConflict(Exception):
     """The caller's project revision is no longer current."""
+
+
+HISTORY_LIMIT = 100
 
 
 def serialize(row: VideoProject) -> dict:
@@ -246,22 +254,137 @@ def update(db: Session, context: TenantContext, project_id: int, request: Projec
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     row = _get(db, context, project_id)
     _validate_assets(db, row.profile_id, request.document)
+    return _save_change(
+        db, context, row, request.revision, request.title.strip(),
+        request.document.model_dump_json(),
+    )
+
+
+def _save_change(
+    db: Session,
+    context: TenantContext,
+    row: VideoProject,
+    revision: int,
+    title: str,
+    document_json: str,
+) -> VideoProject:
+    """Atomically CAS the project and append its before/after history snapshot."""
+    before_title = row.title
+    before_document_json = row.document_json
     result = db.execute(sql_update(VideoProject).where(
         VideoProject.id == row.id,
         VideoProject.workspace_id == context.workspace_id,
-        VideoProject.revision == request.revision,
+        VideoProject.revision == revision,
     ).values(
-        title=request.title.strip(),
-        document_json=request.document.model_dump_json(),
+        title=title,
+        document_json=document_json,
         revision=VideoProject.revision + 1,
         updated_at=datetime.utcnow(),
     ))
     if result.rowcount != 1:
         db.rollback()
         raise ProjectConflict("VideoProject changed; reload and retry with the current revision")
+
+    # A fresh edit after undo discards the redo branch for this project only.
+    db.execute(sql_delete(VideoProjectHistory).where(
+        VideoProjectHistory.project_id == row.id,
+        VideoProjectHistory.workspace_id == context.workspace_id,
+        VideoProjectHistory.is_undone.is_(True),
+    ))
+    db.add(VideoProjectHistory(
+        project_id=row.id,
+        workspace_id=context.workspace_id,
+        before_title=before_title,
+        before_document_json=before_document_json,
+        after_title=title,
+        after_document_json=document_json,
+        is_undone=False,
+    ))
+    # Bound storage while retaining the newest HISTORY_LIMIT edits.
+    old_ids = db.scalars(select(VideoProjectHistory.id).where(
+        VideoProjectHistory.project_id == row.id,
+        VideoProjectHistory.workspace_id == context.workspace_id,
+    ).order_by(VideoProjectHistory.id.desc()).offset(HISTORY_LIMIT)).all()
+    if old_ids:
+        db.execute(sql_delete(VideoProjectHistory).where(VideoProjectHistory.id.in_(old_ids)))
     db.commit()
     db.refresh(row)
     return row
+
+
+def history_status(db: Session, context: TenantContext, project_id: int) -> dict:
+    row = _get(db, context, project_id)
+    can_undo = db.scalar(select(VideoProjectHistory.id).where(
+        VideoProjectHistory.project_id == row.id,
+        VideoProjectHistory.workspace_id == context.workspace_id,
+        VideoProjectHistory.is_undone.is_(False),
+    ).order_by(VideoProjectHistory.id.desc()).limit(1)) is not None
+    can_redo = db.scalar(select(VideoProjectHistory.id).where(
+        VideoProjectHistory.project_id == row.id,
+        VideoProjectHistory.workspace_id == context.workspace_id,
+        VideoProjectHistory.is_undone.is_(True),
+    ).order_by(VideoProjectHistory.id.asc()).limit(1)) is not None
+    return {"project_id": row.id, "revision": row.revision,
+            "can_undo": can_undo, "can_redo": can_redo}
+
+
+def _restore_history(
+    db: Session,
+    context: TenantContext,
+    project_id: int,
+    revision: int,
+    *,
+    redo: bool,
+) -> VideoProject:
+    workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
+    row = _get(db, context, project_id)
+    query = select(VideoProjectHistory).where(
+        VideoProjectHistory.project_id == row.id,
+        VideoProjectHistory.workspace_id == context.workspace_id,
+        VideoProjectHistory.is_undone.is_(redo),
+    )
+    query = query.order_by(
+        VideoProjectHistory.id.asc() if redo else VideoProjectHistory.id.desc()
+    ).limit(1)
+    entry = db.scalar(query)
+    if entry is None:
+        raise ProjectConflict("No project history is available for this action")
+
+    title = entry.after_title if redo else entry.before_title
+    document_json = entry.after_document_json if redo else entry.before_document_json
+    result = db.execute(sql_update(VideoProject).where(
+        VideoProject.id == row.id,
+        VideoProject.workspace_id == context.workspace_id,
+        VideoProject.revision == revision,
+    ).values(
+        title=title,
+        document_json=document_json,
+        revision=VideoProject.revision + 1,
+        updated_at=datetime.utcnow(),
+    ))
+    if result.rowcount != 1:
+        db.rollback()
+        raise ProjectConflict("VideoProject changed; reload and retry with the current revision")
+    transition = db.execute(sql_update(VideoProjectHistory).where(
+        VideoProjectHistory.id == entry.id,
+        VideoProjectHistory.project_id == row.id,
+        VideoProjectHistory.workspace_id == context.workspace_id,
+        VideoProjectHistory.is_undone.is_(redo),
+    ).values(is_undone=not redo))
+    if transition.rowcount != 1:
+        db.rollback()
+        raise ProjectConflict("VideoProject history changed; reload and retry")
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def undo(db: Session, context: TenantContext, project_id: int, request: HistoryActionRequest) -> VideoProject:
+    return _restore_history(db, context, project_id, request.revision, redo=False)
+
+
+def redo(db: Session, context: TenantContext, project_id: int, request: HistoryActionRequest) -> VideoProject:
+    return _restore_history(db, context, project_id, request.revision, redo=True)
 
 
 def _frames_to_us(frames: int, document: TimelineDocument) -> int:
@@ -410,18 +533,6 @@ def execute_operation(
     # asset checks or the revision CAS so no invalid nested model can be persisted.
     document = TimelineDocument.model_validate(document.model_dump(mode="python"))
     _validate_assets(db, row.profile_id, document)
-    result = db.execute(sql_update(VideoProject).where(
-        VideoProject.id == row.id,
-        VideoProject.workspace_id == context.workspace_id,
-        VideoProject.revision == request.revision,
-    ).values(
-        document_json=document.model_dump_json(),
-        revision=VideoProject.revision + 1,
-        updated_at=datetime.utcnow(),
-    ))
-    if result.rowcount != 1:
-        db.rollback()
-        raise ProjectConflict("VideoProject changed; reload and retry with the current revision")
-    db.commit()
-    db.refresh(row)
-    return row
+    return _save_change(
+        db, context, row, request.revision, row.title, document.model_dump_json(),
+    )

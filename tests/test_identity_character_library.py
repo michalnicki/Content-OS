@@ -303,7 +303,7 @@ def test_additive_migration_12_preserves_legacy_production_json_and_all_existing
             conn.execute(text('DROP TABLE '+table))
         conn.execute(text('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY,name TEXT,applied_at TEXT)'))
         for n in range(1,12):conn.execute(text("INSERT INTO schema_migrations VALUES (:n,'existing','now')"),{'n':n})
-    assert db_migrations.apply(engine)['applied']==[12,13,14,15,16,17,18]
+    assert db_migrations.apply(engine)['applied']==[12,13,14,15,16,17,18,19]
     assert db_migrations.apply(engine)['applied']==[]
     with engine.connect() as conn:
         row=conn.execute(text('SELECT production_spec_json,identity_profile_id,identity_revision FROM production_artifacts WHERE id=7')).one()

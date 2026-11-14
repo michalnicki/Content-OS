@@ -834,6 +834,20 @@ class VideoProject(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, index=True)
 
 
+class VideoProjectHistory(Base):
+    """Bounded before/after snapshots for durable project undo and redo."""
+    __tablename__ = "video_project_history"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("video_projects.id", ondelete="CASCADE"), index=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    before_title: Mapped[str] = mapped_column(String(250), nullable=False)
+    before_document_json: Mapped[str] = mapped_column(Text, nullable=False)
+    after_title: Mapped[str] = mapped_column(String(250), nullable=False)
+    after_document_json: Mapped[str] = mapped_column(Text, nullable=False)
+    is_undone: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class ProductionArtifact(Base):
     __tablename__ = "production_artifacts"
     __table_args__ = (UniqueConstraint("content_item_id", "artifact_key", name="uq_artifact_key"),)
