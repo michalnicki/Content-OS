@@ -148,8 +148,15 @@ with SessionLocal() as db:
         expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
         first_thread=next(iter(advisor_threads['command_a']))
         assert first_thread
+        # On mobile the conversation drawer intentionally closes after navigation/reload.
+        # Open it before interacting with controls inside the hidden sidebar.
+        if width==390:
+            page.locator('#ccThreadToggle').click()
+            expect(page.locator('#ccThreadSidebar')).to_be_visible()
         page.locator('#ccThreadNew').click()
         expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(0)
+        if width==390 and not page.locator('#ccThreadSidebar').is_visible():
+            page.locator('#ccThreadToggle').click()
         page.locator('#ccThreadList .cc-thread-item').first.click()
         expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
         page.locator('#profileSelect').select_option('command_b')
