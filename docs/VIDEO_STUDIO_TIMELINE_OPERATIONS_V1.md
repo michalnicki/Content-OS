@@ -29,6 +29,9 @@ Supported operation shapes:
 - `move_clip`: `clip_id`, non-negative `start_frame`, and optional
   `target_track_id`. Cross-track moves require the same track type (`VIDEO` or
   `AUDIO`).
+- `insert_clip`: `clip_id`, `target_clip_id`, and `position` (`before` or `after`).
+  Both clips must be on the same VIDEO track. Projects with any AUDIO clip or
+  CAPTION material reject insertion until a sync policy is approved.
 - `delete_clip`: `clip_id`. Removes only that clip. Every other clip and caption
   keeps its frame positions and ID.
 - `ripple_delete`: `clip_id`. Removes the clip's timeline interval globally and
@@ -85,3 +88,25 @@ successful operation is fully revalidated and persisted through the existing
 revision CAS. All timeline arithmetic stays in integer frames, including at
 rates such as 30000/1001. Any validation failure leaves the saved document and
 revision unchanged.
+
+### Same-track VIDEO insertion
+
+`insert_clip` is an explicit reorder operation. It does not perform an ordinary
+move and does not change the dragged clip's ID, asset, source range, or duration.
+The operation first removes the dragged clip and closes its vacancy by shifting
+clips that followed it left by its duration. This keeps gaps between the remaining
+clips unchanged. It then finds the target in that resulting order, inserts directly
+before the target's start or after its end, and shifts the target (for `before`) or
+later clips (for `after`) right by the dragged duration. Existing gaps after the
+insertion point remain the same. Example with 30-frame clips: A at 0, B at 50,
+C at 100; inserting C before A yields C at 0, A at 30, B at 80. Inserting A after
+B yields B at 20, A at 50, C at 100 after A's original vacancy is closed. A
+result identical to the saved layout is a no-op: it creates no revision or history
+entry. Self-targets and invalid tracks are rejected. AUDIO clips and captions are
+never shifted by this operation.
+
+The drag preview selects a same-track target from the projected clip geometry. At
+least half of the dragged clip must overlap that target; the overlap with the
+target's left and right halves chooses `before` or `after`, with the pointer's
+timeline position breaking a tie. The preview marker is DOM-only. Dropping on
+empty timeline space continues to use `move_clip`.

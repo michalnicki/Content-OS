@@ -449,6 +449,20 @@ empty/boundary case. It uses the existing `split_clip` operation and does not ch
 magnetic snapping, trimming, other shortcuts, or backend operations. This does not
 change Rolling Autonomy priorities or authorize a later Video Studio checkpoint.
 
+## Approved exception: Video Studio Checkpoint 3B4
+
+On 2026-11-14, after explicit execution authorization, the Platform & Engineering
+Owner approved this bounded **OUTSIDE CURRENT MILESTONE** exception. It covers only
+same-track VIDEO clip insertion/reordering through one revision-CAS `insert_clip`
+operation, with a DOM-only before/after drag preview. Source IDs, assets, ranges,
+and durations remain unchanged. It preserves existing gaps between remaining clips
+when closing the source vacancy and inserting at the target. Projects with AUDIO or
+CAPTION material reject this operation pending an approved synchronization policy;
+ordinary blank-area `move_clip` remains available. No new editing operations beyond
+`insert_clip`, cross-track moves, smart insertion, or unrelated Video Studio work are
+authorized. This does not change Rolling Autonomy priorities or authorize a later
+Video Studio checkpoint.
+
 ## Decision summary
 
 **Previous milestone is closed. Rolling Autonomy / Content Orchestration is active now.**

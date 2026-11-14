@@ -355,7 +355,7 @@
     renderProjectTimeline();
     setControls();
     const workingMessage = ({ split_clip: 'Dzielę klip…', delete_clip: 'Usuwam zaznaczony klip…',
-      ripple_delete: 'Przesuwam późniejszy materiał…', move_clip: 'Przesuwam klip…', trim_clip: 'Przycinam klip…' })[operation.op];
+      ripple_delete: 'Przesuwam późniejszy materiał…', move_clip: 'Przesuwam klip…', insert_clip: 'Wstawiam klip...', trim_clip: 'Przycinam klip…' })[operation.op];
     setStatus(workingMessage || 'Zapisuję oś czasu…');
     try {
       await window.contentOS.api(`/api/video/projects/${encodeURIComponent(projectId)}/operations`, {
@@ -364,7 +364,7 @@
       if (version !== requestVersion) return;
       await fetchCurrentProject(projectId, version);
       if (version === requestVersion) setStatus(({ split_clip: 'Klip podzielony.', delete_clip: 'Klip usunięty.',
-        ripple_delete: 'Ripple Delete wykonany.', move_clip: 'Pozycja klipu zmieniona.', trim_clip: 'Klip przycięty.' })[operation.op]);
+        ripple_delete: 'Ripple Delete wykonany.', move_clip: 'Pozycja klipu zmieniona.', insert_clip: 'Klip wstawiony.', trim_clip: 'Klip przycięty.' })[operation.op]);
     } catch (error) {
       if (version !== requestVersion) return;
       if (error?.status === 409) {
@@ -374,6 +374,8 @@
         setStatus(explainLoadError(error), 'error');
       } else if (error?.status === 422 && String(error.message).includes('ripple_delete overlaps')) {
         setStatus('Ripple Delete zablokowany: inny klip lub napis przecina ten zakres. Żadne zmiany nie zostały zapisane.', 'error');
+      } else if (error?.status === 422 && String(error.message).includes('AUDIO or CAPTION')) {
+        setStatus('Wstawianie zablokowane: projekt zawiera materia\u0142 AUDIO lub napisy. Zmiany nie zosta\u0142y zapisane.', 'error');
       } else if (error?.status === 422 && String(error.message).includes('clip_id must identify exactly one clip')) {
         await refreshCurrentProject('Zaznaczony klip już nie istnieje. Załadowałem aktualny projekt.', 'notice');
       } else if (error?.status === 422) {
@@ -396,6 +398,7 @@
     delete gesture.element.dataset.previewStart;
     delete gesture.element.dataset.previewEnd;
     gesture.lane?.querySelector('.video-snap-guide')?.remove();
+    gesture.lane?.querySelector('.video-insert-guide')?.remove();
     if (gesture.element.hasPointerCapture?.(gesture.pointerId)) gesture.element.releasePointerCapture(gesture.pointerId);
   }
 
@@ -406,11 +409,35 @@
     const delta = window.VideoStudioTimeline.framesForPixelDelta(contentX - gesture.startContentX,
       gesture.fps.numerator, gesture.fps.denominator);
     if (gesture.edge === 'move') {
-      gesture.nextStart = Math.max(0, gesture.originalStart + delta);
-      gesture.nextEnd = gesture.nextStart + (gesture.originalEnd - gesture.originalStart);
+      gesture.rawStart = Math.max(0, gesture.originalStart + delta);
+      gesture.rawEnd = gesture.rawStart + (gesture.originalEnd - gesture.originalStart);
+      gesture.nextStart = gesture.rawStart;
+      gesture.nextEnd = gesture.rawEnd;
       gesture.snapFrame = null;
-      if (magneticSnapping) {
-        const track = project.document.tracks.find(item => item.id === gesture.trackId);
+      gesture.insertTargetId = null;
+      gesture.insertPosition = null;
+      const track = project.document.tracks.find(item => item.id === gesture.trackId);
+      if (track?.type === 'VIDEO') {
+        const peers = (track.clips || []).filter(item => item.id !== gesture.clipId);
+        let best = null;
+        for (const peer of peers) {
+          const peerEnd = peer.start_frame + peer.duration_frames;
+          const overlap = Math.max(0, Math.min(gesture.rawEnd, peerEnd) - Math.max(gesture.rawStart, peer.start_frame));
+          if (overlap > 0 && (!best || overlap > best.overlap)) best = { peer, overlap };
+        }
+        if (best && best.overlap * 2 >= gesture.rawEnd - gesture.rawStart) {
+          const middle = best.peer.start_frame + best.peer.duration_frames / 2;
+          const peerEnd = best.peer.start_frame + best.peer.duration_frames;
+          const leftOverlap = Math.max(0, Math.min(gesture.rawEnd, middle) - Math.max(gesture.rawStart, best.peer.start_frame));
+          const rightOverlap = Math.max(0, Math.min(gesture.rawEnd, peerEnd) - Math.max(gesture.rawStart, middle));
+          const pointerFrame = gesture.rawStart + gesture.pointerOffsetPx / gesture.pixelsPerFrame;
+          gesture.insertTargetId = best.peer.id;
+          gesture.insertPosition = leftOverlap === rightOverlap
+            ? (pointerFrame < middle ? 'before' : 'after')
+            : (leftOverlap > rightOverlap ? 'before' : 'after');
+        }
+      }
+      if (magneticSnapping && !gesture.insertTargetId) {
         const snapped = window.VideoStudioTimeline.snapMoveStart(gesture.nextStart, gesture.originalEnd - gesture.originalStart,
           track?.clips || [], gesture.clipId, gesture.pixelsPerFrame, 8);
         if (snapped !== null) {
@@ -442,6 +469,20 @@
     gesture.element.dataset.previewEnd = String(end);
     gesture.element.classList.add('video-drag-preview');
     gesture.lane?.querySelector('.video-snap-guide')?.remove();
+    gesture.lane?.querySelector('.video-insert-guide')?.remove();
+    if (gesture.insertTargetId) {
+      const track = project.document.tracks.find(item => item.id === gesture.trackId);
+      const target = track?.clips?.find(item => item.id === gesture.insertTargetId);
+      if (target) {
+        const guide = document.createElement('span');
+        guide.className = 'video-insert-guide';
+        guide.dataset.label = gesture.insertPosition === 'before' ? 'Wstaw przed klipem' : 'Wstaw po klipie';
+        guide.setAttribute('aria-hidden', 'true');
+        const frame = gesture.insertPosition === 'before' ? target.start_frame : target.start_frame + target.duration_frames;
+        guide.style.left = `${frame * gesture.pixelsPerFrame}px`;
+        gesture.lane?.append(guide);
+      }
+    }
     if (gesture.snapFrame !== null && gesture.snapFrame !== undefined) {
       const guide = document.createElement('span');
       guide.className = 'video-snap-guide';
@@ -464,7 +505,9 @@
       lane: clip.closest('.video-track-lane'), element: clip,
       edge: event.target.closest('[data-trim-edge]')?.dataset.trimEdge || 'move',
       startContentX: event.clientX + (scroll?.scrollLeft || 0), startX: event.clientX,
+      pointerOffsetPx: event.clientX - clip.getBoundingClientRect().left,
       originalStart: start, originalEnd: end, nextStart: start, nextEnd: end,
+      rawStart: start, rawEnd: end, insertTargetId: null, insertPosition: null,
       pixelsPerFrame: layout.scale * layout.fps.denominator / layout.fps.numerator,
       fps: layout.fps, started: false };
     clip.setPointerCapture?.(event.pointerId);
@@ -486,15 +529,18 @@
     pointerGesture = null;
     gesture.element.classList.remove('video-drag-preview');
     gesture.lane?.querySelector('.video-snap-guide')?.remove();
+    gesture.lane?.querySelector('.video-insert-guide')?.remove();
     delete gesture.element.dataset.previewStart;
     delete gesture.element.dataset.previewEnd;
     if (gesture.element.hasPointerCapture?.(gesture.pointerId)) gesture.element.releasePointerCapture(gesture.pointerId);
-    if (!gesture.started || (gesture.nextStart === gesture.originalStart && gesture.nextEnd === gesture.originalEnd)) return;
+    if (!gesture.started || (!gesture.insertTargetId && gesture.nextStart === gesture.originalStart && gesture.nextEnd === gesture.originalEnd)) return;
     selectedClipId = gesture.clipId;
     suppressClipClickId = gesture.clipId;
     window.setTimeout(() => { if (suppressClipClickId === gesture.clipId) suppressClipClickId = null; }, 0);
-    const operation = gesture.edge === 'move'
-      ? { op: 'move_clip', clip_id: gesture.clipId, start_frame: gesture.nextStart }
+    const operation = gesture.edge === 'move' && gesture.insertTargetId
+      ? { op: 'insert_clip', clip_id: gesture.clipId, target_clip_id: gesture.insertTargetId, position: gesture.insertPosition }
+      : gesture.edge === 'move'
+        ? { op: 'move_clip', clip_id: gesture.clipId, start_frame: gesture.nextStart }
       : { op: 'trim_clip', clip_id: gesture.clipId, start_frame: gesture.nextStart, end_frame: gesture.nextEnd };
     applyClipOperation(operation);
   });

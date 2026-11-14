@@ -321,7 +321,7 @@ with SessionLocal() as db:
         page.mouse.down()
         page.mouse.move(drag_box["x"]+272.24,drag_box["y"]+15)
         page.mouse.up()
-        expect(page.locator("#videoProjectStatus")).to_contain_text("Edycja odrzucona")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Wstawianie zablokowane")
         assert page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["revision"]==collision_revision
         left_trim=page.locator('[data-clip-id="ui-second"]')
         left_trim.click()
@@ -658,6 +658,78 @@ with SessionLocal() as db:
         assert len(operation_requests)==keyboard_request_count
         page.evaluate("switchView('video')")
         expect(page.locator("#videoProjectStatus")).to_contain_text("załadowany")
+        insert_document={"schema_version":1,"canvas":{"width":1080,"height":1920,"fps_num":30000,"fps_den":1001},
+            "tracks":[{"id":"insert-video","type":"VIDEO","clips":[
+                {"id":"insert-a","asset_id":video_fixture["asset_id"],"start_frame":0,"duration_frames":30,"source_in_us":0,"source_out_us":1001000},
+                {"id":"insert-b","asset_id":video_fixture["asset_id"],"start_frame":60,"duration_frames":30,"source_in_us":1001000,"source_out_us":2002000},
+                {"id":"insert-c","asset_id":video_fixture["asset_id"],"start_frame":120,"duration_frames":30,"source_in_us":2002000,"source_out_us":3003000},
+            ]},{"id":"insert-audio","type":"AUDIO"},{"id":"insert-captions","type":"CAPTION"}]}
+        insert_response=page.request.post(BASE+"/api/video/projects",data={"profile_id":video_fixture["profile_id"],
+            "content_item_id":video_fixture["content_item_id"],"title":"Video insert smoke","document":insert_document})
+        assert insert_response.ok,insert_response.text()
+        insert_project=insert_response.json()
+        page.locator("#videoProjectId").fill(str(insert_project["id"]))
+        page.locator("#videoProjectOpenForm button[type='submit']").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Projekt")
+        def drag_video_clip_to_start(clip_id, desired_start):
+            clip=page.locator(f'[data-clip-id="{clip_id}"]')
+            bounds=clip.bounding_box()
+            start=int(clip.get_attribute("data-frame-start"))
+            duration=int(clip.get_attribute("data-frame-end"))-start
+            pixel_per_frame=bounds["width"]/duration
+            page.mouse.move(bounds["x"]+bounds["width"]/2,bounds["y"]+15)
+            page.mouse.down()
+            page.mouse.move(bounds["x"]+bounds["width"]/2+(desired_start-start)*pixel_per_frame,bounds["y"]+15)
+        before_count=len(operation_requests)
+        drag_video_clip_to_start("insert-a",45)
+        expect(page.locator(".video-insert-guide")).to_be_visible()
+        page.mouse.up()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Klip wstawiony")
+        assert len(operation_requests)==before_count+1
+        assert operation_requests[-1]["operation"]=={"op":"insert_clip","clip_id":"insert-a","target_clip_id":"insert-b","position":"before"}
+        inserted=page.request.get(BASE+f"/api/video/projects/{insert_project['id']}").json()
+        assert {clip["id"]:clip["start_frame"] for clip in inserted["document"]["tracks"][0]["clips"]}=={"insert-a":30,"insert-b":60,"insert-c":120}
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana")
+        page.locator("#videoRedo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana ponowiona")
+        drag_video_clip_to_start("insert-a",135)
+        expect(page.locator(".video-insert-guide")).to_be_visible()
+        page.mouse.up()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Klip wstawiony")
+        assert operation_requests[-1]["operation"]=={"op":"insert_clip","clip_id":"insert-a","target_clip_id":"insert-c","position":"after"},operation_requests[-1]
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana")
+        before_count=len(operation_requests)
+        drag_video_clip_to_start("insert-a",45)
+        expect(page.locator(".video-insert-guide")).to_be_visible()
+        page.keyboard.press("Escape")
+        page.mouse.up()
+        assert len(operation_requests)==before_count
+        drag_video_clip_to_start("insert-a",180)
+        page.mouse.up()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Pozycja klipu zmieniona")
+        assert operation_requests[-1]["operation"]=={"op":"move_clip","clip_id":"insert-a","start_frame":180}
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana")
+        blocked_document=page.request.get(BASE+f"/api/video/projects/{insert_project['id']}").json()["document"]
+        blocked_document["tracks"][1]["clips"]=[{"id":"insert-audio-item","asset_id":video_fixture["asset_id"],
+            "start_frame":0,"duration_frames":30,"source_in_us":0,"source_out_us":1001000}]
+        blocked_document["tracks"][2]["captions"]=[{"id":"insert-caption-item","start_frame":0,"end_frame":30,"text":"Sync"}]
+        current_insert=page.request.get(BASE+f"/api/video/projects/{insert_project['id']}").json()
+        updated_insert=page.request.put(BASE+f"/api/video/projects/{insert_project['id']}",data={"revision":current_insert["revision"],
+            "title":current_insert["title"],"document":blocked_document})
+        assert updated_insert.ok,updated_insert.text()
+        page.locator("#videoProjectId").fill(str(insert_project["id"]))
+        page.locator("#videoProjectOpenForm button[type='submit']").click()
+        revision_before_blocked_insert=page.request.get(BASE+f"/api/video/projects/{insert_project['id']}").json()["revision"]
+        drag_video_clip_to_start("insert-a",45)
+        page.mouse.up()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Wstawianie zablokowane")
+        assert page.request.get(BASE+f"/api/video/projects/{insert_project['id']}").json()["revision"]==revision_before_blocked_insert
+        page.locator("#videoProjectId").fill(str(video_project["id"]))
+        page.locator("#videoProjectOpenForm button[type='submit']").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Projekt")
         if os.getenv("VIDEO_STUDIO_ONLY") == "1":
             mobile=browser.new_page(viewport={"width":390,"height":844})
             mobile.add_init_script("localStorage.setItem('contentos.ui.developer','1')")

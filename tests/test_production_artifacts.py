@@ -359,6 +359,97 @@ def test_video_project_timeline_operations_undo_redo_preserve_ids_and_monotonic_
     assert video_projects.history_status(db,ctx,project.id)['can_redo'] is False
 
 
+@pytest.mark.parametrize(('clip_id','target_clip_id','position','expected'),[
+    ('d','b','before',{'a':0,'d':50,'b':80,'c':130}),
+    ('a','c','after',{'b':20,'c':70,'a':100,'d':150}),
+    ('b','c','after',{'a':0,'c':70,'b':100,'d':150}),
+])
+def test_video_project_insert_clip_reorders_same_track_and_is_one_undoable_change(
+        setup,clip_id,target_clip_id,position,expected):
+    db,_,ctx=setup
+    asset=video_asset(db)
+    document=video_projects.TimelineDocument.model_validate({'tracks':[{'id':'v1','type':'VIDEO','clips':[
+        {'id':name,'asset_id':asset.id,'start_frame':start,'duration_frames':30,
+         'source_in_us':100000,'source_out_us':1100000}
+        for name,start in [('a',0),('b',50),('c',100),('d',150)]
+    ]},{'id':'v2','type':'VIDEO'}]})
+    project=create_video_project(db,ctx,f'insert-{clip_id}-{position}',document.model_dump(mode='json'))
+    before=json.loads(project.document_json)
+    project=video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+        revision=1,operation={'op':'insert_clip','clip_id':clip_id,'target_clip_id':target_clip_id,'position':position}))
+    assert project.revision==2
+    changed=json.loads(project.document_json)
+    clips={clip['id']:clip for track in changed['tracks'] for clip in track['clips']}
+    assert {clip_id:clips[clip_id]['start_frame'] for clip_id in expected}==expected
+    old_clips={clip['id']:clip for track in before['tracks'] for clip in track['clips']}
+    for clip_id,clip in clips.items():
+        assert (clip['asset_id'],clip['duration_frames'],clip['source_in_us'],clip['source_out_us'])==(
+            old_clips[clip_id]['asset_id'],old_clips[clip_id]['duration_frames'],
+            old_clips[clip_id]['source_in_us'],old_clips[clip_id]['source_out_us'])
+    project=video_projects.undo(db,ctx,project.id,video_projects.HistoryActionRequest(revision=2))
+    assert project.revision==3 and json.loads(project.document_json)==before
+    project=video_projects.redo(db,ctx,project.id,video_projects.HistoryActionRequest(revision=3))
+    assert project.revision==4 and json.loads(project.document_json)==changed
+
+
+def test_video_project_insert_clip_noop_and_audio_caption_material_are_rejected_atomically(setup):
+    db,_,ctx=setup
+    asset=video_asset(db)
+    base={'tracks':[{'id':'v1','type':'VIDEO','clips':[
+        {'id':'a','asset_id':asset.id,'start_frame':0,'duration_frames':30,'source_in_us':0,'source_out_us':1000000},
+        {'id':'b','asset_id':asset.id,'start_frame':30,'duration_frames':30,'source_in_us':0,'source_out_us':1000000},
+    ]},{'id':'v2','type':'VIDEO','clips':[{'id':'other','asset_id':asset.id,'start_frame':0,
+        'duration_frames':30,'source_in_us':0,'source_out_us':1000000}]},
+        {'id':'sound','type':'AUDIO'},{'id':'captions','type':'CAPTION'}]}
+    project=create_video_project(db,ctx,'insert-noop',base)
+    unchanged=video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+        revision=1,operation={'op':'insert_clip','clip_id':'a','target_clip_id':'b','position':'before'}))
+    assert unchanged.revision==1
+    assert video_projects.history_status(db,ctx,project.id)=={'project_id':project.id,'revision':1,'can_undo':False,'can_redo':False}
+    with pytest.raises(ValueError,match='same VIDEO track'):
+        video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+            revision=1,operation={'op':'insert_clip','clip_id':'a','target_clip_id':'other','position':'before'}))
+    with pytest.raises(ValueError,match='cannot target the dragged clip'):
+        video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+            revision=1,operation={'op':'insert_clip','clip_id':'a','target_clip_id':'a','position':'before'}))
+    with pytest.raises(ValueError,match='clip_id must identify exactly one clip'):
+        video_projects.execute_operation(db,ctx,project.id,video_projects.ProjectOperationRequest(
+            revision=1,operation={'op':'insert_clip','clip_id':'a','target_clip_id':'missing','position':'before'}))
+    blocked={'tracks':[base['tracks'][0],{'id':'sound','type':'AUDIO','clips':[
+        {'id':'audio','asset_id':asset.id,'start_frame':0,'duration_frames':30,'source_in_us':0,'source_out_us':1000000}]},
+        {'id':'captions','type':'CAPTION','captions':[{'id':'caption','start_frame':0,'end_frame':30,'text':'sync'}]}]}
+    blocked_project=create_video_project(db,ctx,'insert-blocked',blocked)
+    with pytest.raises(ValueError,match='AUDIO or CAPTION'):
+        video_projects.execute_operation(db,ctx,blocked_project.id,video_projects.ProjectOperationRequest(
+            revision=1,operation={'op':'insert_clip','clip_id':'a','target_clip_id':'b','position':'after'}))
+    db.expire_all()
+    assert db.get(VideoProject,project.id).revision==1
+
+
+def test_video_project_insert_clip_keeps_ntsc_frame_positions_and_checks_revision_and_role(setup):
+    db,_,ctx=setup
+    asset=video_asset(db)
+    document=video_projects.TimelineDocument.model_validate({
+        'canvas':{'width':1080,'height':1920,'fps_num':30000,'fps_den':1001},
+        'tracks':[{'id':'v1','type':'VIDEO','clips':[
+            {'id':'first','asset_id':asset.id,'start_frame':0,'duration_frames':30,'source_in_us':0,'source_out_us':1001000},
+            {'id':'middle','asset_id':asset.id,'start_frame':45,'duration_frames':30,'source_in_us':1001000,'source_out_us':2002000},
+            {'id':'last','asset_id':asset.id,'start_frame':90,'duration_frames':30,'source_in_us':2002000,'source_out_us':3003000},
+        ]},{'id':'a1','type':'AUDIO'}]})
+    project=create_video_project(db,ctx,'insert-ntsc',document.model_dump(mode='json'))
+    operation=video_projects.ProjectOperationRequest(revision=1,operation={
+        'op':'insert_clip','clip_id':'last','target_clip_id':'first','position':'before'})
+    with pytest.raises(video_projects.ProjectConflict):
+        video_projects.execute_operation(db,ctx,project.id,operation.model_copy(update={'revision':2}))
+    viewer=TenantContext(user_id='v',workspace_id='w',role='viewer')
+    with pytest.raises(TenantAccessDenied):
+        video_projects.execute_operation(db,viewer,project.id,operation)
+    moved=video_projects.execute_operation(db,ctx,project.id,operation)
+    assert moved.revision==2
+    clips={clip.id:clip for clip in video_projects.TimelineDocument.model_validate_json(moved.document_json).tracks[0].clips}
+    assert {clip_id:clip.start_frame for clip_id,clip in clips.items()}=={'last':0,'first':30,'middle':75}
+
+
 def test_video_project_history_includes_put_and_survives_session_restart(setup):
     db,factory,ctx=setup
     asset=video_asset(db)

@@ -140,6 +140,14 @@ class MoveClip(BaseModel):
     target_track_id: str | None = Field(default=None, min_length=1, max_length=120)
 
 
+class InsertClip(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    op: Literal["insert_clip"]
+    clip_id: str = Field(min_length=1, max_length=120)
+    target_clip_id: str = Field(min_length=1, max_length=120)
+    position: Literal["before", "after"]
+
+
 class DeleteClip(BaseModel):
     model_config = ConfigDict(extra="forbid")
     op: Literal["delete_clip"]
@@ -153,7 +161,7 @@ class RippleDelete(BaseModel):
 
 
 TimelineOperation = Annotated[
-    SplitClip | TrimClip | MoveClip | DeleteClip | RippleDelete,
+    SplitClip | TrimClip | MoveClip | InsertClip | DeleteClip | RippleDelete,
     Field(discriminator="op"),
 ]
 
@@ -514,6 +522,40 @@ def _apply_operation(document: TimelineDocument, operation: TimelineOperation) -
         track.clips.remove(clip)
         target.clips.append(moved)
 
+    elif isinstance(operation, InsertClip):
+        target_track, target_clip = _find_clip(document, operation.target_clip_id)
+        if clip.id == target_clip.id:
+            raise ValueError("insert_clip cannot target the dragged clip")
+        if track.type != "VIDEO" or target_track.id != track.id:
+            raise ValueError("insert_clip requires two clips on the same VIDEO track")
+        if any(candidate_track.type in {"AUDIO", "CAPTION"} and
+               (candidate_track.clips or candidate_track.captions) for candidate_track in document.tracks):
+            raise ValueError("insert_clip is blocked while AUDIO or CAPTION material exists")
+
+        duration = clip.duration_frames
+        source_start = clip.start_frame
+        original = document.model_dump(mode="python")
+        track.clips.remove(clip)
+        # Close the source vacancy on this track, preserving all gaps among peers.
+        track.clips = [
+            candidate.model_copy(update={"start_frame": candidate.start_frame - duration})
+            if candidate.start_frame > source_start else candidate
+            for candidate in track.clips
+        ]
+        # Resolve target after closing the source vacancy, then insert at its edge.
+        target_clip = next(candidate for candidate in track.clips if candidate.id == operation.target_clip_id)
+        insert_start = target_clip.start_frame if operation.position == "before" else target_clip.start_frame + target_clip.duration_frames
+        track.clips = [
+            candidate.model_copy(update={"start_frame": candidate.start_frame + duration})
+            if candidate.start_frame >= insert_start else candidate
+            for candidate in track.clips
+        ]
+        track.clips.append(clip.model_copy(update={"start_frame": insert_start}))
+        track.clips.sort(key=lambda candidate: (candidate.start_frame, candidate.id))
+        # A drop that produces the identical frame layout is a true no-op.
+        if document.model_dump(mode="python") == original:
+            return
+
     _validate_no_collisions(document)
 
 
@@ -534,6 +576,8 @@ def execute_operation(
     # skips Pydantic validation. Re-validate the complete serialized document before
     # asset checks or the revision CAS so no invalid nested model can be persisted.
     document = TimelineDocument.model_validate(document.model_dump(mode="python"))
+    if isinstance(request.operation, InsertClip) and document.model_dump(mode="json") == json.loads(row.document_json):
+        return row
     _validate_assets(db, row.profile_id, document)
     return _save_change(
         db, context, row, request.revision, row.title, document.model_dump_json(),
