@@ -104,3 +104,45 @@ def test_branch_worktree_must_not_replace_existing(tmp_path):
     expected.mkdir()
     with pytest.raises(w.WorkerError, match="exists"):
         w.make_worktree(repo, issue(), w.branch_for(issue()))
+
+
+def test_explicit_resume_preserves_worktree_and_reuses_branch(tmp_path):
+    repo = tmp_path / "Content-OS"
+    repo.mkdir()
+    worktree = tmp_path / "Content-OS-codex-issue-184"
+    worktree.mkdir()
+    record = {"status": "BLOCKED", "reason": "Codex made no file changes; no PR created",
+              "attempts": 1, "branch": w.branch_for(issue(184)), "worktree": str(worktree)}
+    state = {"issues": {"184": record}, "usage": {}}
+
+    def fake_command(args, **kwargs):
+        from subprocess import CompletedProcess
+        if args[:3] == ["git", "worktree", "list"]:
+            return CompletedProcess(args, 0, f"worktree {str(worktree).replace(chr(92), '/')}\n")
+        if args[:3] == ["git", "branch", "--show-current"]:
+            return CompletedProcess(args, 0, record["branch"] + "\n")
+        if args[:3] == ["git", "status", "--porcelain"]:
+            return CompletedProcess(args, 0, "")
+        return CompletedProcess(args, 0, "")
+
+    with patch.object(w, "command", side_effect=fake_command), \
+         patch.object(w, "check_open_overlap", return_value=[]), \
+         patch.object(w, "codex_call"), \
+         patch.object(w, "validated_changes"), \
+         patch.object(w, "local_check"), \
+         patch.object(w, "push_and_pr", return_value="https://example.com/pr"), \
+         patch.object(w, "make_worktree", side_effect=AssertionError("duplicate")):
+        output = w.resume_blocked(repo, state, issue(184), repo / "logs", 300)
+    assert "WAITING_CI" in output
+    assert record["attempts"] == 2
+    assert record["pr"] == "https://example.com/pr"
+
+
+def test_resume_refuses_unapproved_or_unclean_state(tmp_path):
+    repo = tmp_path / "Content-OS"
+    repo.mkdir()
+    state = {"issues": {"184": {
+        "status": "BLOCKED", "reason": "Invalid credentials", "attempts": 1,
+        "branch": w.branch_for(issue(184)), "worktree": str(repo)}}, "usage": {}}
+    with pytest.raises(w.WorkerError, match="not safe"):
+        w.resume_blocked(repo, state, issue(184), repo, 300)
