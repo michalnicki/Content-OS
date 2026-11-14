@@ -592,20 +592,16 @@
     } else if (key === 's') {
       event.preventDefault();
       let target = selection && splitFrameFor(selection) !== null ? selection : null;
-      if (selection && !target) {
-        setStatus('Ustaw głowicę ściśle wewnątrz zaznaczonego klipu.', 'notice');
-        return;
-      }
-      if (!selection) {
+      if (!target) {
         const candidates = window.VideoStudioTimeline.clipsAtFrame(project.document.tracks, playheadFrame);
         if (candidates.length === 1) target = candidates[0];
         else if (candidates.length > 1) {
-          setStatus('Wybierz klip do podziału — pod głowicą jest kilka klipów.', 'notice');
+          setStatus('Wybierz konkretny klip pod głowicą — jest tam kilka klipów.', 'notice');
           return;
         }
       }
       if (!target) {
-        setStatus('Pod głowicą nie ma klipu do podziału.', 'notice');
+        setStatus('Pod głowicą nie ma klipu do podziału. Ustaw ją ściśle wewnątrz klipu.', 'notice');
         return;
       }
       selectedClipId = target.clip.id;

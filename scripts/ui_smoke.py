@@ -334,9 +334,11 @@ with SessionLocal() as db:
         expect(page.locator("#videoProjectStatus")).to_contain_text("Klip przycięty")
         assert operation_requests[-1]["operation"]=={"op":"trim_clip","clip_id":"ui-second","start_frame":92,"end_frame":120}
         page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana cofnięta")
         expect(page.locator('[data-clip-id="ui-second"]')).to_be_visible()
         right_trim=page.locator('[data-clip-id="ui-third"]')
         right_trim.click()
+        expect(right_trim).to_have_attribute("aria-pressed","true")
         right_trim=page.locator('[data-clip-id="ui-third"]')
         trim_box=right_trim.bounding_box()
         page.mouse.move(trim_box["x"]+trim_box["width"]-4,trim_box["y"]+15)
@@ -405,6 +407,10 @@ with SessionLocal() as db:
         for _ in range(30): page.keyboard.press("ArrowRight")
         assert ruler.get_attribute("aria-valuenow")=="30"
         assert page.locator("#videoSplitClip").is_disabled()
+        boundary_split_count=len(operation_requests)
+        page.keyboard.press("s")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("do pod")
+        assert len(operation_requests)==boundary_split_count
         for _ in range(15): page.keyboard.press("ArrowLeft")
         assert ruler.get_attribute("aria-valuenow")=="15"
         expect(page.locator("#videoSplitClip")).to_be_enabled()
@@ -426,11 +432,53 @@ with SessionLocal() as db:
         for _ in range(15): page.keyboard.press("ArrowRight")
         ambiguous_count=len(operation_requests)
         page.keyboard.press("s")
-        expect(page.locator("#videoProjectStatus")).to_contain_text("Wybierz klip do podziału")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Wybierz konkretny klip pod głowicą")
+        assert len(operation_requests)==ambiguous_count
+        page.locator('[data-clip-id="ui-third"]').click()
+        page.keyboard.press("s")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Wybierz konkretny klip pod głowicą")
         assert len(operation_requests)==ambiguous_count
         page.locator('[data-clip-id="ui-first"]').click()
+        ruler=page.locator(".video-timeline-ruler")
+        ruler.focus()
+        page.keyboard.press("Home")
+        for _ in range(5): page.keyboard.press("ArrowRight")
+        selected_split_count=len(operation_requests)
+        page.keyboard.press("s")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Klip podzielony")
+        assert len(operation_requests)==selected_split_count+1
+        assert operation_requests[-1]["operation"]["clip_id"]=="ui-first" and operation_requests[-1]["operation"]["split_frame"]==5
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana cofnięta")
+        before_stale_selection_split=page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()
+        ruler=page.locator(".video-timeline-ruler")
+        ruler.focus()
+        page.keyboard.press("Home")
+        for _ in range(160): page.keyboard.press("ArrowRight")
+        stale_selection_split_count=len(operation_requests)
+        page.keyboard.press("s")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Klip podzielony")
+        assert len(operation_requests)==stale_selection_split_count+1
+        assert operation_requests[-1]["operation"]["clip_id"]=="ui-third" and operation_requests[-1]["operation"]["split_frame"]==160
+        after_stale_selection_split=page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()
+        split_third_id=operation_requests[-1]["operation"]["new_clip_id"]
+        split_third_clips=[clip for track in after_stale_selection_split["document"]["tracks"] for clip in track.get("clips",[]) if clip["id"] in {"ui-third",split_third_id}]
+        assert sorted((clip["id"],clip["start_frame"],clip["duration_frames"]) for clip in split_third_clips)==sorted([("ui-third",150,10),(split_third_id,160,20)])
+        assert next(clip for track in after_stale_selection_split["document"]["tracks"] for clip in track.get("clips",[]) if clip["id"]=="ui-first")["duration_frames"]==30
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana cofnięta")
+        assert page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["document"]==before_stale_selection_split["document"]
+        page.locator("#videoRedo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana ponowiona")
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana cofnięta")
+        ruler=page.locator(".video-timeline-ruler")
+        ruler.focus()
+        page.keyboard.press("Home")
+        for _ in range(15): page.keyboard.press("ArrowRight")
         for _ in range(15): page.keyboard.press("ArrowLeft")
         for _ in range(15): page.keyboard.press("ArrowRight")
+        page.locator('[data-clip-id="ui-first"]').click()
         expect(page.locator("#videoSplitClip")).to_be_enabled()
         page.screenshot(path="artifacts/video-studio-1440.png",full_page=True)
         page.locator("#videoSplitClip").click()
@@ -470,7 +518,12 @@ with SessionLocal() as db:
         expect(page.locator('[data-clip-id="ui-second"]')).to_be_visible()
         page.locator("#videoRedo").click()
         page.locator("#videoUndo").click()
-        page.locator(f'[data-clip-id="{split_new_clip_id}"]').click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana cofnięta")
+        ripple_probe=page.locator(f'[data-clip-id="{split_new_clip_id}"]')
+        if ripple_probe.get_attribute("aria-pressed")!="true":
+            ripple_probe.click()
+        expect(ripple_probe).to_have_attribute("aria-pressed","true")
+        expect(page.locator("#videoRippleDeleteClip")).to_be_visible()
         revision_before_rejected_ripple=page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["revision"]
         page.once("dialog",lambda dialog:dialog.accept())
         page.locator("#videoRippleDeleteClip").click()
@@ -501,16 +554,24 @@ with SessionLocal() as db:
         assert page.locator(".video-timeline-ruler").get_attribute("aria-valuenow")=="15"
         keyboard_request_count=len(operation_requests)
         page.keyboard.press("s")
-        assert len(operation_requests)==keyboard_request_count
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Klip podzielony")
+        assert len(operation_requests)==keyboard_request_count+1
+        assert operation_requests[-1]["operation"]["clip_id"]=="ui-audio-overlap" and operation_requests[-1]["operation"]["split_frame"]==15
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana cofnięta")
+        page.keyboard.press("Escape")
+        keyboard_request_count=len(operation_requests)
+        page.locator(".video-timeline-ruler").focus()
         for _ in range(15): page.keyboard.press("ArrowRight")
         assert page.locator(".video-timeline-ruler").get_attribute("aria-valuenow")=="30"
         page.keyboard.press("s")
         assert len(operation_requests)==keyboard_request_count
         for _ in range(14): page.keyboard.press("ArrowLeft")
         assert page.locator(".video-timeline-ruler").get_attribute("aria-valuenow")=="16"
+        page.locator(f'[data-clip-id="{split_new_clip_id}"]').click()
         page.keyboard.press("s")
         expect(page.locator("#videoProjectStatus")).to_contain_text("Klip podzielony")
-        assert operation_requests[-1]["operation"]["op"]=="split_clip" and operation_requests[-1]["operation"]["split_frame"]==16
+        assert operation_requests[-1]["operation"]["op"]=="split_clip" and operation_requests[-1]["operation"]["clip_id"]==split_new_clip_id and operation_requests[-1]["operation"]["split_frame"]==16
         keyboard_split_id=operation_requests[-1]["operation"]["new_clip_id"]
         assert any(clip["id"]==keyboard_split_id for track in page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["document"]["tracks"] for clip in track.get("clips",[]))
         page.keyboard.press("Control+z")
@@ -551,7 +612,7 @@ with SessionLocal() as db:
         page.keyboard.press("Home")
         keyboard_request_count=len(operation_requests)
         page.keyboard.press("s")
-        expect(page.locator("#videoProjectStatus")).to_contain_text("nie ma klipu do podziału")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("do pod")
         page.keyboard.press("Delete")
         page.keyboard.press("Shift+Delete")
         assert len(operation_requests)==keyboard_request_count

@@ -438,6 +438,17 @@ new operations, insert/reorder behavior, Rolling Edit, trim snapping or unrelate
 are authorized. This does not change Rolling Autonomy priorities or authorize a later
 Video Studio checkpoint.
 
+## Approved exception: Video Studio Checkpoint 3B3.1
+
+On 2026-11-14, after explicit execution authorization, the Platform & Engineering
+Owner approved this bounded **OUTSIDE CURRENT MILESTONE** hotfix. It covers only `S`
+shortcut target resolution: prefer a selected VIDEO/AUDIO clip containing the playhead;
+otherwise split the sole eligible clip under the playhead even when a different clip is
+selected; when multiple clips qualify, require a concrete selection; and report the
+empty/boundary case. It uses the existing `split_clip` operation and does not change
+magnetic snapping, trimming, other shortcuts, or backend operations. This does not
+change Rolling Autonomy priorities or authorize a later Video Studio checkpoint.
+
 ## Decision summary
 
 **Previous milestone is closed. Rolling Autonomy / Content Orchestration is active now.**
