@@ -146,3 +146,53 @@ def test_resume_refuses_unapproved_or_unclean_state(tmp_path):
         "branch": w.branch_for(issue(184)), "worktree": str(repo)}}, "usage": {}}
     with pytest.raises(w.WorkerError, match="not safe"):
         w.resume_blocked(repo, state, issue(184), repo, 300)
+
+
+def test_finalize_existing_staged_checkpoint_without_model_call(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    worktree = tmp_path / "worktree"
+    worktree.mkdir()
+    branch = w.branch_for(issue(184))
+    sha = "f" * 40
+    item = {"status": "BLOCKED",
+            "reason": "C:\\Program Files\\Git\\bin\\bash.exe scripts/codex_check.sh failed: node: command not found",
+            "attempts": 2, "branch": branch, "worktree": str(worktree)}
+    state = {"issues": {"184": item}, "usage": {w.today(): 2}}
+
+    def fake_command(args, **kwargs):
+        from subprocess import CompletedProcess
+        if args[:3] == ["git", "worktree", "list"]:
+            out = f"worktree {str(worktree).replace(chr(92), '/')}\n"
+        elif args[:3] == ["git", "branch", "--show-current"]:
+            out = branch + "\n"
+        elif args[:3] == ["git", "rev-parse", "HEAD"]:
+            out = sha + "\n"
+        elif args[:3] == ["git", "rev-parse", "origin/dev"]:
+            out = sha + "\n"
+        elif args[:3] == ["git", "ls-remote", "--heads"]:
+            out = f"{sha}\trefs/heads/{branch}\n"
+        elif args[:3] == ["git", "diff", "--cached"]:
+            out = "docs/LOCAL_ROLLING_AUTONOMY_ACCEPTANCE_CHECKLIST.md\n"
+        else:
+            out = ""
+        return CompletedProcess(args, 0, out)
+
+    with patch.object(w, "command", side_effect=fake_command), \
+         patch.object(w, "check_open_overlap", return_value=[]), \
+         patch.object(w, "validated_changes"), \
+         patch.object(w, "local_check"), \
+         patch.object(w, "push_and_pr", return_value="https://example.com/pr"), \
+         patch.object(w, "codex_call", side_effect=AssertionError("must not run Codex")):
+        result = w.finalize_blocked(repo, state, issue(184))
+    assert "WAITING_CI" in result
+    assert item["attempts"] == 2
+    assert state["usage"][w.today()] == 2
+    assert item["pr"] == "https://example.com/pr"
+
+
+def test_finalize_rejects_other_blocker_without_mutating(tmp_path):
+    state = {"issues": {"184": {"status": "BLOCKED", "reason": "arbitrary failure"}}, "usage": {}}
+    with pytest.raises(w.WorkerError, match="known local validation"):
+        w.finalize_blocked(tmp_path, state, issue(184))
+    assert state["issues"]["184"]["status"] == "BLOCKED"
