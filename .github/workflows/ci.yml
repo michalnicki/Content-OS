@@ -2,7 +2,7 @@ name: Content OS CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
   workflow_dispatch:
 
@@ -19,6 +19,9 @@ jobs:
       CONTENT_OS_AUTONOMY_ENABLED: "false"
       CONTENT_OS_AUTOPUBLISH_ENABLED: "false"
       PYTHONPATH: "."
+      CONTENT_OS_FAKE_USER_ID: default_user
+      CONTENT_OS_FAKE_WORKSPACE_ID: default_workspace
+      CONTENT_OS_FAKE_PROVIDER_ENABLED: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,7 +31,8 @@ jobs:
       - name: Install
         run: |
           pip install -r requirements.txt
-          pip install pytest
+          pip install -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
       - name: Compile
         run: python -m compileall -q app
       - name: JavaScript syntax
@@ -38,10 +42,24 @@ jobs:
           node --check app/static/visuals.js
           node --check app/static/drive-library.js
           node --check app/static/quality-library.js
+          node --check app/static/first-use.js
+          node --check app/static/production.js
+          node --check app/static/identities.js
+          node --check app/static/ui-interactions.js
+          node --check app/static/command-center.js
       - name: Unit tests
         run: |
           python -m unittest discover -s tests -p "test_*.py"
           python -m pytest -q tests
+      - name: Browser UI smoke
+        run: python scripts/ui_smoke.py
+      - name: Upload UI smoke screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: content-os-ui-smoke
+          path: artifacts/
+          if-no-files-found: ignore
       - name: Import and API smoke
         run: |
           python - <<'PY'
@@ -49,9 +67,19 @@ jobs:
           from app.main import app
           with TestClient(app) as client:
               assert client.get("/api/health").status_code == 200
+              assert client.get("/api/profile-relationships").status_code == 200
+              assert client.get("/api/content-runs").status_code == 200
+              rubrics = client.get("/api/visual-intelligence/rubrics")
+              assert rubrics.status_code == 200 and len(rubrics.json()) == 3
+              assert {r["rubric_id"] for r in rubrics.json()} == {"GENERAL_PHOTO", "SOCIAL_COVER", "AD_CREATIVE"}
               profiles = client.get("/api/profiles")
               assert profiles.status_code == 200 and len(profiles.json()) >= 1
               profile_id = profiles.json()[0]["id"]
+              workspace_id = profiles.json()[0]["workspace_id"]
+              command = client.get(f"/api/workspaces/{workspace_id}/command-center")
+              assert command.status_code == 200, command.text
+              assert {"content_runs", "review", "production", "autonomy", "research", "blockers"} <= command.json().keys()
+              assert command.json()["learnings"]["items"] == []
               assert client.get(f"/api/analytics/{profile_id}").status_code == 200
               assert client.get(f"/api/calendar/{profile_id}").status_code == 200
               assert client.get(f"/api/review/{profile_id}").status_code == 200
@@ -59,5 +87,26 @@ jobs:
               detail = client.get(f"/api/sessions/{session['id']}")
               assert detail.status_code == 200
               assert len(detail.json()["jobs"]) >= 7
+              payload = {"profile_id":profile_id,"artifact_key":"ci-script","artifact_type":"SCRIPT","title":"CI production script","payload":{"text":"Record the product demonstration."}}
+              artifact = client.post("/api/production/artifacts", json=payload)
+              assert artifact.status_code == 200, artifact.text
+              artifact_id = artifact.json()["id"]
+              assert client.post("/api/production/artifacts", json=payload).json()["id"] == artifact_id
+              assert client.get(f"/api/production/artifacts/{artifact_id}").json()["history"]
+              assert client.get(f"/api/production/artifacts?profile_id={profile_id}").status_code == 200
+              assert artifact.json()["post_id"] is None
+              character = client.post("/api/identities", json={"slug":"ci-character","display_name":"CI Character","identity_type":"FICTIONAL_AI","classification":"SYNTHETIC","visual_authorization":"NOT_REQUIRED","voice_authorization":"NOT_REQUIRED","commercial_use":"ALLOWED","initial_profile_id":profile_id})
+              assert character.status_code == 200, character.text
+              identity_id = character.json()["id"]
+              assert character.json()["readiness"]["validation"] == "NOT_VALIDATED"
+              assert client.get(f"/api/identities/{identity_id}").json()["history"]
+              assert client.put(f"/api/profiles/{profile_id}/default-identity", json={"identity_profile_id":identity_id}).status_code == 200
+              payload.update(artifact_key="ci-identity-script")
+              selected = client.post("/api/production/artifacts", json=payload)
+              assert selected.status_code == 200, selected.text
+              assert selected.json()["identity_profile_id"] == identity_id
+              readiness = client.get(f"/api/identities/{identity_id}/image-readiness?profile_id={profile_id}")
+              assert readiness.status_code == 200 and readiness.json()["status"] == "BLOCKED"
+              assert readiness.json()["validation"] == "NOT_VALIDATED"
           print("Content OS smoke OK")
           PY

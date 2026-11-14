@@ -1,0 +1,64 @@
+{
+  "media_scope": "IMAGE",
+  "analysis_scope": "STILL_IMAGE",
+  "semantic_summary": "Portrait beside a food preparation table.",
+  "technical_observations": [
+    {
+      "property": "subject_focus",
+      "observation": "Soft focus; eyes and subject hierarchy remain distinguishable.",
+      "cleanliness_score": 34.0,
+      "intentionality": {
+        "status": "LIKELY_INTENTIONAL",
+        "confidence": 0.86,
+        "basis": "VISUAL",
+        "evidence": "Soft focus and warm grain form a consistent dreamy editorial aesthetic."
+      },
+      "execution_quality": 88.0,
+      "impacts": [
+        {
+          "intended_use": "EDITORIAL",
+          "effect": "POSITIVE",
+          "rationale": "Supports dreamy mood."
+        }
+      ]
+    }
+  ],
+  "artistic_intent": {
+    "status": "LIKELY_INTENTIONAL",
+    "confidence": 0.86,
+    "basis": "VISUAL",
+    "evidence": "Soft focus and warm grain form a consistent dreamy editorial aesthetic."
+  },
+  "technical_cleanliness": 34.0,
+  "artistic_execution": 88.0,
+  "artistic_coherence": 91.0,
+  "communication_effectiveness": 87.0,
+  "strengths": [
+    "Coherent dreamlike palette",
+    "Clear subject hierarchy"
+  ],
+  "issues": [],
+  "suitability": {
+    "SOCIAL_FEED": 80.0,
+    "SOCIAL_COVER": 80.0,
+    "STORY": 80.0,
+    "REEL_COVER": 80.0,
+    "AD_CREATIVE": 80.0,
+    "EDITORIAL": 94.0,
+    "LIFESTYLE": 91.0,
+    "PRODUCT_HERO": 80.0,
+    "PRODUCT_DETAIL": 25.0,
+    "CAROUSEL_OPENER": 80.0
+  },
+  "recommended_uses": [
+    "EDITORIAL",
+    "LIFESTYLE"
+  ],
+  "avoid_for": [
+    "PRODUCT_DETAIL"
+  ],
+  "rationale": "Deliberate-looking softness supports editorial mood; unsuitable for product texture detail.",
+  "crop_notes": "Leave room above the subject.",
+  "hard_failures": [],
+  "identity_validation": "NOT_VALIDATED"
+}

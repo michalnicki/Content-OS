@@ -14,6 +14,7 @@
 ## V0.5 — intelligence
 - [x] local OpenAI-compatible planner adapter
 - [x] Vision ingest / AI Quality
+- [x] Visual Intelligence v2 foundation (versioned rubrics, durable artistic/contextual evaluation, Library evidence; real-model/large-library calibration pending)
 - [x] semantic embeddings
 - [x] Media Intelligence ranking and diversity
 - [x] Strategy Engine
@@ -40,13 +41,33 @@
 - [x] database migration framework
 
 ## V1
+- [x] Slice F multi-profile orchestration foundation (existing pipeline grouping, directional permissions, calendar/reuse evidence; real workload/materialization acceptance pending)
 - [ ] proven multi-profile autonomous publishing
 - [ ] analytics recommendations / closed feedback loop
 - [ ] Telegram mobile pilot
 - [ ] PostgreSQL migration when needed
 - [x] storage retention + optional generated-master Drive archive foundation
 - [ ] optional desktop wrapper
+- [x] Production Artifacts / Production Board foundation (Slice E; scripts, lifecycle, Asset reconnection, QA/Review handoff)
+- [x] E2 Identity Foundation / Character Library (IdentityProfile, consent, references, profile availability/defaults, artifact/run selection; E3 execution follows)
+- [x] E3 fixed identity-controlled still execution contract (production action, LoRA/reference mapping, QA/Review, restart/provenance; real GPU/identity quality acceptance pending)
+- [ ] authorized voice profiles / voice cloning adapters
+- [ ] talking-avatar generation -> QA -> Review
+- [ ] driving-video character replacement -> QA -> Review
 
+
+## Active milestone — 2026-11-10
+
+**Rolling Autonomy / Content Orchestration is ACTIVE.**
+
+Slice G Command Center v1 now uses persisted orchestration state and existing Content Run
+APIs. See `docs/COMMAND_CENTER_V1.md` for the separate 15-point acceptance matrix. Real
+workstation/model-quality, large-Library, multi-profile workload and downstream provider
+acceptance remain open; implementation presence is not whole-milestone production acceptance.
+
+Core Daily Workflow v1 is acceptance-closed and now maintenance-only unless a regression blocks the active milestone.
+
+Current scope, architecture decisions and implementation order live in `docs/CURRENT_MILESTONE.md`. Read it before selecting new work.
 
 ## Canonical implementation order
 

@@ -33,9 +33,30 @@ def _register_file(db:Session,job:PipelineJob,slot_id:int,info:dict,root:Path)->
     ))
     if not asset:
         media_type="video" if path.suffix.lower() in {".mp4",".mov",".webm",".m4v"} else "image"
+        slot=db.get(EditorialSlot,slot_id)
+        theme=str(slot.theme or "") if slot else ""
+        fmt=str(slot.format or "") if slot else ""
+        objective=str(slot.objective or "") if slot else ""
+        baseline_tags=[x for x in [theme,fmt,objective] if x]
+        metadata={
+            "generated_metadata_version":1,
+            "generation":{
+                "source":"comfyui",
+                "session_id":job.session_id,
+                "job_id":job.id,
+                "slot_id":slot_id,
+            },
+            "vision":{
+                "subject":theme or "Generated media",
+                "tags":baseline_tags,
+                "issues":[],
+                "suggested_formats":[fmt] if fmt else [],
+            },
+        }
         asset=Asset(
             profile_id=job.profile_id,source="comfyui",path=str(path),
-            filename=path.name,media_type=media_type,content_hash=digest
+            filename=path.name,media_type=media_type,content_hash=digest,
+            tags=json.dumps(metadata,ensure_ascii=False)
         )
         db.add(asset);db.flush()
     link=db.scalar(select(SlotAsset).where(

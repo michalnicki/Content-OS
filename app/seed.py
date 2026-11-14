@@ -4,6 +4,8 @@ import os
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from .models import Profile, ProfilePolicy, Post
+from .preview_fixtures import seed_preview_fixtures
+from .services.tenancy import DEFAULT_WORKSPACE_ID, ensure_default_tenant
 
 PROFILE_DATA = [
     dict(
@@ -30,40 +32,46 @@ PROFILE_DATA = [
 
 PROFILE_POLICIES = {
     "michal": dict(
-        primary_platform="instagram",
+        primary_platform="",
         allowed_formats_json=json.dumps(["photo","carousel","reel"]),
         generation_mode="existing_media",
         region="PL", language="pl", timezone="Europe/Warsaw",
+        operator_timezone="Europe/Warsaw", audience_timezone="Europe/Warsaw",
         autonomy_enabled=True, analytics_enabled=True, publishing_enabled=False, daily_post_cap=3
     ),
     "modelka": dict(
-        primary_platform="instagram",
-        allowed_formats_json=json.dumps(["photo","carousel"]),
+        primary_platform="",
+        allowed_formats_json=json.dumps(["photo","carousel","reel"]),
         generation_mode="fixed_comfy_workflow",
-        region="PL", language="pl", timezone="Europe/Warsaw",
+        region="US", language="en", timezone="America/New_York",
+        operator_timezone="Europe/Warsaw", audience_timezone="America/New_York",
         autonomy_enabled=True, analytics_enabled=True, publishing_enabled=False, daily_post_cap=3
     ),
     "kulinarny": dict(
-        primary_platform="instagram",
+        primary_platform="",
         allowed_formats_json=json.dumps(["photo","carousel","reel"]),
         generation_mode="existing_media",
         region="PL", language="pl", timezone="Europe/Warsaw",
+        operator_timezone="Europe/Warsaw", audience_timezone="Europe/Warsaw",
         autonomy_enabled=False, analytics_enabled=True, publishing_enabled=True, daily_post_cap=3
     ),
     "publicystyka": dict(
-        primary_platform="instagram",
+        primary_platform="",
         allowed_formats_json=json.dumps(["photo","carousel"]),
         generation_mode="existing_media",
         region="PL", language="pl", timezone="Europe/Warsaw",
+        operator_timezone="Europe/Warsaw", audience_timezone="Europe/Warsaw",
         autonomy_enabled=False, analytics_enabled=True, publishing_enabled=False, daily_post_cap=3
     ),
 }
 
 def seed(db: Session):
+    ensure_default_tenant(db)
+    db.commit()
     existing = set(db.scalars(select(Profile.id)).all())
     for data in PROFILE_DATA:
         if data["id"] not in existing:
-            db.add(Profile(**data))
+            db.add(Profile(workspace_id=DEFAULT_WORKSPACE_ID, **data))
     db.commit()
 
     for profile_id, policy in PROFILE_POLICIES.items():
@@ -80,3 +88,6 @@ def seed(db: Session):
             Post(profile_id="kulinarny", title="Makaron", format="carousel", category="recipe", caption="Testowy wpis kulinarny.", platforms=json.dumps(["facebook"]), status="WAITING_FOR_HUMAN", publish_at=now + timedelta(days=3)),
         ])
         db.commit()
+
+    # This is independently gated from the legacy local demo switch and is safe for Render.
+    seed_preview_fixtures(db)

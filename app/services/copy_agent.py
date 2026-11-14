@@ -5,7 +5,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Asset, EditorialSlot, Profile, ResearchSignal, ReviewOption
+from ..models import Asset, EditorialSlot, Profile, ProfilePolicy, ResearchSignal, ReviewOption
 
 def _cfg():
     return {
@@ -13,11 +13,11 @@ def _cfg():
         "model":os.getenv("CONTENT_OS_PLANNER_MODEL","").strip(),
     }
 
-def _asset_context(db:Session,ids:list[int])->list[dict]:
+def _asset_context(db:Session,ids:list[int],profile_id:str)->list[dict]:
     out=[]
     for aid in ids:
         asset=db.get(Asset,aid)
-        if not asset:
+        if not asset or asset.profile_id!=profile_id:
             continue
         try:
             data=json.loads(asset.tags or "{}")
@@ -41,7 +41,7 @@ def _research_context(db:Session,slot:EditorialSlot)->list[dict]:
     out=[]
     for rid in ids[:10]:
         row=db.get(ResearchSignal,rid)
-        if not row:
+        if not row or row.profile_id!=slot.profile_id:
             continue
         out.append({
             "id":row.id,
@@ -62,6 +62,7 @@ def write_slot_copy(db:Session,slot:EditorialSlot)->dict:
     if not cfg["model"]:
         raise RuntimeError("Ustaw CONTENT_OS_PLANNER_MODEL na lokalny model do planowania/copy")
     profile=db.get(Profile,slot.profile_id)
+    policy=db.get(ProfilePolicy,slot.profile_id)
     options=db.scalars(select(ReviewOption).where(
         ReviewOption.slot_id==slot.id,
         ReviewOption.status=="COPY_PENDING"
@@ -74,23 +75,26 @@ def write_slot_copy(db:Session,slot:EditorialSlot)->dict:
         payload.append({
             "option_id":option.id,
             "option_no":option.option_no,
-            "assets":_asset_context(db,ids),
+            "assets":_asset_context(db,ids,slot.profile_id),
         })
     system=(
         "You are Copy Agent in Content OS. Return ONLY JSON. Write natural social copy for the profile. "
         "Use the actual media descriptions, Creative Planner brief and supplied research evidence. Treat research evidence as context, not as a requirement to mention a trend explicitly. Never invent locations, clients, events, metrics or facts. "
-        "Avoid generic influencer language and forced CTA. Each option may receive slightly different copy if its media differs."
+        "Write in the profile language supplied in the payload. Avoid generic influencer language and forced CTA. Each option may receive slightly different copy if its media differs."
     )
     user={
         "profile":{
             "id":profile.id if profile else slot.profile_id,
             "description":profile.description if profile else "",
             "tone_prompt":profile.tone_prompt if profile else "",
+            "language":policy.language if policy else "pl",
+            "region":policy.region if policy else "PL",
         },
         "slot":{
             "theme":slot.theme,
             "objective":slot.objective,
             "format":slot.format,
+            "content_tier":slot.content_tier,
             "scheduled_for":slot.scheduled_for.isoformat(),
             "rationale":slot.rationale,
             "creative_brief":json.loads(slot.creative_brief_json or "{}"),
@@ -103,6 +107,8 @@ def write_slot_copy(db:Session,slot:EditorialSlot)->dict:
             ]
         },
     }
+    from . import multi_profile
+    user['target_brand']=multi_profile.brand_context(db,slot.profile_id)
     r=httpx.post(
         cfg["base_url"]+"/chat/completions",
         json={

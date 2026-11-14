@@ -27,7 +27,11 @@ if not exist ".git" (
   exit /b 1
 )
 
-for /f "delims=" %%i in ('git status --porcelain') do set "DIRTY=1"
+git diff --quiet
+if %ERRORLEVEL% NEQ 0 set "DIRTY=1"
+git diff --cached --quiet
+if %ERRORLEVEL% NEQ 0 set "DIRTY=1"
+
 if defined DIRTY (
   echo [BLAD] Masz lokalne zmiany w plikach sledzonych przez Git.
   echo Aktualizacja zostala zatrzymana, zeby niczego nie nadpisac.
@@ -38,8 +42,30 @@ if defined DIRTY (
   exit /b 1
 )
 
+set "BRANCH=dev"
+for /f "delims=" %%B in ('git branch --show-current') do set "CURRENT_BRANCH=%%B"
+if /I not "%CURRENT_BRANCH%"=="%BRANCH%" (
+  echo [BLAD] Updater dziala tylko na branchu %BRANCH%.
+  echo Aktualny branch: %CURRENT_BRANCH%
+  echo.
+  pause
+  exit /b 1
+)
+
 echo Pobieram najnowsza wersje z GitHub...
-git pull --ff-only
+git fetch origin %BRANCH%
+if %ERRORLEVEL% NEQ 0 goto :error
+
+git merge-base --is-ancestor HEAD origin/%BRANCH%
+if %ERRORLEVEL% NEQ 0 (
+  echo [BLAD] Lokalny branch nie jest prostym przodkiem origin/%BRANCH%.
+  echo Wymagane jest reczne sprawdzenie rozjazdu Git.
+  echo.
+  pause
+  exit /b 1
+)
+
+git pull --ff-only origin %BRANCH%
 if %ERRORLEVEL% NEQ 0 goto :error
 
 if not exist ".venv\Scripts\python.exe" (

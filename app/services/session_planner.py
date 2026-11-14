@@ -1,5 +1,6 @@
 from __future__ import annotations
 import json
+import os
 from datetime import datetime, timedelta, time
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -130,9 +131,10 @@ def _pick_theme(themes:list[dict], lane:str, index:int)->dict:
     return pool[index%len(pool)]
 
 def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)->dict:
-    strategy=build_strategy(db,session.profile_id,horizon_days)
+    request=json.loads(session.context_json or "{}") if session.kind=="content_run" else {}
+    strategy=json.loads(session.plan_json or "{}").get("strategy") or build_strategy(db,session.profile_id,horizon_days)
     policy=profile_policy.get(db,session.profile_id)
-    timezone_name=policy.timezone if policy else None
+    timezone_name=(policy.audience_timezone or policy.timezone) if policy else None
     start=(local_now(timezone_name)+timedelta(days=1)).replace(minute=0,second=0,microsecond=0)
     existing=db.scalars(select(EditorialSlot).where(
         EditorialSlot.profile_id==session.profile_id,
@@ -140,22 +142,46 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
         EditorialSlot.scheduled_for>=start,
         EditorialSlot.status.notin_(["REVIEW_REJECTED","ERROR","CANCELLED"])
     ).order_by(EditorialSlot.scheduled_for.desc()).limit(1)).first()
-    if existing and existing.scheduled_for>=start:
+    if request.get("start_date"):
+        start=datetime.fromisoformat(request["start_date"])
+    if request:
+        from . import multi_profile
+        _,coordination,_=multi_profile.evidence(db,session)
+        if coordination:start=datetime.fromisoformat(coordination['start_date'])
+    if not request and existing and existing.scheduled_for>=start:
         start=(existing.scheduled_for+timedelta(days=1)).replace(hour=0,minute=0,second=0,microsecond=0)
     end=start+timedelta(days=horizon_days)
     events=_event_map(db,session.profile_id,start,end)
     allowed=profile_policy.allowed_formats(db,session.profile_id)
     daily_cap=max(1,int(policy.daily_post_cap if policy else 3))
-    target=min(int(strategy["frequency"]["target_posts"]),horizon_days*daily_cap)
+    target=min(int(request.get("target_count") or strategy["frequency"]["target_posts"]),horizon_days*daily_cap)
     lanes=_lane_sequence(strategy["allocation"],target)
-    formats=_format_sequence(strategy,target,allowed)
-    platform=(policy.primary_platform if policy else "instagram")
+    platform=profile_policy.effective_primary_platform(db,session.profile_id)
+    if not platform:
+        platform="unassigned"
     generation_mode=(policy.generation_mode if policy else "existing_media")
+    production_allowed=list(allowed)
+    if generation_mode=="fixed_comfy_workflow" and "reel" in production_allowed:
+        reel_enabled=os.getenv("CONTENT_OS_AI_CREATOR_REEL_PIPELINE_ENABLED","").strip().lower() in {"1","true","yes"}
+        if not reel_enabled:
+            production_allowed=[x for x in production_allowed if x!="reel"]
+    if request and not production_allowed:
+        raise ValueError("No supported production format for this profile")
+    formats=_format_sequence(strategy,target,production_allowed)
+    is_ai_creator=bool(policy and policy.generation_mode=="fixed_comfy_workflow")
+    default_tier="SFW_ACQUISITION" if is_ai_creator else "STANDARD"
     themes=strategy.get("themes",[])
     slots=[]
+    occupied={}
+    if request:
+        from ..models import Post
+        for moment in db.scalars(select(EditorialSlot.scheduled_for).where(EditorialSlot.profile_id==session.profile_id, EditorialSlot.session_id!=session.id, EditorialSlot.scheduled_for>=start, EditorialSlot.scheduled_for<end, EditorialSlot.post_id.is_(None), EditorialSlot.status.notin_(["CANCELLED","REVIEW_REJECTED"]))).all():
+            occupied[moment.date()]=occupied.get(moment.date(),0)+1
+        for moment in db.scalars(select(Post.publish_at).where(Post.profile_id==session.profile_id, Post.publish_at>=start, Post.publish_at<end)).all():
+            occupied[moment.date()]=occupied.get(moment.date(),0)+1
     theme_counts={}
     day_indices=_schedule_days(
-        target,horizon_days,(strategy.get("frequency") or {}).get("weekly_targets")
+        target,horizon_days,None if request else (strategy.get("frequency") or {}).get("weekly_targets")
     )
     per_day={}
     for idx in day_indices:
@@ -164,6 +190,12 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
     used_event_dates=set()
     for i,raw_day in enumerate(day_indices):
         day=(start+timedelta(days=raw_day)).date()
+        if request and occupied.get(day,0)>=daily_cap:
+            available=next(((start+timedelta(days=d)).date() for d in range(horizon_days) if occupied.get((start+timedelta(days=d)).date(),0)<daily_cap),None)
+            if available is None:
+                break
+            day=available
+        occupied[day]=occupied.get(day,0)+1
         lane=lanes[i]
         theme=_pick_theme(themes,lane,i)
         day_events=events.get(day,[])
@@ -199,12 +231,15 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
             "format":fmt,
             "platform":platform,
             "objective":objective,
+            "content_tier":default_tier,
             "rationale":rationale,
             "media_query":theme_name,
             "creative_brief":{
+                "operator_brief":session.goal if request else "",
                 "theme":theme_name,
                 "objective":objective,
                 "format":fmt,
+                "content_tier":default_tier,
                 "constraints":["use authentic profile media when available","avoid repetitive concepts","respect event context"],
                 "generation_mode":generation_mode
             },
@@ -212,20 +247,27 @@ def build_session_plan(db:Session, session:ContentSession, horizon_days:int=30)-
             "strategy_score":theme.get("priority_score",0.0),
         }
         slots.append(slot)
-    return {
+    plan = {
         "strategy":strategy,"slots":slots,"horizon_days":horizon_days,
-        "policy":{"allowed_formats":allowed,"daily_post_cap":daily_cap,"primary_platform":platform,"generation_mode":generation_mode},
+        "policy":{"allowed_formats":allowed,"production_formats":production_allowed,"daily_post_cap":daily_cap,"primary_platform":platform,"generation_mode":generation_mode,"audience_timezone":timezone_name},
         "generated_at":local_now(timezone_name).isoformat()
     }
+    if request:
+        from . import multi_profile
+        plan=multi_profile.coordinate_plan(db,session,plan)
+    return plan
 
 def persist_plan(db:Session, session:ContentSession, plan:dict)->list[EditorialSlot]:
     existing={x.slot_key:x for x in db.scalars(select(EditorialSlot).where(EditorialSlot.session_id==session.id)).all()}
     stored=[]
     for item in plan.get("slots",[]):
+        if session.kind=="content_run" and item["slot_key"] in existing:
+            stored.append(existing[item["slot_key"]]);continue
         slot=existing.get(item["slot_key"]) or EditorialSlot(session_id=session.id,profile_id=session.profile_id,slot_key=item["slot_key"])
+        slot.campaign_id=session.campaign_id
         slot.status="PLANNED";slot.scheduled_for=datetime.fromisoformat(item["scheduled_for"])
         slot.theme=item["theme"];slot.lane=item["lane"];slot.format=item["format"];slot.platform=item["platform"]
-        slot.objective=item["objective"];slot.rationale=item["rationale"];slot.media_query=item["media_query"]
+        slot.objective=item["objective"];slot.content_tier=item.get("content_tier") or "STANDARD";slot.rationale=item["rationale"];slot.media_query=item["media_query"]
         slot.creative_brief_json=json.dumps(item["creative_brief"],ensure_ascii=False)
         slot.research_refs_json=json.dumps(item["research_refs"],ensure_ascii=False)
         slot.strategy_score=float(item.get("strategy_score") or 0)

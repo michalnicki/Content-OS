@@ -9,8 +9,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
-from app.models import Asset, ContentSession, EditorialSlot, PerformanceSnapshot, Profile, ProfilePolicy, ReviewOption
-from app.services import autonomy, media_intelligence, review_service, session_planner, strategy_engine
+from app.models import AdCampaign, AdCreative, AdGroup, Asset, BusinessEvent, Campaign, ContentSession, EditorialSlot, PerformanceSnapshot, PipelineJob, Post, PostAsset, Profile, ProfilePolicy, ReviewOption
+from app.services import ads_service, autonomy, calendar_service, media_intelligence, review_service, session_planner, strategy_engine
 from app.research.topics import build_topics
 
 
@@ -94,6 +94,31 @@ class ContentOSTestCase(unittest.TestCase):
         experiment_positions=[i for i,x in enumerate(lanes) if x=="experiment"]
         self.assertTrue(experiment_positions)
         self.assertLess(min(experiment_positions),len(lanes)//2)
+
+    def test_ai_creator_reel_is_capability_gated_until_video_pipeline_exists(self):
+        policy=self.db.get(ProfilePolicy,"test")
+        policy.generation_mode="fixed_comfy_workflow"
+        policy.allowed_formats_json=json.dumps(["photo","carousel","reel"])
+        self.db.add(policy);self.db.commit()
+        session=ContentSession(profile_id="test",status="NEW")
+        self.db.add(session);self.db.commit();self.db.refresh(session)
+        fake_strategy={
+            "profile_id":"test","generated_at":datetime.utcnow().isoformat(),"horizon_days":30,
+            "frequency":{"posts_per_week":3.0,"target_posts":6,"confidence":"low","basis":{},"weekly_targets":[3,3,3,3,3]},
+            "allocation":{"proven":0,"adjacent":4,"experiments":2},
+            "formats":{"mix":{"photo":0.1,"carousel":0.1,"reel":0.8},"confidence":"low","performance":[]},
+            "timing":{"slots":[],"confidence":"low"},
+            "themes":[{"theme":"creator lifestyle","performance_score":0.0,"performance_confidence":0.0,
+                       "market_score":1.0,"market_confidence":0.5,"priority_score":2.0,
+                       "events":[],"sources":[]}],
+            "policy":{},
+        }
+        with patch("app.services.session_planner.build_strategy",return_value=fake_strategy), \
+             patch.dict("os.environ",{"CONTENT_OS_AI_CREATOR_REEL_PIPELINE_ENABLED":""}):
+            plan=session_planner.build_session_plan(self.db,session,30)
+        self.assertIn("reel",plan["policy"]["allowed_formats"])
+        self.assertNotIn("reel",plan["policy"]["production_formats"])
+        self.assertTrue(all(x["format"]!="reel" for x in plan["slots"]))
 
     def test_media_ranking_executes_and_matches_visual_metadata(self):
         session=ContentSession(profile_id="test",status="PLANNED")
@@ -266,6 +291,153 @@ class ContentOSTestCase(unittest.TestCase):
             ReviewFeedback.action=="MODIFY"
         ).one()
         self.assertEqual(feedback.note,"manual correction")
+
+    def test_calendar_reschedule_keeps_slot_and_post_in_sync(self):
+        from app.models import Post
+        session=ContentSession(profile_id="test",status="WAITING_FOR_HUMAN")
+        self.db.add(session);self.db.flush()
+        original=datetime.now()+timedelta(days=2)
+        post=Post(
+            profile_id="test",title="Scheduled",format="photo",category="test",
+            caption="copy",platforms='["instagram"]',status="SCHEDULED",publish_at=original
+        )
+        self.db.add(post);self.db.flush()
+        slot=EditorialSlot(
+            session_id=session.id,profile_id="test",slot_key="drag",status="SCHEDULED",
+            scheduled_for=original,theme="scheduled",format="photo",platform="instagram",
+            post_id=post.id
+        )
+        self.db.add(slot);self.db.commit()
+        moved=original+timedelta(days=3)
+        result=calendar_service.reschedule_slot(self.db,slot.id,moved)
+        self.assertEqual(result["id"],slot.id)
+        self.db.refresh(slot);self.db.refresh(post)
+        self.assertEqual(slot.scheduled_for,moved)
+        self.assertEqual(post.publish_at,moved)
+
+    def test_ads_recommendation_materializes_safe_local_draft(self):
+        asset=Asset(
+            profile_id="test",source="local_folder",path="/tmp/ad.jpg",filename="ad.jpg",
+            media_type="image",content_hash="ad-safe",status="AI_REVIEWED",ai_score=92,
+            tags=json.dumps({"vision":{"subject":"gym lifestyle portrait","tags":["gym","portrait"],"issues":[]}})
+        )
+        self.db.add(asset);self.db.flush()
+        post=Post(
+            profile_id="test",title="Gym test",format="photo",category="gym",
+            content_tier="SFW_ACQUISITION",caption="Training day",
+            platforms='["instagram"]',status="PUBLISHED",published_at=datetime.utcnow()
+        )
+        self.db.add(post);self.db.flush()
+        self.db.add(PostAsset(post_id=post.id,asset_id=asset.id,position=0))
+        self.db.add(PerformanceSnapshot(
+            profile_id="test",platform="instagram",external_content_id="ad-org-1",
+            post_id=post.id,theme="gym",format="photo",captured_at=datetime.utcnow(),
+            views=12000,saves=180,shares=90,follows=40
+        ))
+        self.db.add(BusinessEvent(
+            profile_id="test",post_id=post.id,platform="instagram",
+            event_type="REVENUE",content_tier="SFW_ACQUISITION",
+            quantity=1,amount=35.0,currency="USD"
+        ))
+        self.db.commit()
+        result=ads_service.generate_recommendations(self.db,"test",30,10,"meta")
+        self.assertEqual(len(result["created"]),1)
+        recs=ads_service.list_recommendations(self.db,"test","PENDING")
+        self.assertEqual(len(recs),1)
+        approved=ads_service.decide_recommendation(self.db,recs[0]["id"],"APPROVE")
+        self.assertEqual(approved["status"],"APPROVED")
+        self.assertIsNotNone(approved["campaign_id"])
+        self.assertIsNotNone(approved["creative_id"])
+        campaign=self.db.get(AdCampaign,approved["campaign_id"])
+        creative=self.db.get(AdCreative,approved["creative_id"])
+        group=self.db.get(AdGroup,approved["group_id"])
+        self.assertEqual(campaign.status,"DRAFT")
+        self.assertEqual(group.status,"DRAFT")
+        self.assertEqual(creative.ad_safe_status,"SAFE")
+        self.assertEqual(creative.post_id,post.id)
+        self.assertEqual(approved["external_action"],"NOT_EXECUTED")
+
+    def test_ads_policy_gate_blocks_premium_creator_tier(self):
+        asset=Asset(
+            profile_id="test",source="local_folder",path="/tmp/premium.jpg",filename="premium.jpg",
+            media_type="image",content_hash="premium",status="AI_REVIEWED",ai_score=90,
+            tags=json.dumps({"vision":{"subject":"portrait","tags":["portrait"],"issues":[]}})
+        )
+        self.db.add(asset);self.db.flush()
+        post=Post(
+            profile_id="test",title="Premium",format="photo",category="creator",
+            content_tier="PPV",caption="Premium post",platforms='["instagram"]',
+            status="PUBLISHED",published_at=datetime.utcnow()
+        )
+        self.db.add(post);self.db.flush()
+        self.db.add(PostAsset(post_id=post.id,asset_id=asset.id,position=0))
+        self.db.add(PerformanceSnapshot(
+            profile_id="test",platform="instagram",external_content_id="premium-1",
+            post_id=post.id,theme="creator",format="photo",captured_at=datetime.utcnow(),
+            views=50000,saves=500,shares=250
+        ))
+        self.db.commit()
+        gate=ads_service.policy_gate(self.db,"test",post,asset,post.caption,content_tier=post.content_tier)
+        self.assertFalse(gate["ad_safe"])
+        self.assertTrue(any("content_tier:PPV" in x for x in gate["reasons"]))
+        result=ads_service.generate_recommendations(self.db,"test",30,10,"meta")
+        self.assertEqual(result["created"],[])
+
+    def test_ai_creator_revision_feedback_creates_generation_pipeline(self):
+        policy=self.db.get(ProfilePolicy,"test")
+        policy.generation_mode="fixed_comfy_workflow"
+        self.db.add(policy)
+        campaign=Campaign(
+            workspace_id="default_workspace",profile_id="test",name="Revision campaign"
+        )
+        self.db.add(campaign);self.db.flush()
+        session=ContentSession(
+            profile_id="test",campaign_id=campaign.id,status="WAITING_FOR_HUMAN"
+        )
+        self.db.add(session);self.db.flush()
+        slot=EditorialSlot(
+            session_id=session.id,profile_id="test",campaign_id=campaign.id,
+            slot_key="rev-source",status="WAITING_FOR_HUMAN",
+            scheduled_for=datetime.now()+timedelta(days=2),theme="gym mirror",format="photo",
+            platform="instagram",content_tier="SFW_ACQUISITION",
+            creative_brief_json=json.dumps({"visual_concept":"mirror selfie in gym"})
+        )
+        self.db.add(slot);self.db.flush()
+        option=ReviewOption(
+            slot_id=slot.id,profile_id="test",option_no=1,status="READY",
+            asset_ids_json="[]",caption="source",score=0.9
+        )
+        self.db.add(option);self.db.commit()
+        result=review_service.feedback_action(self.db,option.id,"MORE_LIKE_THIS")
+        self.assertTrue(result["revision"]["created"])
+        revision_session=self.db.get(ContentSession,result["revision"]["session_id"])
+        self.assertEqual(revision_session.kind,"revision")
+        self.assertEqual(revision_session.campaign_id,campaign.id)
+        revision_slot=self.db.get(EditorialSlot,result["revision"]["slot_id"])
+        self.assertEqual(revision_slot.campaign_id,campaign.id)
+        self.assertEqual(revision_slot.content_tier,"SFW_ACQUISITION")
+        self.assertEqual(revision_slot.status,"MEDIA_QUEUED")
+        jobs=self.db.query(PipelineJob).filter(PipelineJob.session_id==revision_session.id).order_by(PipelineJob.priority).all()
+        self.assertEqual([x.job_type for x in jobs],["MEDIA_SELECT_OR_GENERATE","QUALITY","COPY","REVIEW"])
+
+    def test_approve_preserves_content_tier_on_post(self):
+        from app.models import Post
+        session=ContentSession(profile_id="test",status="WAITING_FOR_HUMAN")
+        self.db.add(session);self.db.flush()
+        slot=EditorialSlot(
+            session_id=session.id,profile_id="test",slot_key="tier",status="WAITING_FOR_HUMAN",
+            scheduled_for=datetime.now()+timedelta(days=2),theme="creator",format="photo",
+            platform="instagram",content_tier="SFW_ACQUISITION"
+        )
+        self.db.add(slot);self.db.flush()
+        option=ReviewOption(
+            slot_id=slot.id,profile_id="test",option_no=1,status="READY",
+            asset_ids_json="[]",caption="caption",score=0.9
+        )
+        self.db.add(option);self.db.commit()
+        result=review_service.approve_option(self.db,option.id)
+        post=self.db.get(Post,result["post_id"])
+        self.assertEqual(post.content_tier,"SFW_ACQUISITION")
 
     def test_approve_materializes_scheduled_post(self):
         session=ContentSession(profile_id="test",status="WAITING_FOR_HUMAN")

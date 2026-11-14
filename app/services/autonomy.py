@@ -27,9 +27,12 @@ DEFAULT_STAGES=[
 def enabled()->bool:
     return os.getenv("CONTENT_OS_AUTONOMY_ENABLED","").strip().lower() in {"1","true","yes"}
 
-def _profile_scope(db:Session)->list[Profile]:
+def _profile_scope(db:Session,workspace_id:str|None=None)->list[Profile]:
     raw=os.getenv("CONTENT_OS_AUTONOMY_PROFILES","").strip()
-    stmt=select(Profile).where(Profile.active.is_(True)).order_by(Profile.created_at)
+    stmt=select(Profile).where(Profile.active.is_(True))
+    if workspace_id:
+        stmt=stmt.where(Profile.workspace_id==workspace_id)
+    stmt=stmt.order_by(Profile.created_at)
     profiles=db.scalars(stmt).all()
     if raw and raw!="*":
         allowed={x.strip() for x in raw.split(",") if x.strip()}
@@ -47,7 +50,9 @@ def create_cycle(db:Session,profile_id:str,goal:str="Autonomous rolling editoria
     return session
 
 def _coverage_days(db:Session,profile_id:str)->int:
-    now=local_now()
+    policy=profile_policy.get(db,profile_id)
+    timezone_name=(policy.audience_timezone or policy.timezone) if policy else None
+    now=local_now(timezone_name)
     last=db.scalar(select(EditorialSlot.scheduled_for).where(
         EditorialSlot.profile_id==profile_id,
         EditorialSlot.scheduled_for>=now,
@@ -56,14 +61,14 @@ def _coverage_days(db:Session,profile_id:str)->int:
     if not last:return 0
     return max(0,(last-now).days)
 
-def ensure_replenishment(db:Session,dry_run:bool=False)->dict:
+def ensure_replenishment(db:Session,dry_run:bool=False,workspace_id:str|None=None)->dict:
     if not enabled():
         return {"enabled":False,"created":[]}
     minimum=max(7,int(os.getenv("CONTENT_OS_MIN_CALENDAR_DAYS","21") or "21"))
     cooldown=max(15,int(os.getenv("CONTENT_OS_REPLENISH_COOLDOWN_MINUTES","120") or "120"))
     created=[];status=[]
     now=utc_now()
-    for profile in _profile_scope(db):
+    for profile in _profile_scope(db,workspace_id):
         coverage=_coverage_days(db,profile.id)
         latest=db.scalar(select(ContentSession).where(
             ContentSession.profile_id==profile.id
@@ -79,9 +84,15 @@ def ensure_replenishment(db:Session,dry_run:bool=False)->dict:
         status.append({"profile_id":profile.id,"coverage_days":coverage,"active":bool(active),"recent_cycle":recent})
     return {"enabled":True,"minimum_days":minimum,"created":created,"profiles":status,"dry_run":dry_run}
 
-def collect_external(db:Session,limit:int=4)->dict:
-    jobs=db.scalars(select(PipelineJob).where(
+def collect_external(db:Session,limit:int=4,workspace_id:str|None=None,operator_only:bool=False)->dict:
+    stmt=select(PipelineJob).join(ContentSession).where(ContentSession.status.notin_(["PAUSED", "CANCELLED"]))
+    if workspace_id:
+        stmt=stmt.join(Profile,Profile.id==PipelineJob.profile_id).where(Profile.workspace_id==workspace_id)
+    if operator_only:
+        stmt=stmt.where(ContentSession.kind=="content_run")
+    jobs=db.scalars(stmt.where(
         PipelineJob.status=="WAITING_EXTERNAL",
+        (PipelineJob.not_before.is_(None)) | (PipelineJob.not_before<=datetime.utcnow()),
         PipelineJob.job_type=="MEDIA_SELECT_OR_GENERATE"
     ).order_by(PipelineJob.updated_at).limit(limit)).all()
     completed=[];pending=[];errors=[]
@@ -90,7 +101,11 @@ def collect_external(db:Session,limit:int=4)->dict:
             old={}
             try:old=json.loads(job.result_json or "{}")
             except Exception:pass
-            result=comfy_collector.collect_generated_assets(db,job)
+            from . import identity_stills
+            if json.loads(job.payload_json or '{}').get('mode')=='identity_still':
+                result=identity_stills.collect(db,job)
+                old=json.loads(job.result_json)
+            else:result=comfy_collector.collect_generated_assets(db,job)
             if result.get("ready_for_quality"):
                 other_media=db.scalar(select(PipelineJob.id).where(
                     PipelineJob.session_id==job.session_id,
@@ -106,19 +121,28 @@ def collect_external(db:Session,limit:int=4)->dict:
                 job_queue.finish(db,job,{"generation":old,"collection":result,"gpu_handoff":handoff})
                 completed.append(job.id)
             elif result.get("errors") and not result.get("pending_prompt_ids"):
-                job_queue.fail(db,job,json.dumps(result["errors"],ensure_ascii=False),retry_delay_seconds=120)
-                errors.append({"job_id":job.id,"errors":result["errors"]})
+                raise RuntimeError(json.dumps(result["errors"],ensure_ascii=False))
             else:
                 pending.append(job.id)
         except Exception as exc:
             db.rollback()
-            pending.append(job.id)
+            progress=json.loads(job.result_json or "{}")
+            failures=int(progress.get("collection_failures",0))+1
+            progress["collection_failures"]=failures
+            job.result_json=json.dumps(progress,ensure_ascii=False)
+            job.error=f"Collection error ({failures}/3): {exc}"
+            if failures>=3:
+                job_queue.fail(db,job,job.error,terminal=True)
+            else:
+                job.not_before=datetime.utcnow()+timedelta(seconds=60*2**(failures-1))
+                db.commit()
+            errors.append({"job_id":job.id,"error":str(exc)})
     return {"completed":completed,"pending":pending,"errors":errors}
 
 
-def refresh_intelligence(db:Session)->dict:
+def refresh_intelligence(db:Session,workspace_id:str|None=None)->dict:
     results=[]
-    for profile in _profile_scope(db):
+    for profile in _profile_scope(db,workspace_id):
         perf={"instagram":{},"facebook":{}}
         try:
             perf["instagram"]=performance_ingest.ingest_instagram_performance(db,profile.id,50)
@@ -148,22 +172,28 @@ def refresh_intelligence(db:Session)->dict:
         results.append({"profile_id":profile.id,"performance":perf,"classification":classification,"topics":topics,"research":research,"synthesis":synthesis})
     return {"profiles":results}
 
-def maintenance_index(db:Session)->dict|None:
+def maintenance_index(db:Session,workspace_id:str|None=None)->dict|None:
     if os.getenv("CONTENT_OS_BACKGROUND_INDEX_ENABLED","true").strip().lower() not in {"1","true","yes"}:
         return None
     if not os.getenv("CONTENT_OS_VISION_MODEL","").strip():
         return None
     batch=max(1,int(os.getenv("CONTENT_OS_MAINTENANCE_INDEX_BATCH","8") or "8"))
-    lmstudio_manager.restore_for_ai_stage("quality")
-    for profile in _profile_scope(db):
+    stmt=select(Profile).where(Profile.active.is_(True)).order_by(Profile.created_at)
+    if workspace_id:
+        stmt=stmt.where(Profile.workspace_id==workspace_id)
+    for profile in db.scalars(stmt).all():
+        state=library_indexer.progress(db,profile.id)
+        if not state.get("remaining"):
+            continue
+        lmstudio_manager.restore_for_ai_stage("quality")
         result=library_indexer.process_batch(db,profile.id,batch)
         if result.get("processed") or result.get("errors"):
             return result
     return None
 
-def tick(db:Session)->dict:
-    external=collect_external(db)
-    job=job_queue.claim_next(db)
+def tick(db:Session,workspace_id:str|None=None,operator_only:bool=False)->dict:
+    external=collect_external(db,workspace_id=workspace_id,operator_only=operator_only)
+    job=job_queue.claim_next(db,workspace_id=workspace_id,operator_only=operator_only)
     ran=None
     maintenance=None
     if job:
@@ -174,5 +204,5 @@ def tick(db:Session)->dict:
         session=db.get(ContentSession,job.session_id)
         if session:job_queue.refresh_session_status(db,session)
     elif not external.get("pending"):
-        maintenance=maintenance_index(db)
+        maintenance=maintenance_index(db,workspace_id=workspace_id)
     return {"external":external,"ran":ran,"maintenance":maintenance}

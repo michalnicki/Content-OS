@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import EditorialSlot, Profile, ResearchSignal
+from . import reference_library
 
 def _cfg()->dict:
     return {
@@ -39,6 +40,7 @@ def enrich_session(db:Session,session_id:int,profile_id:str)->dict:
                     "source":signal.source,"type":signal.signal_type,"topic":signal.topic,
                     "summary":signal.summary,"valid_from":signal.valid_from.isoformat() if signal.valid_from else None
                 })
+        references=reference_library.search(db,profile_id,slot.theme+" "+slot.media_query,6)
         payload.append({
             "slot_id":slot.id,
             "date":slot.scheduled_for.isoformat(),
@@ -48,6 +50,7 @@ def enrich_session(db:Session,session_id:int,profile_id:str)->dict:
             "objective":slot.objective,
             "rationale":slot.rationale,
             "research":refs,
+            "visual_references":references,
         })
 
     system=(
@@ -61,7 +64,10 @@ def enrich_session(db:Session,session_id:int,profile_id:str)->dict:
         "For a generative profile create a concrete visual direction but do not write final ComfyUI prompts and do not modify workflow logic. "
         "Do not invent client names, locations, shoots, products or factual claims. Keep concepts varied across the calendar."
     )
+    from ..models import ContentSession
+    session=db.get(ContentSession,session_id)
     user={
+        "operator_brief":session.goal if session else "",
         "profile":{
             "id":profile.id,"name":profile.name,"type":profile.profile_type,
             "description":profile.description,"tone":profile.tone_prompt
@@ -76,9 +82,17 @@ def enrich_session(db:Session,session_id:int,profile_id:str)->dict:
                 "visual_keywords":["3-10 concrete visible concepts"],
                 "must_have":["optional visible constraints"],
                 "avoid":["visual/repetition constraints"],
+                "reference_ids":["optional supplied visual reference ids actually used"],
             }]
         }
     }
+    from . import multi_profile
+    if session:
+        _,entry,_=multi_profile.evidence(db,session)
+        if entry:
+            user['target_brand']=multi_profile.brand_context(db,profile_id)
+            user['coordination']={'calendar_considered':[(s.get('creative_brief') or {}).get('coordination',{}) for s in json.loads(session.plan_json or '{}').get('slots',[])],
+                'reuse_execution':'PLANNING_ONLY; do not copy sibling assets or messages'}
     r=httpx.post(
         cfg["base_url"]+"/chat/completions",
         json={
@@ -120,13 +134,32 @@ def enrich_session(db:Session,session_id:int,profile_id:str)->dict:
         try:brief=json.loads(slot.creative_brief_json or "{}")
         except Exception:brief={}
         if not isinstance(brief,dict):brief={}
+        supplied_rows=payload[[x["slot_id"] for x in payload].index(slot.id)].get("visual_references",[])
+        supplied_map={int(x["id"]):x for x in supplied_rows if x.get("id") is not None}
+        selected_refs=[]
+        selected_reference_context=[]
+        for value in (row.get("reference_ids") or []):
+            try: rid=int(value)
+            except Exception: continue
+            if rid in supplied_map:
+                selected_refs.append(rid)
+                ref=supplied_map[rid]
+                selected_reference_context.append({
+                    "id":rid,
+                    "type":ref.get("reference_type","general"),
+                    "description":ref.get("description",""),
+                    "tags":ref.get("tags",[])[:12],
+                    "source_url":ref.get("source_url",""),
+                })
         brief.update({
             "visual_concept":str(row.get("visual_concept") or "").strip(),
             "content_angle":str(row.get("content_angle") or "").strip(),
             "visual_keywords":[str(x) for x in (row.get("visual_keywords") or [])][:12],
             "must_have":[str(x) for x in (row.get("must_have") or [])][:10],
             "avoid":[str(x) for x in (row.get("avoid") or [])][:10],
-            "creative_planner_version":1,
+            "visual_reference_ids":selected_refs[:8],
+            "visual_references":selected_reference_context[:8],
+            "creative_planner_version":2,
         })
         slot.media_query=media_query[:1500]
         slot.creative_brief_json=json.dumps(brief,ensure_ascii=False)

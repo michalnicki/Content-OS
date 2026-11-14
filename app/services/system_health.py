@@ -4,7 +4,8 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import Asset, ContentSession, EditorialSlot, PipelineJob, Profile, PublicationAttempt
+from ..models import Asset, ContentSession, EditorialSlot, PipelineJob, Profile, ProviderConnection, PublicationAttempt
+from . import provider_connections
 from . import autonomy, scheduler, embedding_service, profile_policy, lmstudio_manager
 
 def _env(name:str)->bool:
@@ -16,16 +17,30 @@ def _path_state(value:str)->dict:
     p=Path(value)
     return {"configured":True,"exists":p.exists(),"value":str(p)}
 
-def build_health(db:Session)->dict:
-    profiles=db.scalars(select(Profile).where(Profile.active.is_(True)).order_by(Profile.created_at)).all()
-    jobs_total=db.scalar(select(func.count(PipelineJob.id))) or 0
-    jobs_pending=db.scalar(select(func.count(PipelineJob.id)).where(PipelineJob.status=="PENDING")) or 0
-    jobs_running=db.scalar(select(func.count(PipelineJob.id)).where(PipelineJob.status.in_(["RUNNING","WAITING_EXTERNAL"]))) or 0
-    jobs_failed=db.scalar(select(func.count(PipelineJob.id)).where(PipelineJob.status=="FAILED")) or 0
-    sessions_active=db.scalar(select(func.count(ContentSession.id)).where(
+def build_health(db:Session,workspace_id:str|None=None)->dict:
+    profile_stmt=select(Profile).where(Profile.active.is_(True))
+    if workspace_id:
+        profile_stmt=profile_stmt.where(Profile.workspace_id==workspace_id)
+    profiles=db.scalars(profile_stmt.order_by(Profile.created_at)).all()
+    profile_ids=[p.id for p in profiles]
+    connection_rows=list(db.scalars(select(ProviderConnection).where(
+        ProviderConnection.workspace_id==workspace_id
+    ).order_by(ProviderConnection.profile_id,ProviderConnection.provider)).all()) if workspace_id else []
+    jobs_base=select(func.count(PipelineJob.id))
+    sessions_base=select(func.count(ContentSession.id))
+    publication_base=select(func.count(PublicationAttempt.id))
+    if workspace_id:
+        jobs_base=jobs_base.where(PipelineJob.profile_id.in_(profile_ids or ["__none__"]))
+        sessions_base=sessions_base.where(ContentSession.profile_id.in_(profile_ids or ["__none__"]))
+        publication_base=publication_base.where(PublicationAttempt.profile_id.in_(profile_ids or ["__none__"]))
+    jobs_total=db.scalar(jobs_base) or 0
+    jobs_pending=db.scalar(jobs_base.where(PipelineJob.status=="PENDING")) or 0
+    jobs_running=db.scalar(jobs_base.where(PipelineJob.status.in_(["RUNNING","WAITING_EXTERNAL"]))) or 0
+    jobs_failed=db.scalar(jobs_base.where(PipelineJob.status=="FAILED")) or 0
+    sessions_active=db.scalar(sessions_base.where(
         ContentSession.status.in_(["NEW","QUEUED","RUNNING","STRATEGY_READY","PLANNED","WAITING_FOR_HUMAN"])
     )) or 0
-    publication_unknown=db.scalar(select(func.count(PublicationAttempt.id)).where(
+    publication_unknown=db.scalar(publication_base.where(
         PublicationAttempt.status=="UNKNOWN"
     )) or 0
     warnings=[]
@@ -93,6 +108,13 @@ def build_health(db:Session)->dict:
             "jobs_running":jobs_running,"jobs_failed":jobs_failed,
             "active_sessions":sessions_active,
             "publication_unknown":publication_unknown,
+        },
+        "provider_connections":{
+            "total":len(connection_rows),
+            "connected":sum(row.status=="connected" for row in connection_rows),
+            "reauth_required":sum(row.status=="reauth_required" for row in connection_rows),
+            "error":sum(row.status=="error" for row in connection_rows),
+            "items":[provider_connections.serialize(row) for row in connection_rows],
         },
         "profiles":profile_rows,
     }

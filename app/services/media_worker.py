@@ -8,6 +8,9 @@ from . import media_intelligence, prompt_agent, comfy_workflow, lmstudio_manager
 
 def execute_media_job(db: Session, job: PipelineJob) -> dict:
     payload = json.loads(job.payload_json or "{}")
+    if payload.get("mode")=="identity_still":
+        from . import identity_stills
+        return identity_stills.execute(db,job)
     profile = db.get(Profile, job.profile_id)
     if not profile:
         raise RuntimeError(f"Brak profilu {job.profile_id}")
@@ -21,8 +24,23 @@ def execute_media_job(db: Session, job: PipelineJob) -> dict:
         if not slot:
             raise RuntimeError(f"Brak EditorialSlot {slot_id}")
 
+    if mode == "existing_media" and slot.status in {"MEDIA_SELECTED","QUALITY_READY","WAITING_FOR_HUMAN"}:
+        return {"slot_id":slot.id,"mode":mode,"reused":True}
+
     if mode == "existing_media":
-        result = media_intelligence.select_for_slot(db, slot)
+        from ..models import ContentSession
+        session=db.get(ContentSession,job.session_id)
+        used=set()
+        if session and session.kind=="content_run":
+            used=set(db.scalars(select(SlotAsset.asset_id).join(EditorialSlot).where(
+                EditorialSlot.session_id==session.id, EditorialSlot.id!=slot.id)).all())
+        result=media_intelligence.select_for_slot(db,slot,excluded_ids=used)
+        if session and session.kind=="content_run":
+            result["selected"]=media_intelligence.select_diverse(result["candidates"],result["desired"])
+            selected=result["selected"]
+            result["coverage"]="good" if len(selected)>=result["desired"] and all(x["score"]>=0.45 for x in selected) else "weak"
+            # Persist only selected candidates; do not reserve the whole ranked library.
+            result["candidates"]=selected
         selected_ids={x["asset_id"] for x in (result.get("selected") or [])}
         for rank, item in enumerate(result.get("candidates") or result.get("selected") or [], start=1):
             existing = db.scalar(select(SlotAsset).where(SlotAsset.slot_id == slot.id, SlotAsset.asset_id == item["asset_id"]))
@@ -60,6 +78,7 @@ def execute_media_job(db: Session, job: PipelineJob) -> dict:
             "theme":x.theme,
             "format":x.format,
             "objective":x.objective,
+            "content_tier":x.content_tier,
             "scheduled_for":x.scheduled_for.isoformat(),
             "rationale":x.rationale,
             "creative_brief":json.loads(x.creative_brief_json or "{}"),
@@ -117,6 +136,7 @@ def execute_media_job(db: Session, job: PipelineJob) -> dict:
             "theme": slot.theme,
             "format": slot.format,
             "objective": slot.objective,
+            "content_tier": slot.content_tier,
             "scheduled_for": slot.scheduled_for.isoformat(),
             "rationale": slot.rationale,
             "creative_brief": json.loads(slot.creative_brief_json or "{}"),

@@ -1,95 +1,549 @@
 <!doctype html>
-<html lang="pl">
+<html lang="pl" data-theme="studio-violet">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Content OS</title>
-  <link rel="stylesheet" href="/static/styles.css" />
-  <link rel="stylesheet" href="/static/review.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261113-calendar-retire" />
+  <link rel="stylesheet" href="/static/ui-foundations.css?v=20261112-studio-violet" />
+  <link rel="stylesheet" href="/static/app-shell.css?v=20261113-shell-retire1" />
+  <link rel="stylesheet" href="/static/facebook-history.css?v=1" />
+  <link rel="stylesheet" href="/static/production.css?v=20261111-phase3" />
+  <link rel="stylesheet" href="/static/identities.css?v=1" />
+  <link rel="stylesheet" href="/static/review.css?v=20261111-wave2" />
+  <link rel="stylesheet" href="/static/product-ui.css?v=20261031-ads1" />
+  <link rel="stylesheet" href="/static/showcase.css?v=20261102-v2demo" />
+  <link rel="stylesheet" href="/static/first-use.css?v=1" />
+  <link rel="stylesheet" href="/static/ui-interactions.css?v=20261113-library-owner" />
+  <link rel="stylesheet" href="/static/library.css?v=20261113-library-owner" />
+  <link rel="stylesheet" href="/static/calendar.css?v=20261113-calendar-details-and-more" />
+  <link rel="stylesheet" href="/static/command-center.css?v=20261114-stop-sidebar" />
+  <link rel="stylesheet" href="/static/operator-ui.css?v=20261113-replacement2" />
+  <link rel="stylesheet" href="/static/brand.css?v=20261112-phase7" />
+  <link rel="stylesheet" href="/static/integrations.css?v=20261112-phase8" />
+  <link rel="stylesheet" href="/static/settings.css?v=20261112-phase9" />
+  <link rel="stylesheet" href="/static/analytics.css?v=20261112-phase10" />
 </head>
 <body>
-  <div class="shell">
-    <aside class="sidebar">
-      <div class="brand">CONTENT <span>OS</span></div>
-      <nav>
-        <button class="nav active" data-view="dashboard">Dashboard</button>
-        <button class="nav" data-view="content">Content</button>
-        <button class="nav" data-view="calendar">Calendar</button>
-        <button class="nav" data-view="library">Library</button>
-        <button class="nav" data-view="analytics">Analytics</button>
-        <button class="nav" data-view="chat">AI Chat</button>
-        <button class="nav" data-view="settings">Integracje</button>
+  <div class="app-shell">
+    <aside class="app-sidebar" aria-label="Główna nawigacja">
+      <div class="app-brand">CONTENT <span>OS</span></div>
+      <nav class="app-nav" aria-label="Główne obszary">
+        <button class="nav" data-view="command"><span class="nav-icon">⌂</span><span>Command Center</span></button>
+        <button class="nav active" data-view="dashboard"><span class="nav-icon">◈</span><span>Review</span></button>
+        <button class="nav" data-view="calendar"><span class="nav-icon">▦</span><span>Terminarz</span></button>
+        <button class="nav" data-view="library"><span class="nav-icon">▧</span><span>Biblioteka</span></button>
+        <button class="nav" data-view="analytics"><span class="nav-icon">⌁</span><span>Analityka</span></button>
+        <button class="nav" data-view="brand"><span class="nav-icon">◐</span><span>Brand</span></button>
+        <div class="app-nav-divider" role="separator"></div>
+        <span class="app-nav-label">Ustawienia</span>
+        <button class="nav" data-view="settings" data-route="integrations" data-system-entry="connections"><span class="nav-icon">↗</span><span>Integracje</span></button>
+        <button class="nav" data-view="settings" data-route="settings" data-system-entry="overview"><span class="nav-icon">⚙</span><span>Ustawienia</span></button>
+        <details class="app-nav-more"><summary>Więcej</summary>
+          <button class="nav" data-view="ads" title="Moduł poza bieżącą rundą wizualną"><span class="nav-icon">◎</span><span>Ads</span></button>
+          <button class="nav" data-view="content"><span class="nav-icon">◇</span><span>Produkcja</span></button>
+          <div class="developer-only app-nav-developer">
+          <button class="nav" data-view="campaigns"><span class="nav-icon">◆</span><span>Kampanie (beta)</span></button>
+          <button class="nav" data-view="creative"><span class="nav-icon">✦</span><span>Creative Studio (demo)</span></button>
+          <button class="nav" data-view="video"><span class="nav-icon">▶</span><span>Video Studio (demo)</span></button>
+          </div>
+        </details>
       </nav>
-      <div class="sidebar-footer"><span class="dot"></span> Local backend online</div>
+      <div class="app-sidebar-footer">
+        <div class="system-pill"><span class="dot"></span><div><strong id="sidebarSystemLabel">System online</strong><small id="sidebarSystemDetail">Sprawdzam stan…</small></div></div>
+      </div>
     </aside>
+    <div class="app-mobile-nav" aria-label="Nawigacja mobilna">
+      <button class="nav" data-view="command"><span>⌂</span><small>Command</small></button>
+      <button class="nav active" data-view="dashboard"><span>◈</span><small>Review</small></button>
+      <button class="nav" data-view="calendar"><span>▦</span><small>Terminarz</small></button>
+      <button class="nav" data-view="library"><span>▧</span><small>Biblioteka</small></button>
+    </div>
 
-    <main>
-      <header class="topbar">
-        <div>
-          <h1 id="viewTitle">Review</h1>
-          <p id="profileDescription">Ładowanie profilu…</p>
+    <main class="app-main">
+      <header class="app-context-bar">
+        <div class="topbar-title-wrap">
+          <div id="profileAvatar" class="profile-avatar" aria-label="Profil">CO</div>
+          <div class="profile-head-copy">
+            <div class="app-context-path"><span id="workspaceContextName">Workspace</span><span aria-hidden="true">/</span><span id="profileHeadName" class="profile-head-name">Content OS</span></div>
+            <h1 id="viewTitle">Review</h1>
+            <p id="profileDescription">Ładowanie profilu…</p>
+          </div>
         </div>
-        <div class="actions">
-          <select id="profileSelect"></select>
-          <button id="buildCalendarBtn" class="button primary">Zbuduj / uzupełnij kalendarz</button>
-          <button id="folderBtn" class="button secondary">Ustaw folder</button>
-          <button id="scanBtn" class="button secondary">Skanuj folder</button>
+        <div class="actions app-context-actions">
+          <button id="createPostBtn" class="button primary" type="button">＋ Utwórz post</button>
+          <div class="profile-switcher"><label for="profileSelect">Profil</label><select id="profileSelect" class="profile-select"></select><button id="editProfileBtn" class="button secondary profile-edit-btn" type="button" title="Edytuj profil i Brand Kit" aria-label="Edytuj profil i Brand Kit">✎</button><button id="newProfileBtn" class="button secondary" type="button">＋ Nowy profil</button></div>
+          <div class="view-actions" data-for-view="dashboard">
+            <button id="buildCalendarBtn" class="button primary">Uzupełnij kalendarz</button>
+          </div>
+          <div class="view-actions" data-for-view="library">
+            <button id="folderBtn" class="button secondary">Źródło lokalne</button>
+            <button id="scanBtn" class="button primary">Skanuj</button>
+          </div>
+          <div class="view-actions" data-for-view="ads">
+            <button id="adsGenerateBtn" class="button primary">Znajdź kandydatów do promocji</button>
+          </div>
         </div>
       </header>
 
-      <section id="dashboardView" class="view active">
-        <div class="stats">
-          <article><span>Do akceptacji</span><strong id="waitingCount">0</strong></article>
-          <article><span>Zaplanowane</span><strong id="scheduledCount">0</strong></article>
-          <article><span>Opublikowane</span><strong id="publishedCount">0</strong></article>
-          <article><span>Assety</span><strong id="assetCount">0</strong></article>
+      <section id="commandView" class="view cc-chat" aria-labelledby="commandTitle">
+        <div class="cc-chat-layout">
+          <aside id="ccThreadSidebar" class="cc-thread-sidebar" aria-label="Twoje rozmowy">
+            <div class="cc-thread-sidebar-head">
+              <strong>Rozmowy</strong>
+              <button id="ccThreadNew" class="button secondary" type="button" aria-label="Nowa rozmowa">＋ Nowa</button>
+            </div>
+            <nav id="ccThreadList" class="cc-thread-list" aria-label="Historia rozmów"></nav>
+            <button id="ccThreadRename" class="button secondary cc-thread-rename" type="button" disabled>Zmień nazwę</button>
+          </aside>
+          <div class="cc-conversation">
+            <div class="cc-thread-mobile">
+              <button id="ccThreadToggle" class="button secondary" type="button" aria-controls="ccThreadSidebar" aria-expanded="false">☰ Rozmowy</button>
+            </div>
+          <header class="cc-heading">
+            <div class="cc-heading-copy">
+              <span class="cc-eyebrow" data-cc-text="heroEyebrow"></span>
+              <h2 id="commandTitle" data-cc-text="newRun"></h2>
+              <p data-cc-text="heroHelp"></p>
+            </div>
+          </header>
+          <section class="cc-advisor" aria-label="Rozmowa z Content OS">
+            <div id="ccAdvisorHistory" class="cc-advisor-history" role="log" aria-label="Historia rozmowy" aria-live="polite" aria-relevant="additions text"></div>
+            <form id="ccAdvisorForm" class="cc-advisor-form">
+              <label class="cc-advisor-label" for="ccAdvisorInput">Napisz do Content OS</label>
+              <div class="cc-prompt-box">
+                <textarea id="ccAdvisorInput" rows="1" minlength="1" maxlength="4000" aria-keyshortcuts="Enter" placeholder="Opisz pomysł, zadaj pytanie lub poproś o pomoc w stworzeniu treści…"></textarea>
+                <div class="cc-advisor-foot">
+                  <span class="cc-composer-note">Wiadomość do Content OS</span>
+                  <button id="ccAdvisorStop" type="button" class="button secondary" hidden>■ Stop</button>
+                  <button id="ccAdvisorSend" type="submit" class="button primary">Wyślij</button>
+                </div>
+              </div>
+              <p id="ccAdvisorStatus" class="cc-muted" role="status" aria-live="polite"></p>
+            </form>
+          </section>
+        <div class="cc-quick-starts" aria-label="Przykładowe polecenia">
+          <span data-cc-text="quickStart"></span>
+          <div class="cc-quick-buttons">
+            <button type="button" class="cc-quick-prompt" data-cc-example="posts" data-cc-output="SOCIAL_POST_CANDIDATE" data-cc-text="quickPosts"></button>
+            <button type="button" class="cc-quick-prompt" data-cc-example="product" data-cc-output="SOCIAL_POST_CANDIDATE" data-cc-text="quickProduct"></button>
+            <button type="button" class="cc-quick-prompt" data-cc-example="video" data-cc-output="VIDEO_BRIEF" data-cc-text="quickVideo"></button>
+          </div>
         </div>
-        <div class="section-head"><div><h2>Review queue</h2><p>Jedna karta, jedna decyzja.</p></div></div>
+          <div class="cc-chat-next">
+            <span>Masz gotowy brief i chcesz rozpocząć produkcję?</span>
+            <button type="button" id="ccOpenProduction" class="button secondary">Przejdź do Content Run</button>
+          </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="campaignsView" class="view">
+        <div class="showcase-hero"><div><span class="showcase-badge">CAMPAIGN CORE</span><h2>Kampania jako centrum pracy</h2><p>Nie „stwórz post”, tylko cel biznesowy, strategia, produkcja, dystrybucja i wynik spięte jednym kontekstem.</p></div></div>
+        <div class="campaign-demo">
+          <article class="campaign-brief"><span class="showcase-sub">Demo campaign</span><h3>Black Friday · Home & Living</h3><p>Cel: sprzedaż kolekcji Q4 z kontrolowanym CPA i wykorzystaniem własnej biblioteki produktu.</p><div class="campaign-tags"><span>Conversion</span><span>Instagram</span><span>Facebook</span><span>Meta Ads</span><span>4:5 + 9:16</span></div><div class="campaign-progress"><div><span>Research</span><i><span style="width:100%"></span></i><b>100%</b></div><div><span>Strategy</span><i><span style="width:100%"></span></i><b>100%</b></div><div><span>Creative</span><i><span style="width:72%"></span></i><b>72%</b></div><div><span>Review</span><i><span style="width:38%"></span></i><b>38%</b></div><div><span>Distribution</span><i><span style="width:15%"></span></i><b>15%</b></div></div></article>
+          <article class="showcase-card full"><span class="showcase-sub">Campaigns from backend / fallback demo</span><h3>Portfolio</h3><div id="liveCampaignList" class="showcase-list"></div></article>
+        </div>
+        <div class="pipeline-map"><article><span>01</span><strong>Research brief</strong></article><article><span>02</span><strong>Audience + offer</strong></article><article><span>03</span><strong>Content system</strong></article><article><span>04</span><strong>Paid test plan</strong></article><article><span>05</span><strong>Learning loop</strong></article></div>
+      </section>
+
+      <section id="creativeView" class="view">
+        <div class="showcase-hero"><div><span class="showcase-badge">SHOWCASE · PLANNED MODULE</span><h2>Commercial Creative Studio</h2><p>AI pomaga w kierunku kreatywnym i assetach, ale tekst, logo, cena, CTA i brand system pozostają deterministycznymi, edytowalnymi warstwami.</p></div></div>
+        <div class="showcase-grid"><article class="showcase-card wide"><div class="showcase-card-head"><div><span class="showcase-sub">Creative direction</span><h3>3 kierunki z jednego briefu</h3></div><span class="showcase-state demo">editable specs</span></div><div class="creative-board"><div class="creative-thumb"><small>EDITORIAL HERO · 4:5</small><b>Jesień zaczyna się w domu.</b><span class="fake-cta">Zobacz kolekcję</span></div><div class="creative-thumb"><small>PROMO OFFER · 4:5</small><b>-25% na wybrane wnętrza</b><span class="fake-cta">Kup teraz</span></div><div class="creative-thumb"><small>PRODUCT STORY · 9:16</small><b>3 detale. Jeden klimat.</b><span class="fake-cta">Poznaj serię</span></div></div></article><article class="showcase-card"><span class="showcase-sub">Brand QA</span><h3>Anti-slop gate</h3><div class="showcase-list"><div class="showcase-row"><div><strong>Typography</strong><small>brand hierarchy</small></div><span class="showcase-state ok">98%</span></div><div class="showcase-row"><div><strong>Safe areas</strong><small>all formats</small></div><span class="showcase-state ok">pass</span></div><div class="showcase-row"><div><strong>Generic AI look</strong><small>artifact detector</small></div><span class="showcase-state ok">low</span></div></div></article></div>
+      </section>
+
+      <section id="videoView" class="view">
+        <div class="showcase-hero"><div><span class="showcase-badge">SHOWCASE · PLANNED MODULE</span><h2>Video Studio</h2><p>AI nie zwraca zamkniętego MP4. Buduje i edytuje ten sam VideoProject, który operator może dalej ciąć, przesuwać i poprawiać.</p></div></div>
+        <div class="showcase-grid"><article class="showcase-card full"><div class="showcase-card-head"><div><span class="showcase-sub">Editable timeline</span><h3>Reel · “3 rzeczy, które zmieniają salon”</h3></div><span class="showcase-state demo">AI rough cut</span></div><div class="timeline"><div class="timeline-ruler"><span>0s</span><span>3s</span><span>6s</span><span>9s</span><span>12s</span><span>15s</span></div><div class="timeline-track"><span>Video</span><div class="timeline-clips"><div class="clip accent" style="flex:1">HOOK</div><div class="clip" style="flex:1.5">SCENE 1</div><div class="clip" style="flex:1.2">SCENE 2</div><div class="clip" style="flex:1.4">SCENE 3</div><div class="clip accent" style="flex:.8">CTA</div></div></div><div class="timeline-track"><span>Captions</span><div class="timeline-clips"><div class="clip caption" style="flex:2">dynamic captions</div><div class="clip caption" style="flex:2">editable text</div><div class="clip caption" style="flex:1">CTA</div></div></div><div class="timeline-track"><span>Audio</span><div class="timeline-clips"><div class="clip audio" style="flex:5">music + ducking + VO</div></div></div></div></article><article class="showcase-card"><span class="showcase-sub">Scene QA</span><h3>Napraw tylko słaby fragment</h3><p>System wymienia pojedynczą scenę zamiast regenerować zaakceptowany montaż.</p></article><article class="showcase-card"><span class="showcase-sub">Source mix</span><h3>Library + stock + generation</h3><p>Każdy clip zachowuje provenance, licencję i pochodzenie.</p></article><article class="showcase-card"><span class="showcase-sub">Variants</span><h3>1 master → wiele formatów</h3><p>9:16, 1:1, 4:5 i platformowe wersje copy/captions.</p></article></div>
+      </section>
+
+      <section id="dashboardView" class="view active">
+        <div class="review-hero-head">
+          <div>
+            <span class="eyebrow">HUMAN CHECKPOINT</span>
+            <h2>Review</h2>
+            <button type="button" class="button secondary" id="openProductionBoard" onclick="switchView('content')">Produkcja</button>
+            <p>Sprawdź media, copy i kontekst. Decyzja człowieka pozostaje granicą przed planowaniem i publikacją.</p>
+          </div>
+          <div class="review-summary">
+            <span><strong id="waitingCount">0</strong> do decyzji</span>
+          </div>
+        </div>
+        <p id="reviewDecisionNotice" class="review-decision-notice" role="status" hidden></p>
         <div id="queue" class="queue"></div>
       </section>
 
       <section id="contentView" class="view">
-        <div class="section-head"><div><h2>Pipeline treści</h2><p>Aktywne sesje autonomiczne i ich etapy.</p></div></div>
-        <div id="pipelineSessions" class="pipeline-sessions"></div>
-        <div class="section-head"><div><h2>Posty</h2><p>Gotowe, zaplanowane i opublikowane treści.</p></div></div>
-        <div id="contentTable" class="table-wrap"></div>
+        <div class="section-head"><div>
+          <span class="eyebrow">EXECUTION</span>
+          <h2>Content Run</h2>
+          <p>Zlecenie, przebieg wykonania, wyniki i diagnostyka. Review oraz publikacja pozostają osobnymi etapami.</p>
+        </div></div>
+        <button type="button" class="button secondary" id="openCharacterLibrary">Postacie / Avatary</button>
+        <section id="characterLibrary" hidden>
+          <h2>Biblioteka postaci</h2><p>Tożsamość, zgody i referencje. Generowanie obrazu, głosu i wideo nie jest tu uruchamiane.</p>
+          <p id="characterDefaultLabel"></p><button type="button" data-character-action="clearDefault">Usuń domyślną postać profilu</button>
+          <p id="characterMessage" role="status"></p><div id="characterCards" class="character-cards"></div>
+          <button type="button" id="characterNew">Nowa postać</button><form id="characterEditor"></form><div id="characterRelations"></div>
+        </section>
+        <div class="production-intake">
+          <label>Opisz zlecenie lub wpisz treść szkicu<textarea id="productionBrief" placeholder="Przygotuj 5 scenariuszy Reels na następny miesiąc"></textarea></label>
+          <div class="production-controls"><label>Rodzaj<select id="productionType"><option value="SCRIPT">Scenariusz</option><option value="PHOTO_BRIEF">Brief zdjęciowy</option><option value="VIDEO_BRIEF">Brief wideo</option><option value="SHOT_LIST">Lista ujęć</option><option value="STORYBOARD">Storyboard</option><option value="VOICEOVER">Voice-over</option><option value="PRODUCTION_NOTES">Notatki produkcyjne</option></select></label>
+          <label>Postać<select id="productionIdentity"><option value="PROFILE_DEFAULT">Domyślna profilu · brak</option><option value="NONE">Bez postaci</option></select></label>
+          <label>Liczba<input id="productionCount" type="number" min="1" max="20" value="5"></label>
+          <button class="button primary" id="productionGenerate" type="button">Przygotuj przez Content Run</button><button class="button secondary" id="productionCreate" type="button">Zapisz własny szkic</button></div>
+          <small>Akceptacja scenariusza lub briefu nie jest zgodą na publikację. Gotowe media przejdą QA i Review.</small>
+        </div>
+        <p id="productionMessage" role="status"></p>
+
+        <details id="ccProductionIntake" class="cc-production-intake">
+          <summary>Nowe zlecenie Content Run dla jednego lub wielu profili</summary>
+          <p class="cc-muted">To świadomy krok produkcyjny, oddzielony od rozmowy z doradcą.</p>
+        <form id="ccForm" class="cc-composer">
+          <div class="cc-prompt-surface">
+            <div class="cc-composer-intro">
+              <label for="ccBrief" class="cc-composer-label" data-cc-text="intent"></label>
+              <span class="cc-prompt-safety" data-cc-text="safe"></span>
+            </div>
+            <textarea id="ccBrief" required minlength="3" maxlength="4000" rows="4" data-cc-placeholder="briefPlaceholder"></textarea>
+            <footer class="cc-composer-footer">
+              <span class="cc-prompt-tip" data-cc-text="promptTip"></span>
+              <div class="cc-actions">
+                <button id="ccSubmit" type="submit" class="button primary" data-cc-text="create"></button>
+                <button id="ccNew" type="button" class="button secondary" data-cc-text="newRequest"></button>
+              </div>
+            </footer>
+          </div>
+          <div class="cc-composer-context">
+            <fieldset class="cc-profile-targets">
+              <legend data-cc-text="profiles"></legend>
+              <div id="ccProfiles" class="cc-targets"></div>
+            </fieldset>
+            <div class="cc-core-fields">
+              <label><span data-cc-text="output"></span><select id="ccOutput"></select></label>
+              <label><span data-cc-text="count"></span><input id="ccCount" type="number" min="1" max="20" value="5" required></label>
+            </div>
+          </div>
+          <details class="cc-request-options">
+            <summary data-cc-text="planningOptions"></summary>
+            <div class="cc-fields">
+              <label><span data-cc-text="horizon"></span><input id="ccHorizon" type="number" min="1" max="90" value="21" required></label>
+              <label><span data-cc-text="start"></span><input id="ccStart" type="date"></label>
+            </div>
+          </details>
+          <p class="cc-boundary" data-cc-text="boundary"></p>
+          <p id="ccReceipt" class="cc-receipt" role="status" aria-live="polite"></p>
+        </form>
+        </details>
+
+        <section class="content-run-workspace" aria-labelledby="contentRunWorkspaceTitle">
+          <aside class="content-run-list-panel">
+            <div class="content-run-panel-head">
+              <div>
+                <span class="eyebrow">RUNS</span>
+                <h3 id="contentRunWorkspaceTitle">Content Runs</h3>
+              </div>
+            </div>
+            <div id="productionRuns" class="content-run-list"></div>
+          </aside>
+
+          <section class="content-run-detail-panel">
+            <div id="contentRunDetail" class="content-run-detail-empty">
+              <span class="eyebrow">EXECUTION DETAIL</span>
+              <h3>Wybierz Content Run</h3>
+              <p>Zobaczysz tutaj przebieg, post?p, wyniki oraz szczeg??y wykonania.</p>
+            </div>
+
+            <div id="contentRunProgress" class="content-run-progress" hidden></div>
+
+            <div id="contentRunTabs" class="content-run-tabs" hidden>
+              <button type="button" class="active" data-content-run-tab="outputs">Wyniki</button>
+              <button type="button" data-content-run-tab="files">Pliki</button>
+              <button type="button" data-content-run-tab="parameters">Parametry</button>
+              <button type="button" data-content-run-tab="diagnostics">Diagnostyka</button>
+            </div>
+
+            <div id="contentRunTabContent" class="content-run-tab-content" hidden></div>
+          </section>
+        </section>
+
+        <section class="production-artifacts-section">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">OUTPUTS</span>
+              <h3>Artefakty produkcyjne</h3>
+              <p>Scenariusze, briefy i media powstałe w Content Run lub dodane ręcznie.</p>
+            </div>
+          </div>
+          <div id="productionBoard"></div>
+        </section>
+
+        <section id="ccProductionOverview" class="cc-production-overview" aria-label="Stan zleceń i kontynuacja pracy">
+          <details id="ccOperatorDetails" class="cc-operator-details">
+            <summary>Wszystkie zlecenia, blokady i dalsza praca</summary>
+            <button type="button" class="button secondary" id="ccRefresh" data-cc-text="refresh"></button>
+        <section class="cc-workspace" aria-labelledby="ccWorkspaceTitle">
+          <header class="cc-section-heading"><div><span class="ui-label" data-cc-text="workspace"></span><h3 id="ccWorkspaceTitle" data-cc-text="runs"></h3></div><p id="ccStatus" role="status" aria-live="polite"></p></header>
+          <div class="cc-workspace-layout">
+            <div id="ccRuns" class="cc-runs"></div>
+            <aside id="ccAttentionPanel" class="cc-attention"><h3 data-cc-text="attention"></h3><div id="ccAttention"></div></aside>
+          </div>
+        </section>
+        <section class="cc-continuations" aria-labelledby="ccNextTitle"><header class="cc-section-heading"><div><span class="ui-label" data-cc-text="continuation"></span><h3 id="ccNextTitle" data-cc-text="next"></h3></div></header><div class="cc-continuation-list"><article><h4>Review</h4><div id="ccReview"></div></article><article><h4 data-cc-text="production"></h4><div id="ccProduction"></div></article></div></section>
+        <details class="cc-operational"><summary data-cc-text="operational"></summary><div class="cc-context-list"><section><h3 data-cc-text="calendar"></h3><div id="ccCalendar"></div></section><section><h3 data-cc-text="autonomy"></h3><div id="ccAutonomy"></div></section></div></details>
+        <details class="cc-advanced developer-only"><summary data-cc-text="advanced"></summary><div class="cc-context-list"><section><h3 data-cc-text="system"></h3><div id="ccSystem"></div></section><section><h3 data-cc-text="research"></h3><div id="ccResearch"></div></section><section><h3 data-cc-text="learnings"></h3><div id="ccLearnings"></div></section></div></details>
+          </details>
+        </section>
+
+        <details class="developer-only production-legacy-sessions">
+          <summary>Starszy widok przebiegu sesji</summary>
+          <div id="pipelineSessions" class="pipeline-sessions"></div>
+        </details>
+
       </section>
 
       <section id="calendarView" class="view">
-        <div class="section-head">
-          <div><h2>Kalendarz publikacji</h2><p>Plan, produkcja, review i publikacja w jednej osi czasu.</p></div>
-          <div class="calendar-toolbar">
-            <button id="calendarPrev" class="button secondary">←</button>
-            <button id="calendarToday" class="button secondary">Dzisiaj</button>
-            <strong id="calendarTitle"></strong>
-            <button id="calendarNext" class="button secondary">→</button>
+        <div class="calendar-hero">
+          <div><span class="eyebrow">EDITORIAL PLANNER</span><h2>Terminarz</h2><p>Zobacz rytm publikacji, media i stan każdego materiału. Posty i historia pozostają osobnym widokiem pomocniczym.</p></div>
+        </div>
+
+        <div class="terminarz-tabs" id="terminarzTabs">
+          <button class="active" data-terminarz-tab="calendar" type="button">Kalendarz</button>
+          <button data-terminarz-tab="posts" type="button">Posty</button>
+        </div>
+
+        <div id="terminarzCalendarPane" class="terminarz-pane active">
+          <div class="calendar-planner-layout" data-backlog-ready="false">
+            <main class="calendar-planner-main">
+              <div class="calendar-control-bar">
+                <div class="calendar-view-tabs" id="calendarViewTabs">
+                  <button class="active" data-calendar-mode="7" type="button">7 dni</button>
+                  <button data-calendar-mode="14" type="button">14 dni</button>
+                  <button data-calendar-mode="month" type="button">Miesiąc</button>
+                </div>
+                <div class="calendar-toolbar">
+                  <button id="calendarPrev" class="button secondary" aria-label="Poprzedni zakres">←</button>
+                  <button id="calendarToday" class="button secondary">Dzisiaj</button>
+                  <strong id="calendarTitle"></strong>
+                  <button id="calendarNext" class="button secondary" aria-label="Następny zakres">→</button>
+                </div>
+            </div>
+              <div class="calendar-legend" aria-label="Legenda statusów">
+                <span class="planned">Plan</span><span class="production">Produkcja</span><span class="review">Review</span><span class="scheduled">Zaplanowane</span><span class="published">Opublikowane</span><span class="problem">Problem</span>
+              </div>
+              <div id="calendarGrid" class="calendar-grid"></div>
+            </main>
+            <div class="calendar-backlog-slot" aria-hidden="true"></div>
           </div>
         </div>
-        <div class="calendar-weekdays">
-          <span>Pon</span><span>Wt</span><span>Śr</span><span>Czw</span><span>Pt</span><span>Sob</span><span>Nd</span>
+
+        <div id="terminarzPostsPane" class="terminarz-pane">
+          <div class="post-manager-head">
+            <div>
+              <span class="eyebrow">POST MANAGEMENT</span>
+              <h3>Posty i historia</h3>
+              <p>Przeglądaj przyszłe publikacje albo historię zaciągniętą z Meta. Zakres tej listy nie wpływa na kalendarz.</p>
+            </div>
+            <button id="scheduleHistorySync" class="button secondary" type="button">Odśwież dane z Meta</button>
+          </div>
+
+          <div class="post-manager-controls">
+            <div class="post-direction-tabs" id="postDirectionTabs">
+              <button class="active" data-post-direction="future" type="button">Nadchodzące</button>
+              <button data-post-direction="past" type="button">Historia</button>
+              <button data-post-direction="custom" type="button">Własny zakres</button>
+            </div>
+            <div class="post-range-tabs" id="postRangeTabs">
+              <button class="active" data-post-range="7" type="button">7 dni</button>
+              <button data-post-range="14" type="button">14 dni</button>
+              <button data-post-range="30" type="button">30 dni</button>
+              <button data-post-range="90" type="button">90 dni</button>
+            </div>
+            <div id="postCustomRange" class="schedule-custom-range" hidden>
+              <label>Od <input id="postRangeStart" type="date"></label>
+              <label>Do <input id="postRangeEnd" type="date"></label>
+            </div>
+            <label class="schedule-status-filter">Status
+              <select id="scheduleStatusFilter">
+                <option value="all">Wszystkie</option>
+                <option value="scheduled">Zaplanowane</option>
+                <option value="published">Opublikowane</option>
+                <option value="problem">Wymaga uwagi</option>
+                <option value="unscheduled">Bez terminu</option>
+              </select>
+            </label>
+          </div>
+
+          <div id="scheduleStats" class="schedule-stats"></div>
+          <div id="scheduleRangeSummary" class="schedule-range-summary"></div>
+          <div id="scheduleList" class="schedule-list"></div>
         </div>
-        <div id="calendarGrid" class="calendar-grid"></div>
       </section>
 
       <section id="libraryView" class="view">
-        <div class="section-head"><div><h2>Library</h2><p>Assety wykryte w folderze profilu.</p></div></div>
-        <div class="integration-note">
-          <strong>Google Drive</strong> · wybierz folder lub wklej link do folderu z Drive. Import zapisuje indeks plików, nie pobiera całego archiwum.
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-            <button id="driveBrowseBtn" class="button secondary">Przeglądaj Drive</button>
-            <input id="driveFolderInput" placeholder="Link lub ID folderu Google Drive" style="flex:1;min-width:240px;background:#171c22;color:#f5f7fa;border:1px solid #303844;border-radius:9px;padding:10px" />
-            <button id="driveImportBtn" class="button primary">Importuj zdjęcia</button>
-          </div>
-          <div id="driveFolders" style="margin-top:10px"></div>
-          <div id="driveImportResult" style="margin-top:8px"></div>
+        <div class="library-v2-head">
+          <div><h2>Library</h2><p>Media, źródła, selekcja AI i reference w jednym miejscu.</p></div>
+          <div class="library-count"><strong id="assetCount">0</strong><span>zasobów</span></div>
         </div>
-        <div id="qualityTools"><button id="qualityBatchBtn" class="button secondary">Analizuj 10 zdjęć</button><label><input type="checkbox" id="qualityVisionToggle" checked> Vision</label><input id="qualitySearchInput" placeholder="Szukaj np. samochód"><button id="qualitySearchBtn" class="button secondary">Szukaj</button><div id="qualityProgress"></div><div id="qualityResults" class="asset-grid"></div></div><div id="assetGrid" class="asset-grid"></div>
+
+        <div class="library-source-tabs" id="libraryTabs">
+          <button class="active" data-filter="all" type="button">▦ Wszystkie</button>
+          <button data-filter="mine" type="button">♙ Moje media</button>
+          <button data-filter="drive" type="button">▣ Drive</button>
+          <button data-filter="generated" type="button">✦ Generated</button>
+          <button data-filter="video" type="button">▶ Wideo</button>
+        </div>
+
+        <div class="library-searchbar">
+          <input id="librarySearchInput" type="search" placeholder="Szukaj po opisie, scenie, obiekcie, tagach...">
+          <button id="libraryFiltersBtn" class="library-filter-button" type="button" aria-expanded="false" title="Filtry">☷</button>
+          <div id="libraryFilterPanel" class="library-filter-panel" hidden>
+            <label>Typ
+              <select id="libraryMediaFilter">
+                <option value="all">Wszystkie</option>
+                <option value="image">Zdjęcia</option>
+                <option value="video">Wideo</option>
+              </select>
+            </label>
+            <label>Analiza AI
+              <select id="libraryAnalysisFilter">
+                <option value="all">Wszystkie</option>
+                <option value="ready">Gotowe</option>
+                <option value="pending">Do analizy</option>
+              </select>
+            </label>
+            <label>Wykorzystanie
+              <select id="libraryUsageFilter">
+                <option value="all">Wszystkie</option>
+                <option value="used">Użyte</option>
+                <option value="unused">Nieużyte</option>
+              </select>
+            </label>
+            <label>Jakość
+              <select id="libraryQualityFilter">
+                <option value="all">Dowolna</option>
+                <option value="85">Q ≥ 85</option>
+                <option value="70">Q ≥ 70</option>
+              </select>
+            </label>
+            <button id="libraryClearFilters" class="button secondary" type="button">Wyczyść filtry</button>
+          </div>
+        </div>
+
+        <div class="library-v2-layout">
+          <aside class="library-culling-panel">
+            <article class="library-panel-card">
+              <div class="library-panel-title"><div><span class="eyebrow">AI CULLING</span><h3>Selekcja</h3></div><span>ⓘ</span></div>
+              <button class="library-stat-row" data-library-shortcut="all"><span>↓ Zaimportowano</span><strong id="libraryImportedCount">0</strong></button>
+              <button class="library-stat-row" data-library-shortcut="picks"><span>☆ Picks</span><strong id="libraryPicksCount">0</strong></button>
+              <button class="library-stat-row" data-library-shortcut="unreviewed"><span>◌ Do analizy</span><strong id="libraryUnreviewedCount">0</strong></button>
+              <button class="library-stat-row" data-library-shortcut="video"><span>▶ Wideo</span><strong id="libraryVideoCount">0</strong></button>
+              <button id="qualityBatchBtn" class="button secondary library-cull-btn" type="button">Ponów błędy analizy</button>
+              <div id="qualityProgress" class="library-culling-status">Indeksowanie uruchamia się automatycznie po imporcie.</div>
+            </article>
+
+            <article class="library-panel-card library-source-card">
+              <div class="library-panel-title"><div><span class="eyebrow">ŹRÓDŁA</span><h3>Import</h3></div></div>
+              <button id="driveBrowseBtn" class="button secondary" type="button">Przeglądaj Drive</button>
+              <input id="driveFolderInput" placeholder="Link lub ID folderu Google Drive">
+              <button id="driveImportBtn" class="button secondary" type="button">Importuj zdjęcia</button>
+              <div id="driveFolders"></div>
+              <div id="driveImportResult"></div>
+            </article>
+          </aside>
+
+          <main class="library-v2-main">
+            <div class="library-main-toolbar">
+              <strong id="libraryVisibleCount">0 zasobów</strong>
+              <div class="library-main-controls">
+                <select id="librarySort">
+                  <option value="newest">Sortuj: Najnowsze</option>
+                  <option value="quality">Sortuj: Jakość AI</option>
+                  <option value="name">Sortuj: Nazwa</option>
+                </select>
+                <span>Widok:</span>
+                <div class="library-view-toggle">
+                  <button id="libraryGridView" class="active" type="button" title="Widok wizualny" aria-label="Widok wizualny">Wizualny</button>
+                  <button id="libraryListView" type="button" title="Widok gęsty" aria-label="Widok gęsty">Gęsty</button>
+                </div>
+                <label class="library-density-control" title="Rozmiar kart w siatce">
+                  <span>Rozmiar kart</span>
+                  <input id="libraryDensity" type="range" min="2" max="6" step="1" value="2">
+                  <strong id="libraryDensityValue">2 kol.</strong>
+                </label>
+                <button id="libraryGenerateBtn" class="button primary" type="button">✦ Generuj obraz</button>
+              </div>
+            </div>
+            <div id="libraryGenerationMount"></div>
+            <div id="librarySelectionBar" class="library-selection-bar" hidden>
+              <span><strong id="librarySelectionCount">0</strong> zaznaczono</span>
+              <div>
+                <button id="libraryPrepareReview" class="button primary">Przygotuj do Review</button>
+                <button id="libraryAnalyzeSelected" class="button secondary">Analizuj zaznaczone</button>
+                <button id="libraryDeleteSelected" class="button danger">Usuń zaznaczone</button>
+                <button id="libraryDeleteGeneratedFiles" class="button danger">Usuń generated + pliki</button>
+                <button id="libraryClearSelection" class="button secondary">Wyczyść</button>
+              </div>
+            </div>
+            <div id="qualityResults" hidden></div>
+            <div id="assetGrid" class="asset-grid library-v2-grid"></div>
+          </main>
+
+          <aside id="libraryDetailPane" class="library-detail-pane">
+            <div class="library-detail-empty">
+              <span>◫</span><strong>Szczegóły zasobu</strong><p>Wybierz materiał, aby zobaczyć podgląd, AI quality, tagi, źródło i użycie.</p>
+            </div>
+          </aside>
+        </div>
       </section>
 
       <section id="analyticsView" class="view">
-        <div class="section-head"><div><h2>Analytics</h2><p>Wyniki konta, tematy i sygnały używane przez Strategy Engine.</p></div></div>
+        <div class="analytics-hero">
+          <div><span class="eyebrow">PERFORMANCE</span><h2>Analityka</h2><p>Wyniki publikacji, skuteczność treści i dane, które pomagają podjąć kolejną decyzję.</p></div>
+        </div>
+        <div class="facebook-history-toolbar">
+          <label>Zakres analizy <select id="facebookAnalyticsRange"><option value="7">7 dni</option><option value="30">30 dni</option><option value="90" selected>90 dni</option><option value="180">6 miesięcy</option><option value="365">Rok</option><option value="36500">Cała dostępna historia</option></select></label>
+          <button id="facebookHistorySync" class="button secondary" type="button">Odśwież dane z Facebooka</button>
+          <span id="facebookHistoryStatus" role="status" aria-live="polite">Synchronizacja jest automatyczna i wyłącznie do odczytu. Przycisk służy do ręcznego odświeżenia.</span>
+        </div>
         <div id="analyticsKpis" class="stats analytics-kpis"></div>
+        <section class="analytics-panel analytics-trend-panel" aria-labelledby="analyticsTrendHeading">
+          <div class="panel-head"><div><h3 id="analyticsTrendHeading">Wyniki w czasie</h3><p>Widok tygodniowy dla dostępnych danych o publikacjach.</p></div></div>
+          <div id="weeklyChart" class="weekly-bars"></div>
+        </section>
+        <section class="analytics-panel analytics-content-panel" aria-labelledby="analyticsContentHeading">
+          <div class="panel-head analytics-content-head">
+            <div><h3 id="analyticsContentHeading">Najlepsze treści</h3><p>Ranking rzeczywiście zmierzonych publikacji. Brak metryki nie oznacza zera.</p></div>
+            <label class="analytics-platform-control">Platforma
+              <select id="analyticsPlatformFilter"><option value="all">Wszystkie platformy</option></select>
+            </label>
+          </div>
+          <div id="analyticsContentContext" class="analytics-content-context" role="status"></div>
+          <div id="analyticsContentRanking" class="analytics-content-ranking"></div>
+        </section>
+        <article class="analytics-panel analytics-insight-panel">
+          <div class="panel-head"><h3>Interpretacja i strategia</h3></div>
+          <div id="analyticsInsight" class="analytics-insight"></div>
+        </article>
+
+        <section id="businessAnalyticsPanel" class="analytics-panel business-analytics-panel" hidden>
+          <div class="panel-head">
+            <div><h3>Business funnel</h3><p>Od zasięgu do przychodu dla tego profilu.</p></div>
+            <span>creator business</span>
+          </div>
+          <div id="businessAnalytics" class="business-analytics"></div>
+        </section>
         <div id="strategySummary" class="strategy-summary"></div>
+        <div class="analytics-intelligence-grid">
+          <article class="analytics-panel trend-radar-panel">
+            <div class="panel-head"><div><h3>Trendy teraz · Research</h3><p>Bieżące sygnały z researchu i źródła inspiracji dla treści.</p></div><div class="trend-radar-meta"><span id="trendRadarUpdated">brak aktualizacji</span><span id="trendRadarCount">0 trendów</span></div></div>
+            <div id="trendRadar" class="trend-radar"></div>
+          </article>
+          <article class="analytics-panel strategy-impact-panel">
+            <div class="panel-head"><div><h3>Wpływ na strategię</h3><p>Jak dane z konta i rynku zmieniają plan.</p></div><span>profil</span></div>
+            <div id="strategyImpact" class="strategy-impact"></div>
+          </article>
+        </div>
         <article class="analytics-panel strategy-evidence-panel">
           <div class="panel-head"><h3>Dlaczego AI podejmuje takie decyzje</h3><span>strategy evidence</span></div>
           <div id="strategyEvidence" class="strategy-evidence"></div>
@@ -99,15 +553,80 @@
             <div class="panel-head"><h3>Najmocniejsze tematy</h3><span>ostatnie 90 dni</span></div>
             <div id="themeChart" class="bar-list"></div>
           </article>
-          <article class="analytics-panel">
-            <div class="panel-head"><h3>Tempo i zasięg</h3><span>tygodniowo</span></div>
-            <div id="weeklyChart" class="weekly-bars"></div>
-          </article>
+
         </div>
         <article class="analytics-panel">
           <div class="panel-head"><h3>Aktualne sygnały researchu</h3><span>14 dni</span></div>
           <div id="researchSignals" class="signal-list"></div>
         </article>
+      </section>
+
+
+      <section id="adsView" class="view">
+        <div class="ads-hero">
+          <div>
+            <span class="eyebrow">PAID GROWTH CONTROL</span>
+            <h2>Ads</h2>
+            <p>Content OS łączy organic performance, paid i revenue, żeby rekomendować co promować i kiedy skalować.</p>
+          </div>
+          <div class="ads-mode-card">
+            <span>Tryb</span>
+            <strong id="adsModeLabel">Recommend</strong>
+            <small id="adsWriteStatus">Zewnętrzne write’y wyłączone</small>
+          </div>
+        </div>
+
+        <div id="adsKpis" class="ads-kpis"></div>
+
+        <div class="ads-layout">
+          <section class="ads-main">
+            <article class="analytics-panel">
+              <div class="panel-head">
+                <div><h3>Rekomendacje AI</h3><p>Najlepsze kandydaty organiczne do kontrolowanego testu paid.</p></div>
+                <span id="adsPendingCount">0 oczekujących</span>
+              </div>
+              <div id="adsRecommendations" class="ads-recommendations"></div>
+            </article>
+
+            <article class="analytics-panel">
+              <div class="panel-head">
+                <div><h3>Ostatnie kreacje</h3><p>Policy gate i powiązanie z materiałem źródłowym.</p></div>
+                <span>ad-safe</span>
+              </div>
+              <div id="adsCreatives" class="ads-creatives"></div>
+            </article>
+          </section>
+
+          <aside class="ads-sidebar">
+            <article class="analytics-panel ads-policy-card">
+              <div class="panel-head"><h3>Granice autonomii</h3><span>guardrails</span></div>
+              <label><span>Tryb</span><select id="adsPolicyMode">
+                <option value="OBSERVE">Observe</option>
+                <option value="RECOMMEND">Recommend</option>
+                <option value="APPROVE">Approve</option>
+                <option value="AUTOPILOT">Autopilot</option>
+              </select></label>
+              <label><span>Max budżet / dzień</span><input id="adsMaxDaily" type="number" min="0" step="1"></label>
+              <label><span>Max test / dzień</span><input id="adsMaxTest" type="number" min="0" step="1"></label>
+              <label><span>Max wzrost / dzień</span><input id="adsMaxIncrease" type="number" min="0" max="500" step="1"></label>
+              <label><span>Max CPA</span><input id="adsMaxCpa" type="number" min="0" step=".01" placeholder="brak limitu"></label>
+              <label class="ads-policy-toggle"><span>Ad-safe gate</span><input id="adsSafeRequired" type="checkbox" checked></label>
+              <div class="ads-platforms">
+                <span>Platformy</span>
+                <label><input class="adsPlatform" type="checkbox" value="meta"> Meta</label>
+                <label><input class="adsPlatform" type="checkbox" value="tiktok"> TikTok</label>
+                <label><input class="adsPlatform" type="checkbox" value="google"> Google</label>
+              </div>
+              <button id="adsPolicySaveBtn" class="button primary">Zapisz limity</button>
+              <p class="ads-policy-note">Autopilot nie wykonuje zewnętrznych zmian, dopóki konektor write nie zostanie jawnie włączony i przetestowany.</p>
+            </article>
+
+            <article class="analytics-panel">
+              <div class="panel-head"><h3>Połączenia Ads</h3><span>read only</span></div>
+              <div id="adsConnectors" class="ads-connectors"></div>
+            </article>
+          </aside>
+        </div>
       </section>
 
       <section id="chatView" class="view">
@@ -122,16 +641,74 @@
       </section>
 
       <section id="settingsView" class="view">
-        <div class="section-head"><div><h2>Integracje</h2><p>Jedno miejsce do podpięcia i testowania usług używanych przez Content OS.</p></div><button id="configureIntegrationsBtn" class="button secondary">Otwórz konfigurację</button></div>
-        <div class="integration-note">Klucze i tokeny nie są wyświetlane w przeglądarce.</div>
-        <div class="section-head"><div><h2>Polityka profilu</h2><p>Granice autonomii. Strategia poniżej tych limitów jest dobierana automatycznie.</p></div></div>
-        <article class="policy-card">
+        <div class="system-tabs"><button class="active" data-system-target="overview">Przegląd</button><button data-system-target="connections">Połączenia</button><button data-system-target="advanced">Zaawansowane</button></div>
+        <header class="settings-page-head"><span class="eyebrow">USTAWIENIA</span><h2>Ustawienia aplikacji</h2><p>Wygląd, aktualizacje i zasady działania Content OS.</p></header>
+        <div class="settings-layout">
+          <nav class="settings-category-nav" aria-label="Kategorie ustawień">
+            <button type="button" data-settings-category-select="appearance" class="active" aria-pressed="true"><strong>Wygląd</strong><small>Motyw i czytelność</small></button>
+            <button type="button" data-settings-category-select="updates" aria-pressed="false"><strong>Aktualizacje</strong><small>Wersja i instalacja</small></button>
+            <button type="button" data-settings-category-select="policy" aria-pressed="false"><strong>Polityka profilu</strong><small>Autonomia i publikacja</small></button>
+            <button type="button" data-settings-category-select="advanced" aria-pressed="false"><strong>Zaawansowane</strong><small>Diagnostyka i Developer View</small></button>
+          </nav>
+          <div class="settings-content">
+            <div class="settings-panel" data-settings-panel="appearance" id="settingsAppearance">
+              <header class="settings-panel-head"><h3>Wygląd</h3><p>Dostosuj aplikację do swojego sposobu pracy. Preferencje zapisują się na tym urządzeniu.</p></header>
+        <section class="appearance-card system-section overview">
+          <div>
+            <span class="eyebrow">WYGLĄD</span>
+            <h3>Motyw interfejsu</h3>
+            <p>Pastelowe akcenty na ciemnej bazie. Wybór zapisuje się lokalnie.</p>
+          </div>
+          <div class="theme-picker" id="themePicker">
+        <button data-theme-choice="studio-violet" title="Studio Violet"><span class="theme-swatch studio"></span><strong>Studio Violet</strong></button>
+            <button data-theme-choice="soft-ember" title="Soft Ember"><span class="theme-swatch ember"></span><strong>Soft Ember</strong></button>
+            <button data-theme-choice="sage-berry" title="Sage Berry"><span class="theme-swatch sage"></span><strong>Sage Berry</strong></button>
+            <button data-theme-choice="terracotta-calm" title="Terracotta Calm"><span class="theme-swatch terracotta"></span><strong>Terracotta</strong></button>
+            <button data-theme-choice="indigo-mist" title="Indigo Mist"><span class="theme-swatch indigo"></span><strong>Indigo Mist</strong></button>
+          </div>
+          <div id="operatorUiSettings" class="operator-settings">
+            <div class="operator-setting-row"><span>Czytelność</span><div class="settings-choice-row"><button type="button" class="button secondary" data-operator-scale="compact">Kompaktowy</button><button type="button" class="button secondary" data-operator-scale="comfortable">Wygodny</button><button type="button" class="button secondary" data-operator-scale="large">Duży tekst</button></div></div>
+            <div class="operator-setting-row"><span>Tło</span><div class="settings-choice-row"><button type="button" class="button secondary" data-operator-bg="auto">Auto</button><button type="button" class="button secondary" data-operator-bg="gradient">Gradient</button><button type="button" class="button secondary" data-operator-bg="image">Zdjęcie</button><button type="button" class="button secondary" data-operator-bg="none">Brak</button></div></div>
+            <div class="operator-setting-row"><span>Zdjęcie tła</span><div class="settings-choice-row"><button type="button" class="button secondary" id="operatorBgLibrary">Wybierz z Library</button><button type="button" class="button secondary" id="operatorBgUpload">Dodaj z komputera</button><input id="operatorBgImage" class="developer-only" type="text" aria-label="Techniczna ścieżka do zdjęcia tła"></div></div>
+            <div class="operator-setting-row"><label for="operatorBgDim">Przyciemnienie</label><input id="operatorBgDim" type="range" min="35" max="96" value="82"></div>
+            <div class="operator-bg-preview" aria-hidden="true"></div>
+          </div>
+        </section>
+            </div>
+            <div class="settings-panel" data-settings-panel="updates" id="settingsUpdates" hidden>
+              <header class="settings-panel-head"><h3>Aktualizacje</h3><p>Aktualna wersja i zasady instalowania aktualizacji.</p></header>
+        <section class="update-card system-section overview">
+          <div class="update-card-main">
+            <div>
+              <span class="eyebrow">AKTUALIZACJE</span>
+              <h3>Content OS aktualizuje się sam</h3>
+              <p id="updateStatusText">Sprawdzam wersję...</p>
+            </div>
+            <span id="updateVersionBadge" class="integration-state">sprawdzam</span>
+          </div>
+          <div class="update-settings">
+            <label><input id="autoUpdateOnStart" type="checkbox"> Aktualizuj automatycznie przy każdym uruchomieniu</label>
+            <label><input id="backgroundAutoUpdate" type="checkbox"> Aktualizuj w tle, gdy aplikacja jest bezczynna</label>
+          </div>
+          <div class="update-actions">
+            <button id="applyUpdateBtn" class="button primary" type="button">Aktualizuj teraz</button>
+          </div>
+          <div id="updateDetail" class="update-detail"></div>
+        </section>
+            </div>
+            <div class="settings-panel" data-settings-panel="policy" id="settingsPolicy" hidden>
+              <header class="settings-panel-head"><h3>Polityka profilu</h3><p>Granice autonomii i publikowania dla aktywnego profilu.</p></header>
+        <div class="section-head system-section overview"><div><h2>Polityka profilu</h2><p>Granice autonomii. Strategia poniżej tych limitów jest dobierana automatycznie.</p></div></div>
+        <article class="policy-card system-section overview">
           <div class="policy-grid">
             <label><span>Autonomia</span><input id="policyAutonomy" type="checkbox"></label>
             <label><span>Publikowanie</span><input id="policyPublishing" type="checkbox"></label>
             <label><span>Analytics</span><input id="policyAnalytics" type="checkbox"></label>
             <label><span>Limit / dzień</span><input id="policyDailyCap" type="number" min="1" max="10"></label>
             <label><span>Region</span><input id="policyRegion" type="text" maxlength="32"></label>
+            <label><span>Język</span><input id="policyLanguage" type="text" maxlength="16"></label>
+            <label><span>Czas operatora</span><input id="policyOperatorTimezone" type="text" maxlength="64"></label>
+            <label><span>Czas odbiorców</span><input id="policyAudienceTimezone" type="text" maxlength="64"></label>
             <label><span>Produkcja</span><select id="policyGeneration"><option value="existing_media">Istniejące media</option><option value="fixed_comfy_workflow">Stały ComfyUI workflow</option></select></label>
           </div>
           <div class="policy-formats">
@@ -143,23 +720,200 @@
           <button id="policySaveBtn" class="button primary">Zapisz politykę profilu</button>
           <span id="policyStatus" class="integration-detail"></span>
         </article>
-        <div class="section-head"><div><h2>Stan profilu</h2><p>Media, kalendarz, Review i następny krok.</p></div></div>
-        <div id="profileBootstrap" class="profile-bootstrap"></div>
-        <div class="section-head"><div><h2>Gotowość systemu</h2><p>Co jest gotowe do planowania, generacji i publikacji.</p></div></div>
-        <div id="readinessGrid" class="integrations-grid"></div>
-        <div class="section-head"><div><h2>Stan systemu</h2><p>Pipeline, modele lokalne i ostrzeżenia operacyjne.</p></div></div>
-        <div id="systemHealthSummary" class="system-health-summary"></div>
-        <div id="systemHealthWarnings" class="health-warnings"></div>
-        <div id="publicationExceptions" class="publication-exceptions"></div>
-        <div class="section-head"><div><h2>Połączenia</h2></div></div>
-        <div id="integrationsGrid" class="integrations-grid"></div>
+        <div class="section-head system-section overview"><div><h2>Stan profilu</h2><p>Media, kalendarz, Review i następny krok.</p></div></div>
+        <div id="profileBootstrap" class="profile-bootstrap system-section overview"></div>
+        <div id="publicationExceptions" class="publication-exceptions system-section overview"></div>
+            </div>
+            <div class="settings-panel" data-settings-panel="advanced" id="settingsAdvanced" hidden>
+              <header class="settings-panel-head"><h3>Zaawansowane</h3><p>Kontrola środowiska, diagnostyka i funkcje deweloperskie.</p></header>
+              <section class="settings-developer-card"><label><input type="checkbox" data-operator-dev-toggle> Widok dewelopera</label><p>Pokazuje diagnostykę, techniczne statusy i moduły w budowie.</p></section>
+              <div id="systemOverview" class="system-overview system-section advanced"></div>
+        <div class="section-head system-section advanced"><div><h2>Gotowość systemu</h2><p>Co jest gotowe do planowania, generacji i publikacji.</p></div></div>
+        <div id="readinessGrid" class="integrations-grid system-section advanced"></div>
+        <div class="section-head system-section advanced"><div><h2>Diagnostyka</h2><p>Pipeline, modele lokalne i ostrzeżenia operacyjne.</p></div></div>
+        <div id="systemHealthSummary" class="system-health-summary system-section advanced"></div>
+        <div id="systemHealthWarnings" class="health-warnings system-section advanced"></div>
+            </div>
+          </div>
+        </div>
+        <section id="integrationsWorkspace" class="system-section connections integrations-workspace" aria-labelledby="integrationsTitle">
+          <header class="integrations-page-head">
+            <div><span class="eyebrow">INTEGRATIONS</span><h2 id="integrationsTitle">Połączenia</h2><p>Połącz konta i usługi używane przez aktywny profil. Tokeny i sekrety pozostają po stronie serwera.</p></div>
+            <button id="configureIntegrationsBtn" class="button primary" type="button">Dodaj / skonfiguruj</button>
+          </header>
+          <div id="integrationsHub" class="integrations-hub">
+            <div class="integrations-section-head"><div><h3>Konta i publikacja</h3><p>Status, wybrane konto i dostępne możliwości.</p></div></div>
+            <div id="providerConnectionsGrid" class="integration-hub-grid"></div>
+            <details class="integration-runtime-services">
+              <summary>Usługi systemowe i techniczne</summary>
+              <p>Połączenia używane przez generowanie, storage i automatyzacje. Szczegóły są drugorzędne dla normalnej pracy.</p>
+              <div id="integrationsGrid" class="integrations-grid"></div>
+            </details>
+          </div>
+          <section id="integrationDetail" class="integration-detail-page" hidden aria-labelledby="integrationDetailTitle">
+            <button id="integrationDetailBack" class="button secondary integration-detail-back" type="button" onclick="closeIntegrationDetail()">← Wszystkie integracje</button>
+            <div id="integrationDetailContent"></div>
+          </section>
+        </section>
       </section>
 
-      <div id="toast" class="toast"></div>
+            <div id="calendarModal" class="asset-modal calendar-modal" aria-hidden="true">
+        <button class="asset-modal-backdrop" onclick="closeCalendarDetail()" aria-label="Zamknij"></button>
+        <aside class="asset-drawer calendar-drawer">
+          <button class="asset-drawer-close" onclick="closeCalendarDetail()">×</button>
+          <div id="calendarDrawerContent"></div>
+        </aside>
+      </div>
+      <div id="trendModal" class="asset-modal trend-modal" aria-hidden="true">
+        <button class="asset-modal-backdrop" onclick="closeTrendDetail()" aria-label="Zamknij"></button>
+        <aside class="asset-drawer trend-drawer">
+          <button class="asset-drawer-close" onclick="closeTrendDetail()">×</button>
+          <div id="trendDrawerContent"></div>
+        </aside>
+      </div>
+      <div id="assetModal" class="asset-modal" aria-hidden="true">
+        <button class="asset-modal-backdrop" onclick="closeAssetDetail()" aria-label="Zamknij"></button>
+        <aside class="asset-drawer">
+          <button class="asset-drawer-close" onclick="closeAssetDetail()">×</button>
+          <div id="assetDrawerContent"></div>
+        </aside>
+      </div>
+      <section id="postComposerDialog" class="post-composer-dialog" hidden aria-label="Utwórz post na Facebooku">
+        <div class="post-composer" role="dialog" aria-modal="true" aria-labelledby="postComposerTitle">
+          <div class="post-composer-head"><div><span class="eyebrow">FACEBOOK</span><h2 id="postComposerTitle">Utwórz post</h2></div><button id="postComposerClose" class="button secondary" type="button" aria-label="Zamknij">×</button></div>
+          <p id="postComposerDestination" class="post-composer-destination">Sprawdzam połączoną stronę Facebooka…</p>
+          <label>Tytuł roboczy (widoczny tylko w Content OS)<input id="postComposerName" type="text" maxlength="250" placeholder="np. Nowość w menu"></label>
+          <label>Treść posta<textarea id="postComposerCaption" rows="5" maxlength="10000" placeholder="Napisz post, który pojawi się na Facebooku…"></textarea></label>
+          <div class="post-copy-assistant">
+            <label>Temat dla AI Copy<input id="postCopyTopic" type="text" maxlength="2000" placeholder="Np. Weekendowe menu, nowe danie, zaproszenie na wydarzenie"></label>
+            <button id="postCopySuggest" class="button secondary" type="button">✦ Zaproponuj 3 warianty copy</button>
+            <div id="postCopySuggestions" class="post-copy-options" role="group" aria-label="Propozycje copy" hidden></div>
+            <span id="postCopyStatus" class="post-composer-hint" role="status"></span>
+          </div>
+          <label>Zdjęcie z Biblioteki (opcjonalne)<select id="postComposerAsset"><option value="">Bez zdjęcia, post tekstowy</option></select></label>
+          <div id="postComposerPreview" class="post-composer-preview"></div>
+          <button id="postComposerGenerate" class="button secondary" type="button">✦ Wygeneruj nowy obraz w Bibliotece</button>
+          <label>Godzina publikacji (według strefy odbiorców, do planowania)<input id="postComposerDate" type="datetime-local"></label>
+          <p id="postComposerSchedulerStatus" class="post-composer-hint"></p>
+          <div class="post-composer-actions">
+            <button id="postComposerSave" class="button secondary" type="button">Zapisz do Review</button>
+            <button id="postComposerSchedule" class="button secondary" type="button">Zaplanuj</button>
+            <button id="postComposerPublish" class="button primary" type="button">Opublikuj teraz</button>
+          </div>
+          <p id="postComposerFeedback" class="post-composer-hint" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+      <section id="copyChatDialog" class="copy-chat-dialog" hidden aria-labelledby="copyChatTitle">
+        <div class="copy-chat-backdrop" aria-hidden="true"></div>
+        <div class="copy-chat-card" role="dialog" aria-modal="true">
+          <header class="copy-chat-head">
+            <div><span class="eyebrow">COPY WORKSPACE</span><h2 id="copyChatTitle">Dopracuj copy</h2><p>Wybierz wariant albo napisz, co zmienić.</p></div>
+            <button id="copyChatClose" class="copy-chat-close" type="button" aria-label="Zamknij">×</button>
+          </header>
+          <div id="copyChatVariants" class="copy-chat-variants"></div>
+          <div id="copyChatMessages" class="copy-chat-messages"></div>
+          <form id="copyChatForm" class="copy-chat-form">
+            <textarea id="copyChatInput" rows="2" maxlength="2000" placeholder="Np. krócej, bardziej sprzedażowo, bez emoji, zostaw cenę i zmień hook..."></textarea>
+            <button id="copyChatSend" class="button primary" type="submit">Wyślij</button>
+          </form>
+          <footer class="copy-chat-foot">
+            <span id="copyChatStatus">Zmiany są tymczasowe, dopóki nie wybierzesz finalnej wersji.</span>
+            <button id="copyChatApply" class="button primary" type="button" disabled>Użyj tego copy</button>
+          </footer>
+        </div>
+      </section>
+
+      <section id="brandView" class="view brand-workspace" aria-labelledby="profileEditorTitle">
+        <header class="brand-page-head">
+          <div><span class="eyebrow">BRAND</span><h2 id="profileEditorTitle">Tożsamość marki</h2><p>Jedno źródło prawdy dla głosu, wyglądu, tematów i odbiorcy aktywnego profilu.</p></div>
+          <div class="brand-page-actions"><span id="profileEditorStatus" class="profile-editor-status" role="status">Brand Kit aktywnego profilu.</span><button id="profileEditorClose" class="button secondary" type="button">Wróć</button><button id="profileEditorSave" class="button primary" type="button">Zapisz Brand Kit</button></div>
+        </header>
+        <div class="brand-profile-context">
+          <div><span>Profil</span><strong id="profileEditorProfileName">—</strong></div>
+          <div><span>Typ</span><strong id="profileEditorProfileType">—</strong></div>
+          <div class="brand-profile-description"><span>Opis</span><strong id="profileEditorProfileDescription">—</strong></div>
+        </div>
+        <div class="brand-page-grid">
+          <main class="brand-editor-stack">
+            <section class="brand-section" aria-labelledby="brandVoiceTitle">
+              <header><div><span class="eyebrow">VOICE</span><h3 id="brandVoiceTitle">Jak mówimy</h3></div><p>Język, pozycjonowanie i zasady komunikacji używane przez copy i planowanie.</p></header>
+              <div class="brand-field-grid two"><label>Kategoria<input id="profileEditorCategory" type="text" maxlength="80" placeholder="np. Gastronomia"></label><label>Strona www<input id="profileEditorWebsite" type="url" maxlength="500" placeholder="https://..."></label></div>
+              <label>Tagline / pozycjonowanie<input id="profileEditorTagline" type="text" maxlength="250" placeholder="Krótki claim albo obietnica marki"></label>
+              <label>Tone of voice<textarea id="profileEditorVoice" rows="6" maxlength="4000" placeholder="Jak marka ma mówić, czego unikać, jaki poziom formalności utrzymywać?"></textarea></label>
+            </section>
+            <section class="brand-section" aria-labelledby="brandVisualTitle">
+              <header><div><span class="eyebrow">VISUAL IDENTITY</span><h3 id="brandVisualTitle">Jak wyglądamy</h3></div><p>Paleta, typografia i kierunek wizualny dla produkcji contentu.</p></header>
+              <div class="brand-color-fields"><label>Primary<input id="profileEditorPrimary" type="color" value="#F2A07B"></label><label>Secondary<input id="profileEditorSecondary" type="color" value="#1E252B"></label><label>Accent<input id="profileEditorAccent" type="color" value="#C9F27B"></label></div>
+              <div class="brand-field-grid two"><label>Font nagłówków<input id="profileEditorHeadingFont" type="text" maxlength="120" value="Manrope"></label><label>Font tekstu<input id="profileEditorBodyFont" type="text" maxlength="120" value="Inter"></label></div>
+              <label>Kierunek wizualny<textarea id="profileEditorVisualDirection" rows="5" maxlength="4000" placeholder="Kompozycja, światło, kadrowanie, materiały, klimat, rzeczy których nie chcemy."></textarea></label>
+              <label>Logo / avatar<input id="profileEditorLogo" type="text" maxlength="1000" placeholder="/api/assets/123/preview lub URL pliku"></label>
+            </section>
+            <section class="brand-section" aria-labelledby="brandPillarsTitle">
+              <header><div><span class="eyebrow">CONTENT PILLARS</span><h3 id="brandPillarsTitle">O czym mówimy</h3></div><p>Stałe obszary tematyczne, które prowadzą strategię i pomysły na content.</p></header>
+              <label>Filary treści<textarea id="profileEditorPillars" rows="6" maxlength="3000" placeholder="Jeden filar w wierszu"></textarea><small>Maksymalnie 12 filarów. Jeden wiersz = jeden filar.</small></label>
+            </section>
+            <section class="brand-section" aria-labelledby="brandAudienceTitle">
+              <header><div><span class="eyebrow">TARGET AUDIENCE</span><h3 id="brandAudienceTitle">Do kogo mówimy</h3></div><p>Opis odbiorcy potrzebny do języka, tematów, CTA i doboru przykładów.</p></header>
+              <label>Grupa docelowa<textarea id="profileEditorAudience" rows="6" maxlength="4000" placeholder="Kim jest odbiorca, czego potrzebuje, co go blokuje i czego oczekuje od marki?"></textarea></label>
+            </section>
+            <section class="brand-section" aria-labelledby="brandReferencesTitle">
+              <header><div><span class="eyebrow">REFERENCE ASSETS</span><h3 id="brandReferencesTitle">Referencje stylu</h3></div><p>Materiały z Library, które najlepiej definiują pożądany język wizualny marki.</p></header>
+              <div id="brandReferenceAssets" class="brand-reference-grid" aria-live="polite"></div>
+              <p class="brand-reference-note">Referencje zachowują tożsamość Assetu. Zaznaczenie nie kopiuje ani nie duplikuje pliku.</p>
+            </section>
+          </main>
+          <aside class="brand-preview-rail"><div class="brand-preview-sticky"><span class="eyebrow">PODGLĄD SYSTEMU</span><div id="profileEditorPreviewCard" class="profile-editor-preview-card"><small id="profileEditorPreviewCategory">Marka</small><h3 id="profileEditorPreviewName">Profil</h3><p id="profileEditorPreviewTagline">Spójny system wizualny dla wszystkich formatów.</p><span>Przykładowe CTA</span></div><div class="brand-preview-guidance"><span>Kierunek</span><p id="profileEditorPreviewDirection">Uzupełnij kierunek wizualny, żeby produkcja miała czytelne ramy.</p></div></div></aside>
+        </div>
+        <footer class="brand-save-bar"><span id="profileEditorStatusBottom" aria-live="polite">Zmiany zapisują się dopiero po zatwierdzeniu.</span><button id="profileEditorCancel" class="button secondary" type="button">Anuluj</button><button id="profileEditorSaveBottom" class="button primary" type="button">Zapisz Brand Kit</button></footer>
+      </section>
+
+      <section id="errorDialog" class="error-dialog" hidden aria-labelledby="errorDialogTitle" aria-describedby="errorDialogMessage">
+        <div class="error-dialog-backdrop" aria-hidden="true"></div>
+        <div class="error-dialog-card" role="alertdialog" aria-modal="true">
+          <div class="error-dialog-icon" aria-hidden="true">!</div>
+          <div class="error-dialog-content">
+            <span class="eyebrow">OPERACJA ZATRZYMANA</span>
+            <h2 id="errorDialogTitle">Nie udało się wykonać operacji</h2>
+            <p id="errorDialogMessage" class="error-dialog-message"></p>
+            <div class="error-dialog-explain">
+              <div><span>Co nie działa</span><p id="errorDialogAction"></p></div>
+              <div><span>Co zrobić</span><p id="errorDialogHint"></p></div>
+            </div>
+            <details id="errorDialogDetails" class="error-dialog-details">
+              <summary>Szczegóły techniczne</summary>
+              <pre id="errorDialogTechnical"></pre>
+            </details>
+            <div class="error-dialog-actions">
+              <button id="errorDialogCopy" class="button secondary" type="button">Kopiuj szczegóły</button>
+              <button id="errorDialogClose" class="button primary" type="button">Rozumiem</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="onboardingModal" class="onboarding-modal" hidden aria-label="Konfiguracja Content OS">
+        <div class="onboarding-dialog" role="dialog" aria-modal="true">
+          <button id="onboardingClose" class="onboarding-close" type="button" aria-label="Zamknij">×</button>
+          <div id="onboardingRoot"></div>
+        </div>
+      </section>
     </main>
   </div>
-  <script src="/static/app.js"></script>
-  <script src="/static/review.js"></script>
-  <script src="/static/drive-library.js"></script><script src="/static/quality-library.js"></script><script src="/static/visuals.js"></script>
+  <script src="/static/i18n.js?v=20261109-i18n-v1"></script>
+  <script src="/static/app.js?v=20261113-library-filter-owner"></script>
+  <script src="/static/showcase.js?v=20261102-v2demo"></script>
+  <script src="/static/identities.js?v=1"></script>
+  <script src="/static/production.js?v=20261111-phase3"></script>
+  <script src="/static/review.js?v=20261111-wave2"></script>
+  <script src="/static/drive-library.js?v=20261031-ads1"></script>
+  <script src="/static/quality-library.js?v=20261109-library-v2"></script>
+  <script src="/static/visuals.js?v=20261113-calendar-more-visible"></script>
+  <script src="/static/onboarding.js?v=20261102-c3"></script>
+  <script src="/static/first-use.js?v=20261109-pre-autonomy-v1"></script>
+  <script src="/static/facebook-history-ui.js?v=20261109-meta-history-v2"></script>
+  <script src="/static/ui-shell.js?v=20261109-shell-v1"></script>
+  <script src="/static/ui-interactions.js?v=20261113-library-close-owner"></script>
+  <script src="/static/command-center.js?v=20261114-stop-sidebar"></script>
+  <script src="/static/operator-ui.js?v=20261113-library-filter-owner"></script>
 </body>
 </html>

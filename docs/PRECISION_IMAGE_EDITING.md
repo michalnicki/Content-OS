@@ -1,7 +1,18 @@
 # Content OS — Precision Image Editing & Spatial Composition
 
-Updated: 2026-11-02
+Updated: 2026-11-04
 Status: binding product/architecture direction; implementation pending.
+
+## Module boundary
+
+Precision Image Editing is a separate asset-level editing module and production line. Its scope includes inpainting, object replacement/removal, background replacement, relighting, cleanup, outpainting/extension, controlled local edits and geometry/spatially constrained edits.
+
+It does not replace or alter:
+- the approved fixed modelka STILL workflow;
+- the current ComfyUI contract or workflow topology;
+- Commercial Creative Studio.
+
+Commercial Creative Studio remains responsible for layout, typography, BrandKit, CTA and final deterministic composition. If Precision Image Editing later uses ComfyUI, that production line requires its own separately approved fixed workflow; LLM output must not invent or rewire graphs.
 
 ## Why this exists
 
@@ -17,15 +28,15 @@ Repeated full-frame generative edits caused structural drift: background buildin
 
 This failure mode is architectural, not a prompt-quality problem.
 
-## Mandatory task routing
+## Module-scoped task routing
 
-Every image request must be classified before generation/editing.
+Every request entering Precision Image Editing must be classified before execution. This router selects the correct asset-editing path; it is not a global replacement for existing generation or composition workflows.
 
 ### 1. GENERATIVE_CREATE
 Use when the user wants a new image and exact spatial fidelity to an existing image is not required.
 Examples: concept art, social visual, lifestyle scene, new campaign image.
 
-Allowed: full-frame generative synthesis.
+Route the request to the appropriate existing generation line, where full-frame synthesis may be allowed. This route does not modify the fixed modelka STILL workflow or make Precision Image Editing the final commercial layout renderer.
 
 ### 2. LOCAL_EDIT
 Use when the user wants to change a bounded part of an existing image while preserving the rest.
@@ -55,7 +66,7 @@ Required workflow is deterministic first, generative second.
 
 ## Immutable base and protected regions
 
-The source image is stored as an immutable parent asset.
+The source image is stored as an immutable parent Asset.
 
 The user can explicitly lock:
 - whole background;
@@ -69,26 +80,34 @@ The user can explicitly lock:
 
 Protected pixels must not be regenerated unless the workflow explicitly requires boundary blending.
 
-Every edit creates a new version with lineage:
-source -> mask/geometry -> intermediate composite -> optional generative refinement -> QA -> review.
+Every edit creates a new Asset/AssetRevision. Its lineage must include:
+- parent asset;
+- edit instruction;
+- mask and reference inputs;
+- workflow, tool and version;
+- provenance;
+- QA result.
+
+The execution chain remains auditable:
+source -> mask/geometry -> intermediate composite -> optional generative refinement -> QA -> Review.
 
 Never silently start a fresh generation when the user asked to modify the previous result.
 
 ## LOCAL_EDIT technical pipeline
 
-Recommended components:
+Candidate components, subject to evaluation and approval:
 1. Mask acquisition:
    - user-painted mask;
-   - automatic segmentation (e.g. SAM 2) with user correction;
+   - automatic segmentation candidate (for example SAM 2) with user correction;
    - geometry-derived mask where available.
 2. Local editor:
-   - Qwen-Image-2.1 image editing or equivalent local model;
-   - ComfyUI inpainting workflow;
+   - evaluated local editor candidate such as Qwen-Image-2.1 or an equivalent model;
+   - a separately approved fixed ComfyUI inpainting workflow, if selected;
    - short imperative edit instruction + explicit preserve clause.
 3. Structural guidance where useful:
-   - ControlNet Canny/Lineart for shape;
-   - ControlNet Depth for spatial structure;
-   - IP-Adapter/reference conditioning for appearance/style/identity.
+   - candidate Canny/Lineart controls for shape;
+   - candidate depth controls for spatial structure;
+   - candidate reference conditioning for appearance/style/identity.
 4. Composite result only inside the edit region.
 5. Preservation QA outside the edit region.
 
@@ -127,7 +146,7 @@ Inputs where available:
 - ground/control points;
 - multiple drone photos.
 
-Use camera matching / calibration (OpenCV and/or Blender camera matching tools) to recover a camera compatible with the photograph.
+Use an evaluated camera-matching/calibration implementation to recover a camera compatible with the photograph. OpenCV and Blender are candidates, not approved defaults.
 
 ### B. Plan registration
 Technical plan/PZT is not a style reference. It is spatial authority.
@@ -182,21 +201,22 @@ Generative AI may be used after the deterministic composite for:
 It must operate under masks and structural controls.
 It may not move buildings, change floor count, rewrite the skyline or invent roads/parking.
 
-## Recommended current tools
+## Candidate tools and approval boundary
 
-- ComfyUI inpainting/mask workflows for bounded regeneration.
-- ControlNet Canny/Depth/Lineart for structural constraints.
-- IP-Adapter/reference conditioning for facade/appearance transfer.
-- SAM 2 for automatic masks/segmentation.
-- Qwen-Image-2.1 as a current local multi-reference image editor with mask/local-edit support; ComfyUI has native support.
-- OpenCV homography/keypoint tools for planar alignment and consistency checks.
-- Blender camera matching + procedural geometry/compositing for exact spatial/architectural tasks.
+Candidates for evaluation include:
+- a separately approved fixed ComfyUI inpainting/mask workflow for bounded regeneration;
+- ControlNet-class Canny/Depth/Lineart controls;
+- IP-Adapter-class reference conditioning;
+- SAM 2-class segmentation;
+- Qwen-Image-2.1-class local or multi-reference editing;
+- OpenCV-class homography/keypoint tooling;
+- Blender-class camera matching, procedural geometry and compositing.
 
-Model choice is secondary to workflow class. A stronger generative model does not replace deterministic geometry.
+These names document possible implementations, not approved commercial defaults. Adoption requires license, quality, security, cost and operational review. Model choice is secondary to workflow class; a stronger generative model does not replace deterministic geometry.
 
 ## Router behavior
 
-Before execution, Image Task Router emits:
+Before execution inside this module, Image Task Router emits:
 - mode: GENERATIVE_CREATE | LOCAL_EDIT | PRECISION_COMPOSITE;
 - immutable_source_asset_id;
 - editable_regions;

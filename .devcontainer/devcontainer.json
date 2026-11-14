@@ -1,0 +1,20 @@
+{
+  "name": "Content OS",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12-bookworm",
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": {
+      "label": "Content OS Preview",
+      "onAutoForward": "openPreview"
+    }
+  },
+  "postCreateCommand": "bash scripts/codex_setup.sh",
+  "remoteEnv": {
+    "PYTHONPATH": ".",
+    "DATABASE_URL": "sqlite:///./codex_preview.db",
+    "CONTENT_OS_AUTONOMY_ENABLED": "false",
+    "CONTENT_OS_AUTOPUBLISH_ENABLED": "false",
+    "CONTENT_OS_BACKGROUND_INDEX_ENABLED": "false",
+    "CONTENT_OS_MASTER_ARCHIVE_ENABLED": "false"
+  }
+}

@@ -54,16 +54,45 @@ W trybie testowym nieaudytowana aplikacja TikTok ma ograniczenia widoczności. D
 - fundament pod approve/reject z telefonu
 
 ### ComfyUI
-- sprawdzenie lokalnego API
+- wspólny lokalny / zdalny silnik generacji dla Content OS
+- health check przez `COMFYUI_URL`
+- workflow templates w `workflows/comfyui/<template_id>.json`
 - wysyłanie workflow do kolejki `/prompt`
-- źródło generacji dla modelki AI
+- monitoring przez `/history/{prompt_id}`
+- pobieranie outputów przez `/view`
+- automatyczny import wyników do Library jako `source=comfyui`
+- istniejący stały workflow modelki pozostaje wspierany jako legacy path
+
+Pierwszy test:
+1. uruchom ComfyUI na `127.0.0.1:8188`;
+2. wyeksportuj workflow przez **Save (API Format)**;
+3. zapisz go jako np. `workflows/comfyui/social_image.json`;
+4. zamień pola wejściowe na tokeny `{{POSITIVE_PROMPT}}`, `{{NEGATIVE_PROMPT}}`, `{{SEED}}`, `{{WIDTH}}`, `{{HEIGHT}}` i `{{FILENAME_PREFIX}}`;
+5. w Content OS otwórz **System → Połączenia → ComfyUI Generation Engine**;
+6. przetestuj połączenie, wybierz workflow, wpisz prompt i kliknij **Generuj w ComfyUI**;
+7. po zakończeniu kliknij **Zbierz do Library**.
+
+Pełny kontrakt workflow: `workflows/comfyui/README.md`.
 
 ## Start Windows
 
+Pierwsze przygotowanie:
 1. `setup_windows.bat`
-2. `start_windows.bat`
-3. opcjonalnie `preflight_windows.bat`
-4. `http://127.0.0.1:8000`
+2. skonfiguruj modele i integracje w `.env`
+
+Codzienny start:
+1. uruchom `start_all_windows.bat`
+2. launcher sprawdzi/uruchomi LM Studio server, ComfyUI i Content OS
+3. przeglądarka otworzy się dopiero po potwierdzeniu gotowości usług
+
+Jeżeli ComfyUI nie jest w typowej lokalizacji, ustaw raz:
+`CONTENT_OS_COMFYUI_ROOT=C:\\sciezka\\do\\ComfyUI_windows_portable`
+
+Zaawansowane override:
+- `CONTENT_OS_COMFYUI_START_CMD`
+- `CONTENT_OS_LMSTUDIO_START_CMD`
+
+Stare `start_windows.bat` nadal uruchamia wyłącznie backend Content OS i pozostaje dostępne do diagnostyki/developmentu.
 
 ## Aktualizacje przez GitHub
 
@@ -189,3 +218,26 @@ Rolling replenishment pilnuje minimalnego pokrycia kalendarza. Autopublishing je
 
 Profil modelki AI używa jednego workflow API wskazanego przez `COMFYUI_MODEL_WORKFLOW_FILE`.
 Content OS nie przebudowuje grafu. Podmienia wyłącznie przygotowane sloty promptów/seed/prefix. Długi cykl dzieli na ograniczone generation sessions; każda session ma jedno wywołanie Prompt Agenta, nigdy jedno wywołanie LLM na zdjęcie.
+
+
+## Development z Codex Cloud
+
+Repo ma teraz wydzielony workflow developerski:
+
+- `main` — stabilna wersja,
+- `dev` — integracja zmian,
+- `feature/*` — pojedyncze zadania Codexa.
+
+Najważniejsze pliki:
+- `AGENTS.md` — wiążące zasady pracy dla Codexa,
+- `docs/CODEX_WORKFLOW.md` — setup i workflow cloud/mobile,
+- `docs/PROVIDER_CONNECTIONS.md` — tenant-safe kontrakt połączeń i OAuth state,
+- `scripts/codex_setup.sh` — przygotowanie środowiska,
+- `scripts/codex_check.sh` — pełna walidacja kodu,
+- `scripts/codex_preview.sh` — bezpieczny preview na porcie 8000,
+- `scripts/ui_smoke.py` — realny test Chromium desktop + mobile,
+- `render.yaml` — blueprint chronionego preview dostępnego z telefonu.
+
+Zmiany UI nie są uznawane za zakończone wyłącznie na podstawie poprawnej składni. CI uruchamia prawdziwą przeglądarkę, sprawdza layout desktop/mobile, błędy konsoli i zapisuje screenshoty jako artefakty.
+
+Lokalny Windows + RTX pozostaje środowiskiem produkcyjnym dla ComfyUI, LM Studio i realnych mediów.

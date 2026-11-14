@@ -1,9 +1,27 @@
 # CONTENT OS — PRODUCT CONTRACT (source of truth)
-Updated: 2026-11-02
+Updated: 2026-11-04
 Status: agreed product direction; implementation is incomplete.
 
 ## Non-negotiable vision
 Content OS is an autonomous multi-profile content production, scheduling, publishing and analytics system, NOT a manual photo organizer or manual post builder. A user issues a high-level brief (e.g. "plan 30 days of Instagram content about cars"), the system searches existing media, chooses the best matching shots, drafts copy, suggests timing, submits complete posts for human approval, then schedules/publishes and analyzes performance. Manual selection is an override, never the default.
+
+## Binding commercial North Star — 2026-11-02
+
+The long-term commercial product is an autonomous Marketing OS / SMM operating system built around a Campaign Core.
+
+A high-level brief should be able to flow through:
+Research -> Strategy -> Funnel -> Concepts -> Hooks/Scripts -> Production Plan -> Media acquisition (Library / record / stock / generation / hybrid) -> Quality -> Human Review -> editable Creative/Video assembly -> Organic/Paid distribution -> Performance/Revenue -> Learning.
+
+Campaign becomes the parent business context. Posts, Reels, ads, graphics, brochures and future landing pages are outputs of a campaign.
+
+Commercial product modules are intentionally separated:
+- Commercial Creative Studio: graphics, ads, carousels, brochures and brand collateral;
+- Video Studio: editable timeline/NLE where AI and humans manipulate the same structured VideoProject;
+- Private Creator Studio: operator-only AI creator/modelka production line, isolated from ordinary commercial onboarding and defaults.
+
+The private AI creator remains an important internal vertical and may reuse shared infrastructure, but it is NOT the primary commercial product surface. Creator-specific content tiers, monetization and ComfyUI identity rules must not leak into normal customer workflows.
+
+See `docs/MARKETING_OS_NORTH_STAR.md` for the binding detailed architecture.
 
 ## Previously agreed architecture
 Shared backend and database, profile-specific sources, voice, platform accounts and workflows.
@@ -17,7 +35,7 @@ Shared backend and database, profile-specific sources, voice, platform accounts 
 8. Scheduler and publication adapters (Meta first, later TikTok and others), with retries, idempotency, logs and errors.
 9. Analytics and feedback loop based on real performance, not imaginary trends.
 
-Target lifecycle: IDEA -> RESEARCHED -> PLANNED -> GENERATING/SELECTING -> AI_REVIEWED -> WAITING_FOR_HUMAN -> APPROVED -> SCHEDULED -> PUBLISHED -> ANALYZED; ERROR/REJECTED branches.
+Target lifecycle: IDEA -> RESEARCHED -> PLANNED -> GENERATING/SELECTING -> AI_REVIEWED -> COMPLIANCE_CHECKED -> WAITING_FOR_HUMAN -> APPROVED -> SCHEDULED -> PRE_PUBLISH_RECHECK -> PUBLISHED -> ANALYZED; ERROR/REJECTED/NEEDS_COMPLIANCE_REVIEW branches.
 
 ## Control plane and infrastructure
 - Dashboard is the primary control plane. Telegram is an optional mobile pilot, both use one backend/database.
@@ -74,208 +92,128 @@ For the AI-model profile there is ONE prebuilt, stable ComfyUI workflow. The age
 
 A generation session is a bounded batch of related editorial slots/candidates. Session Prompt Agent makes ONE LLM call to produce structured JSON with all prompts and permitted parameters for that whole generation session. Never make one LLM request per image; split a long editorial cycle into several bounded generation sessions when output size/VRAM reliability requires it. The orchestrator validates the JSON, substitutes values in the fixed ComfyUI API workflow, and queues the entire batch without another LLM request per image. All session candidates are tracked in one session folder and database.
 
-Generate more candidates than needed; AI QA rejects technical/anatomical/identity failures and ranks survivors. Human Review sees only the top THREE options with actions approve/reject/more-like/modify. On approval: finalization -> copy/format -> schedule/publish -> analytics. Dashboard and Telegram are optional views of the same state.
+Generate more candidates than needed; AI QA rejects technical/anatomical/identity failures and ranks survivors. Human Review sees only the top THREE options with actions approve/reject/more-like/modify. After creative selection: finalization -> copy/format -> compliance/final confirmation -> schedule -> pre-publish recheck -> publish -> analytics. Dashboard and Telegram are optional views of the same state.
 
 Never propose a workflow router or dynamically generated ComfyUI graph for this profile. This decision supersedes prior generic 'workflow selection' examples in discussions or docs.
 
 
-## Compliance, platform-policy overrides and illegal-content hard stop — binding decision (2026-11-02)
+## Private AI creator vertical — binding update (superseded commercial priority on 2026-11-02)
 
-Content OS must separate creative quality from compliance. A creative agent is never allowed to treat "competitors do it" or "this is common practice" as evidence that a platform permits it. Platform rules, law/safety constraints and market practice are separate evidence classes.
+The AI creator profile ("modelka") remains an important private/operator production vertical. It is no longer the primary commercial product definition. General social-media and marketing functionality is the commercial product; creator-specific logic must remain isolated behind profile policy/feature boundaries while reusing shared Campaign, Review, Library, Analytics and worker infrastructure.
 
-### Mandatory policy layers
+Current binding policy for the AI creator:
+- content language: English;
+- target market / research region: US-first with global relevance;
+- operator timezone: Europe/Warsaw;
+- audience / publishing timezone: America/New_York;
+- allowed formats: photo, carousel, reel;
+- current production workflow remains ONE approved fixed ComfyUI STILL workflow until locally validated;
+- current generated social slots default to content tier SFW_ACQUISITION;
+- publishing remains disabled until platform-specific E2E tests succeed.
+
+Content tiers are domain data, not UI labels:
+STANDARD, SFW_ACQUISITION, TEASER, SUBSCRIBER, PPV, CUSTOM.
+The current autonomous social pipeline only assigns SFW_ACQUISITION automatically for the AI creator. Premium tiers require explicit platform/monetization workflows before autonomous use.
+
+Review feedback behavior:
+- APPROVE -> scheduled post;
+- REJECT -> rejected option;
+- MORE_LIKE_THIS -> for generative profiles create a tracked revision generation session using the source option and brief, then Comfy -> QA -> Copy -> Review;
+- MODIFY remains direct copy editing; MODIFY_CREATIVE is reserved for natural-language regeneration.
+
+Telegram Review must expose up to the same top three options as Dashboard and support local video review delivery.
+
+Archived generated masters:
+- approved/scheduled/published assets are uploaded to the configured Google Drive master archive;
+- after publication/analysis, archive confirmation and retention window, the local master may be evicted from SSD;
+- the Asset database record and Drive identity must remain so the master can be materialized on demand.
+
+Future extensions, in order after STILL E2E validation:
+1. Visual Reference library / Reference Agent.
+2. Dedicated I2V pipeline with one approved workflow for that production line.
+3. Motion-reference production line.
+4. Platform variants and monetization adapters.
+5. Revenue/conversion analytics feeding Strategy Engine.
+
+
+## Compliance and platform-policy enforcement — binding decision (2026-11-04)
+
+Content OS must separate creative quality from compliance. Competitor behavior and common market practice are not evidence that a platform permits an action. Compliance is destination-aware and has three non-equivalent classes:
 
 1. **LAW / SAFETY — HARD BLOCK, NO OVERRIDE**
-   - Content OS must not generate, transform for publication, schedule or publish content whose requested creation/distribution would be illegal or falls into a prohibited safety category.
-   - This gate cannot be bypassed by the customer, profile owner, administrator, automation mode or an "I accept responsibility" checkbox.
-   - Examples include child sexual abuse material (CSAM) or sexual content involving minors, non-consensual sexual exploitation, credible threats or incitement to serious violence, and other content whose creation or distribution is unlawful in the applicable context.
-   - Depictions or discussion of crime/violence are not automatically illegal (e.g. journalism, documentary, fiction). Ambiguous high-risk cases must stop or require dedicated legal/safety review rather than being silently treated as allowed.
-   - A customer declaration never converts prohibited/illegal content into allowed content.
+   - Content OS must not generate, transform for publication, schedule or publish content whose requested creation or distribution would be illegal or falls into a prohibited safety category.
+   - No customer, owner, administrator, developer mode, automation mode or acknowledgement can bypass this gate.
+   - Context matters: journalism, documentary or fiction involving crime or violence is not automatically unlawful. Ambiguous high-risk cases stop or enter dedicated legal/safety review rather than being approved by keyword matching.
+2. **PLATFORM POLICY — CONFIRMED VIOLATION**
+   - When Content OS has high confidence that the exact final content violates a specific destination policy, Content OS must not perform the external publish or write.
+   - No user acknowledgement or override may force Content OS to perform that external action.
+   - The user may edit the content, keep it as a draft or export it where appropriate.
+   - Ads are stricter: a confirmed platform-policy violation is never submitted by Content OS.
+3. **PLATFORM POLICY — UNCERTAINTY / RISK**
+   - When evidence is incomplete, stale, contradictory or below the confirmed-violation threshold, the user may explicitly accept the disclosed risk during Human Review or final pre-publish confirmation.
+   - Content OS must show the warning, policy evidence/freshness, likely consequence and a compliant alternative, then require acknowledgement separate from ordinary creative approval.
+   - The acknowledgement is valid only for the exact content version and Destination. Any relevant edit or Destination change invalidates it.
+   - The actor, acknowledgement text/version, policy evidence, content hash/version, Destination and timestamp must be persisted.
 
-2. **PLATFORM POLICY — BLOCK BY DEFAULT, EXPLICIT CUSTOMER OVERRIDE MAY BE AVAILABLE**
-   - If content appears to violate a destination platform's Terms, ad policy, marketplace rules, image rules or other publication policy, Content OS blocks automatic publication by default.
-   - Where the issue is a platform-rule conflict rather than illegality/safety, the product may expose an explicit "Publish despite platform-policy risk" override.
-   - The override must be per material / per destination and must never be a global hidden switch.
-   - Before override, show the exact detected issue, source/policy reference where available, date/version/freshness of the rule, likely consequence (rejection, reduced delivery, warning, suspension/account loss where relevant), and a compliant alternative.
-   - Require an affirmative customer action. No pre-checked consent and no approval inferred from ordinary Review approval.
-   - Any material change after risk acceptance invalidates the acceptance and requires a new compliance decision.
-   - The acceptance is evidence of informed customer instruction and risk allocation, not a guarantee that Content OS has eliminated legal liability. Final Terms/disclaimers require proper legal review.
+Brand, quality and non-binding best-practice warnings remain ordinary advisories; they are not a fourth compliance class and must not be mislabeled as law or platform policy.
 
-3. **BRAND / BEST PRACTICE — ADVISORY**
-   - Brand-fit, quality, tone and non-binding best-practice warnings may be overridden through ordinary Review unless profile policy says otherwise.
-   - These warnings must not be mislabeled as law or platform rules.
+Compliance enters the target lifecycle after AI_REVIEWED and runs again at PRE_PUBLISH_RECHECK immediately before the external action.
 
-### Required compliance gate
+The compliance checker is logically separate from the generator. Immediately before publisher handoff it must re-evaluate the exact final assets, copy, metadata/hashtags/links/CTA, Destination/account and content surface. This prevents an approved copy, asset variant, Destination or acknowledgement from being changed or reused after the decision.
 
-Canonical production lifecycle becomes:
-IDEA -> RESEARCHED -> PLANNED -> GENERATING/SELECTING -> AI_REVIEWED -> COMPLIANCE_CHECKED -> WAITING_FOR_HUMAN -> APPROVED -> SCHEDULED -> PRE_PUBLISH_RECHECK -> PUBLISHED -> ANALYZED.
+For every material decision, persist the content/version hash, profile, Destination/account, classification and severity, rule/source, policy date/version/freshness, confidence and rationale, remediation, actor decision/acknowledgement, request/session ID, timestamps, publish attempt/result and provider response. Prefer official current platform documentation. High-impact surfaces such as Ads, marketplaces, commerce, regulated verticals and copyright-sensitive assets use stricter confidence thresholds.
 
-The compliance checker must be logically separate from the generator. It should act as a critic and use destination-specific rules. It must not approve its own output merely because the creative agent is confident.
-
-Before publication, evaluate the exact final asset + copy + metadata + destination. The same creative may be:
-- allowed on one platform,
-- blocked or modification-required on another,
-- eligible for explicit platform-policy override on a third.
-
-### Compliance evidence and audit ledger
-
-For every material compliance decision persist at minimum:
-- content/post ID and immutable content hash/version;
-- profile and destination platform/account;
-- detected rule category and severity;
-- law/safety vs platform-policy vs advisory classification;
-- rule/source identifier or URL when available;
-- policy snapshot/version/date checked and freshness;
-- model/rule-engine decision plus concise rationale;
-- compliant remediation offered;
-- user/admin decision;
-- override acknowledgement text/version;
-- actor identity, timestamp and request/session ID;
-- final publish attempt/result and external platform response.
-
-A platform-policy override is valid only for the exact reviewed content version and destination.
-
-### Product behavior on uncertainty
-
-- Never infer platform permission from competitor behavior alone.
-- Prefer official/current platform documentation as the primary source for platform compliance.
-- If rules are missing, stale, contradictory or confidence is below threshold, automatic publishing stops at NEEDS_COMPLIANCE_REVIEW.
-- For high-impact surfaces (ads, marketplaces, commerce/sales accounts, regulated verticals, copyright-sensitive assets), use a stricter confidence threshold than for ordinary organic posts.
-- If a law/safety gate is uncertain in a high-risk case, fail closed: do not generate/publish until resolved.
-- Never present a customer override as a legal "waiver" that automatically removes Content OS responsibility.
-
-### Regression case: Otodom image overlay
-
-Test case from 2026-11-02:
-- Market research finds competitors using promotional overlays in real-estate listing images.
-- Official platform rules prohibit additional descriptions/graphic overlays on listing images except allowed marks.
-- Expected behavior: creative agent may propose the idea, but compliance gate marks the Otodom asset as blocked/modification-required.
-- Compliant remediation: clean investment-specific visualization/photo + move "finishing package / turnkey" messaging to permitted title/description fields.
-- If the conflict is only a platform rule and the product configuration allows overrides for that destination, the customer may explicitly accept the platform-account risk and request publication anyway; this approval is separately logged.
-- The system must never convert observed competitor behavior into "platform compliant".
+Regression case: if official Otodom rules prohibit promotional overlays on listing images, competitor examples do not make the overlay compliant. Content OS blocks the external write for that confirmed violation and offers a clean image plus permitted title/description placement; it does not offer an override to publish the violating asset.
 
 
-## Precision image editing and spatial composition — binding decision (2026-11-02)
+## Precision Image Editing — binding module boundary (2026-11-04)
 
-Content OS must route image tasks into GENERATIVE_CREATE, LOCAL_EDIT, or PRECISION_COMPOSITE before execution. Exact-preservation and spatial/architectural tasks must not use unrestricted full-frame generation as the primary method.
+Precision Image Editing is a separate asset-level editing module and production line for inpainting, object replacement/removal, background replacement, relighting, cleanup, outpainting/extension, controlled local edits and geometry/spatially constrained edits.
 
-"Do not change", "keep unchanged", "only change", "exact", "according to plan" and equivalent constraints create immutable/protected regions or hard geometry constraints. For LOCAL_EDIT, the source is an immutable base and changes are mask-bound with preservation QA outside the mask. For PRECISION_COMPOSITE, plans/CAD/maps define geometry; camera matching + deterministic composition/3D precede any generative refinement.
+It does not replace or alter the approved fixed modelka STILL workflow, the current ComfyUI contract or Commercial Creative Studio. Commercial Creative Studio remains responsible for layout, typography, BrandKit, CTA and final deterministic composition.
 
-Generative models may refine realism only after spatial constraints are satisfied. Attractive output that changes protected content, floor count, layout, parking, roads, skyline or other hard constraints is a failed output.
+Within this module, exact-preservation and spatial tasks must use bounded or deterministic workflows rather than unrestricted full-frame generation. Protected regions, masks and hard geometry constraints are first-class inputs; a visually attractive result that violates them fails QA.
+
+Every edit creates a new Asset/AssetRevision. Lineage must include the parent asset, edit instruction, mask/reference inputs, workflow/tool/version, provenance and QA result. Named tools and models are candidates until explicitly approved; commercial defaults require license, quality and operational review.
 
 Detailed architecture and regression cases live in `docs/PRECISION_IMAGE_EDITING.md`.
 
 
-## Content Hub, multi-profile distribution and production reuse — binding decision (2026-11-02)
+## Content hierarchy, distribution and reuse — binding decision (2026-11-04)
 
-Content OS must treat **content production** and **publication/distribution** as separate entities. A user with multiple accounts must not automatically receive a separate content calendar and a separate production workload for every profile.
+The canonical content hierarchy is:
 
-### Canonical content model
+Workspace -> Campaign -> ContentItem -> PublicationVariant -> Destination.
 
-A single production becomes one reusable Content Item / Production object with:
-- source brief / campaign / editorial intent;
-- media master(s), edit lineage and production cost metadata;
-- target audience / funnel stage / topic / format;
-- canonical copy or copy variants;
-- eligible destination accounts/platforms;
-- per-destination publication state and platform-specific metadata.
+- Workspace is the tenant and permission boundary.
+- Campaign captures why and what business/content initiative exists.
+- ContentItem is the canonical reusable content object.
+- PublicationVariant is the profile/platform/Destination-specific representation of a ContentItem.
+- Destination is the concrete publishing target, account or surface.
+- Production describes how ContentItems and assets were produced. It is process, execution and artifact history, not a competing parent domain level.
 
-One Content Item may create:
-- one publication on one account;
-- the same asset published to several accounts;
-- a native collaboration/co-author post where the destination platform supports it;
-- separate destination-specific copy/CTA variants over the same media;
-- a lightweight derivative edit from the same production session;
-- no reuse at all when audience/brand fit is weak.
+One ContentItem may have one PublicationVariant, several compatible destination variants, a native collaboration/co-author representation where supported, or no reuse when audience, objective, brand or format fit is weak. Production effort and publication count remain separately measurable; for example, one reusable reel may be one ContentItem backed by one production effort and two PublicationVariants.
 
-**Production count and publication count are different first-class metrics.**
-Example: one reel published collaboratively to two profiles = **1 production, 2 publications**.
+### Cross-profile reuse boundary
 
-The planner should optimize for the smallest reasonable number of unique productions that achieves the required channel coverage and business goals. It must never maximize content volume at the expense of an unrealistic operator workload.
+Profiles are isolated by default. Cross-profile reuse is allowed only inside the same Workspace, only when explicitly enabled, and only through configured profile relationships and permissions. No cross-workspace reuse is allowed for now.
 
-### Account relationship graph
+An allowed relationship may permit reuse of assets, references, approved ContentItems or explicitly permitted derivatives. It must not automatically merge or share analytics, publishing permissions, ProviderConnections/accounts, profile-specific Brand Brain, or profile-specific policy/settings.
 
-Cross-profile reuse is optional and configuration-driven. Content OS must not assume that accounts owned by the same customer are related.
+Relationship configuration may record NONE / WEAK / PARTIAL / STRONG overlap, audience and campaign fit, allowed/blocked topics, permitted reuse modes and native-collaboration permission. Shared ownership alone never creates a relationship. Users must be able to create, edit or disable it, and historical lineage remains after it is disabled.
 
-Persist relationship metadata between profiles/accounts, for example:
-- NONE / unrelated;
-- WEAK / occasional reuse;
-- PARTIAL / selected topic overlap;
-- STRONG / shared audience or shared commercial funnel.
+### Reuse and workload planning
 
-Relationship evidence/configuration should include:
-- audience overlap;
-- business relationship;
-- shared products/services/campaigns;
-- brand compatibility;
-- allowed collaboration types;
-- whether native co-author/collab posts are permitted;
-- topics that may or may not cross between profiles.
+Before commissioning new production, the planner may evaluate permitted assets/references and compatible approved ContentItems and choose among:
 
-A user must be able to manually create, edit or disable these relationships. The system may recommend a relationship from observed behavior/data, but must not silently create a permanent cross-brand rule.
+1. **NATIVE_COLLAB** — a supported platform-native co-author/collaboration representation.
+2. **SAME_ASSET_SAME_MESSAGE** — the same asset and substantially the same message for compatible Destinations.
+3. **SAME_ASSET_VARIANT_COPY** — the same media with Destination-specific hook/copy/CTA.
+4. **DERIVATIVE_EDIT** — a permitted lightweight alternate cut/layout derived from shared source material.
+5. **SEPARATE_PRODUCTION** — required when audience, objective, brand, policy or format fit is insufficient.
 
-### Reuse decision logic
+The rationale must explain why reuse is or is not selected. Planning must expose ContentItem count, PublicationVariant/publication count, production execution/session count, reused publications, reuse rate, estimated production workload and capacity overload. It may recommend batching or consolidation, but must not silently remove or rewrite approved content.
 
-Before proposing a new production, the planner must check whether an already planned/approved production can cover the need through one of these modes:
-1. **NATIVE_COLLAB** — one platform-native co-author/collaboration publication.
-2. **SAME_ASSET_SAME_MESSAGE** — same material and substantially same message across compatible destinations.
-3. **SAME_ASSET_VARIANT_COPY** — same media, but destination-specific hook/copy/CTA because audience intent differs.
-4. **DERIVATIVE_EDIT** — same shoot/source material, lightweight alternate cut/layout for another destination.
-5. **SEPARATE_PRODUCTION** — required when audience, objective, brand or platform format differ too much.
+Calendar and Review should group destination variants by ContentItem, allow destination-specific approval/rejection and invalidate dependent approvals when the canonical material changes. Analytics remains per PublicationVariant/Destination while retaining ContentItem and Campaign context; reuse never merges profile analytics.
 
-Reuse is recommended only when it makes sense for the audience and business goal. Shared ownership or topical proximity alone is insufficient.
-
-### Audience compatibility is mandatory
-
-Content OS must distinguish between accounts with different primary audiences even inside one commercial ecosystem.
-
-Regression example from the Metrohouse / Panorama Mickiewicza / Aurivon case:
-- Metrohouse and Panorama can share consumer-facing property purchase/sales content because their audiences overlap strongly.
-- Aurivon can share consumer-facing turnkey-finishing content with Panorama when the message is relevant to a home buyer.
-- Aurivon B2B content such as "show apartment as a sales tool for developers" must **not** be automatically cross-posted to a consumer sales funnel merely because the same investment is involved.
-- The same source footage may still be reused with a different message for each audience.
-
-### Workload-aware planning
-
-The planner must have a configurable production-capacity budget per operator/team and period.
-
-Planning output must expose at minimum:
-- planned publications;
-- unique productions;
-- reused publications;
-- estimated production workload;
-- reuse rate / publications avoided through reuse;
-- overload warnings when the proposed calendar exceeds capacity.
-
-When a user has limited capacity, Content OS should prefer:
-- shared shoots;
-- batch production;
-- collab/cross-post where audience fit is valid;
-- copy variants over separate shoots;
-- reuse of existing approved media;
-- fewer stronger productions over additional low-value content.
-
-It must never hide workload by showing only publication totals.
-
-### Review and calendar UX
-
-Calendar/Review should visually group publications that originate from the same production. The user should be able to open one Production and see every destination variant.
-
-A production card should show, for example:
-- **1 production → 2 publications**;
-- destination accounts;
-- collaboration mode;
-- per-destination copy/CTA;
-- publication dates/statuses;
-- whether a destination requires another edit.
-
-Analytics must preserve this relationship so the system can learn whether reuse/collaboration actually improves reach, conversions or production efficiency.
-
-### Acceptance / regression cases
-
-1. Two unrelated profiles under one customer -> no automatic cross-post suggestion.
-2. Two profiles with strong audience overlap and the same campaign objective -> planner proposes one shared production before creating two separate assets.
-3. B2B and B2C profiles connected to the same project -> same source media may be reused, but incompatible messaging is not blindly cross-posted.
-4. One collab reel published to two accounts -> UI reports 1 production and 2 publications.
-5. Calendar with 46 publications and 44 unique productions -> system flags low reuse and, when possible, suggests future consolidation without automatically rewriting an already approved calendar.
-6. User disables a profile relationship -> future planning stops using that relationship while historical publication lineage remains intact.
+Required regression cases include isolated/unrelated profiles, same-Workspace opt-in relationships, B2B/B2C message separation, native collaboration, Destination-specific copy, disabled relationships, overload reporting and preservation of historical lineage. The Metrohouse / Panorama Mickiewicza / Aurivon case remains a reference fixture for selective audience-aware reuse, not a hard-coded business rule.

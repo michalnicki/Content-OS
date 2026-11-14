@@ -1,0 +1,39 @@
+/* Phase 9 Settings owns normal configuration; Integrations stays a separate route. */
+#settingsView > .system-tabs{display:none}
+#settingsView:not(.integrations-mode){width:min(100%,1460px);margin-inline:auto}
+#settingsView .settings-page-head{margin-bottom:var(--space-4)}
+#settingsView .settings-page-head h2{margin:var(--space-1) 0;color:var(--text-primary);font-size:clamp(1.8rem,3vw,2.35rem);letter-spacing:-.035em}
+#settingsView .settings-page-head p,#settingsView .settings-panel-head p{margin:0;color:var(--text-muted);line-height:1.5}
+#settingsView .settings-layout{display:grid;grid-template-columns:minmax(190px,225px) minmax(0,1fr);gap:var(--space-5);align-items:start}
+#settingsView .settings-category-nav{display:grid;gap:var(--space-1);min-width:0;position:sticky;top:var(--space-4)}
+#settingsView .settings-category-nav button{display:grid;gap:.3rem;padding:var(--space-3);border:1px solid transparent;border-radius:var(--radius-md);background:transparent;color:var(--text-primary);cursor:pointer;font:inherit;text-align:left}
+#settingsView .settings-category-nav button:hover{background:var(--surface-raised)}
+#settingsView .settings-category-nav button.active{background:var(--surface-selected);border-color:var(--border-default)}
+#settingsView .settings-category-nav strong{font-size:var(--font-control);font-weight:700}
+#settingsView .settings-category-nav small{color:var(--text-muted);font-size:var(--font-meta)}
+#settingsView .settings-content,#settingsView .settings-panel{min-width:0}
+#settingsView .settings-panel{display:grid;gap:var(--space-3)}
+#settingsView .settings-panel[hidden]{display:none}
+#settingsView .settings-panel-head{display:grid;gap:var(--space-1);margin-bottom:var(--space-1)}
+#settingsView .settings-panel-head h3{margin:0;color:var(--text-primary);font-size:1.4rem}
+#settingsView .appearance-card,#settingsView .update-card,#settingsView .policy-card,#settingsView .settings-developer-card{min-width:0;border:1px solid var(--border-default);border-radius:var(--radius-lg);background:var(--surface-panel);padding:var(--space-4)}
+#settingsView .appearance-card,#settingsView .operator-settings{display:grid;gap:var(--space-4)}
+#settingsView .operator-setting-row{display:grid;grid-template-columns:minmax(120px,180px) minmax(0,1fr);gap:var(--space-3);align-items:center;min-width:0}
+#settingsView .settings-choice-row{display:flex;gap:var(--space-2);flex-wrap:wrap;min-width:0}
+#settingsView .operator-setting-row > span,#settingsView .operator-setting-row > label{color:var(--text-secondary);font-size:var(--font-control)}
+#settingsView .settings-developer-card{display:grid;gap:var(--space-2)}
+#settingsView .settings-developer-card label{display:flex;gap:var(--space-2);align-items:center;font-weight:700}
+#settingsView .settings-developer-card p{margin:0;color:var(--text-muted)}
+#settingsView.integrations-mode > .settings-page-head,#settingsView.integrations-mode > .settings-layout{display:none}
+@media(max-width:900px){
+ #settingsView .settings-layout{grid-template-columns:1fr;gap:var(--space-3)}
+ #settingsView .settings-category-nav{position:static;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #settingsView .settings-category-nav button{padding:var(--space-2) var(--space-3)}
+ #settingsView .settings-category-nav small{display:none}
+}
+@media(max-width:580px){
+ #settingsView .settings-category-nav button{padding:var(--space-3) var(--space-2)}
+ #settingsView .settings-category-nav strong{font-size:var(--font-meta)}
+ #settingsView .operator-setting-row{grid-template-columns:1fr;gap:var(--space-2)}
+ #settingsView .appearance-card,#settingsView .update-card,#settingsView .policy-card,#settingsView .settings-developer-card{padding:var(--space-3)}
+}

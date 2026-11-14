@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import PipelineStatus, Post, PublicationAttempt
+from ..models import PipelineStatus, Post, Profile, PublicationAttempt
 from . import publisher
 
 RETRY_DELAYS_MINUTES=(1,5,15)
@@ -31,6 +31,13 @@ def _load_json(value:str,default):
     except Exception:return default
 
 def publish_post(db:Session,post:Post)->dict:
+    from . import distribution_service
+    if distribution_service.facebook(post):
+        row = distribution_service.get(db, post)
+        return distribution_service.operate(db, post,
+            "PUBLISH_NOW" if row and row.state == "REMOTE_SCHEDULED" else "PUBLISH")
+    if "facebook" in _platforms(post):
+        raise ValueError("Facebook requires its own reviewed destination post")
     platforms=_platforms(post)
     if not platforms:
         raise RuntimeError("Post nie ma platform publikacji")
@@ -130,8 +137,11 @@ def publish_post(db:Session,post:Post)->dict:
         db.add(post);db.commit()
     return {"post_id":post.id,"status":post.status,"results":results,"deferred":deferred}
 
-def unknown_attempts(db:Session,profile_id:str|None=None)->list[dict]:
-    stmt=select(PublicationAttempt).where(PublicationAttempt.status=="UNKNOWN").order_by(PublicationAttempt.updated_at.desc())
+def unknown_attempts(db:Session,profile_id:str|None=None,workspace_id:str|None=None)->list[dict]:
+    stmt=select(PublicationAttempt)
+    if workspace_id:
+        stmt=stmt.join(Profile,Profile.id==PublicationAttempt.profile_id).where(Profile.workspace_id==workspace_id)
+    stmt=stmt.where(PublicationAttempt.status=="UNKNOWN").order_by(PublicationAttempt.updated_at.desc())
     if profile_id:
         stmt=stmt.where(PublicationAttempt.profile_id==profile_id)
     rows=db.scalars(stmt).all()
@@ -147,6 +157,8 @@ def resolve_unknown(db:Session,attempt_id:int,action:str,external_id:str="")->di
         raise RuntimeError("Publication attempt is not UNKNOWN")
     post=db.get(Post,row.post_id)
     action=action.strip().lower()
+    if row.platform == "facebook":
+        raise ValueError("Facebook ambiguity requires distribution reconciliation; blind retries are disabled")
     if action=="retry":
         row.status="STAGED" if _load_json(row.staged_urls_json,[]) else "PENDING"
         row.error=""
@@ -178,6 +190,8 @@ def resolve_unknown(db:Session,attempt_id:int,action:str,external_id:str="")->di
 
 
 def recover_interrupted(db:Session)->dict:
+    from . import distribution_service
+    distribution_service.recover_interrupted(db)
     posts=db.scalars(select(Post).where(Post.status==PipelineStatus.PUBLISHING.value)).all()
     recovered=[];unknown=[]
     for post in posts:

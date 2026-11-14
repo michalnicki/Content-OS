@@ -1,0 +1,768 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+from datetime import datetime, timedelta
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+
+from playwright.sync_api import sync_playwright, expect
+
+os.makedirs("artifacts",exist_ok=True)
+PORT=int(os.getenv("PORT","8000"))
+BASE=f"http://127.0.0.1:{PORT}"
+
+def wait_for_server(timeout=25):
+    deadline=time.time()+timeout
+    while time.time()<deadline:
+        try:
+            with urllib.request.urlopen(BASE+"/api/health",timeout=1) as r:
+                if r.status==200:
+                    return
+        except Exception:
+            time.sleep(.4)
+    raise RuntimeError("Preview server did not become healthy")
+
+def assert_rendered_image(page, selector):
+    image=page.locator(selector).first
+    image.wait_for(state="visible")
+    assert image.evaluate("el => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0"), selector
+
+env=os.environ.copy()
+env.update({
+    "PYTHONPATH":".",
+    "DATABASE_URL":"sqlite:///./codex_ui_smoke.db",
+    "CONTENT_OS_AUTONOMY_ENABLED":"false",
+    "CONTENT_OS_PIPELINE_WORKER_ENABLED":"false",
+    "CONTENT_OS_AUTOPUBLISH_ENABLED":"false",
+    "CONTENT_OS_BACKGROUND_INDEX_ENABLED":"false",
+    "CONTENT_OS_MASTER_ARCHIVE_ENABLED":"false",
+    "CONTENT_OS_DEMO_FIXTURES_ENABLED":"true",
+    "CONTENT_OS_FAKE_PROVIDER_ENABLED":"true",
+    "CONTENT_OS_VISION_MODEL":"ui-fixture-vision",
+    "CONTENT_OS_VISION_MODEL_VERSION":"ui-fixture-v1",
+    "CONTENT_OS_IDENTITY_STILL_TEMPLATE_ID":"",
+    "CONTENT_OS_IDENTITY_IMAGE_ADAPTERS_FILE":"",
+    "CONTENT_OS_FAKE_USER_ID":"preview_user",
+    "CONTENT_OS_FAKE_WORKSPACE_ID":"preview_workspace",
+})
+proc=subprocess.Popen(
+    [sys.executable,"-m","uvicorn","app.main:app","--host","127.0.0.1","--port",str(PORT)],
+    env=env,
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+)
+try:
+    wait_for_server()
+    # Render real persisted v2 receipts with controlled evidence; never call a workstation model.
+    visual_asset_id=int(subprocess.check_output([sys.executable,'-c', '''
+import json
+from pathlib import Path
+from unittest.mock import patch
+from sqlalchemy import select
+from app import main  # Apply the same .env/bootstrap path as the preview server.
+from app.database import SessionLocal
+from app.models import Asset
+from app.services import ai_quality, visual_intelligence
+fixture=json.loads(Path('tests/fixtures/visual_intelligence_v2.json').read_text())
+vision=dict(subject='UI fixture: editorial media',tags=['editorial'],composition_score=88.,aesthetic_score=88.,publishability_score=88.,issues=[],suggested_formats=['photo'],visual_evaluation=fixture)
+with SessionLocal() as db:
+    assets=db.scalars(select(Asset).where(Asset.profile_id=='preview_demo',Asset.media_type=='image').order_by(Asset.id)).all()
+    for asset in assets:
+        with patch.object(ai_quality,'vision_quality',return_value=dict(vision)):
+            result=visual_intelligence.assess(db,asset)
+        visual_intelligence.apply_result(asset,result);db.commit()
+    print(assets[-1].id)
+'''],env=env,text=True).strip())
+    with sync_playwright() as p:
+        browser=p.chromium.launch()
+
+        # Desktop regression checks, including a loaded repository-safe fixture image.
+        page=browser.new_page(viewport={"width":1440,"height":1000})
+        console_errors=[]
+        page.on("console",lambda msg: console_errors.append(msg.text) if msg.type=="error" else None)
+        page.on('pageerror',lambda error:console_errors.append(str(error)))
+        page.goto(BASE,wait_until="networkidle")
+        page.locator(".app-sidebar").wait_for(state="visible")
+        assert page.locator(".app-mobile-nav").evaluate("el => getComputedStyle(el).display")=="none"
+        main_box=page.locator(".app-main").bounding_box()
+        sidebar_box=page.locator(".app-sidebar").bounding_box()
+        assert main_box and sidebar_box
+        assert main_box["width"]>900, main_box
+        assert main_box["x"]>=sidebar_box["width"]-2, (main_box,sidebar_box)
+        assert page.locator("[data-view='dashboard']").first.is_visible()
+        assert page.locator("[data-theme-choice='soft-ember']").count()>=1
+        assert page.locator("[data-theme-choice='studio-violet']").count()==1
+        assert page.locator("html").get_attribute("data-theme")=="studio-violet"
+        assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")=="#7352e8"
+        assert page.evaluate("getComputedStyle(document.querySelector('.app-shell')).backgroundColor")=="rgb(247, 246, 252)"
+        assert page.evaluate("getComputedStyle(document.querySelector('.app-sidebar')).backgroundColor")=="rgb(255, 255, 255)"
+        assert page.locator("#editProfileBtn").is_visible()
+        assert page.locator("#editProfileBtn").evaluate("el=>getComputedStyle(el,'::after').content") in ('none','normal')
+        assert page.locator(".app-sidebar-footer .system-pill strong").evaluate("el=>getComputedStyle(el).color")=="rgb(33, 27, 54)"
+        assert page.locator("#profileSelect").bounding_box()["x"]+page.locator("#profileSelect").bounding_box()["width"]<=page.locator("#editProfileBtn").bounding_box()["x"]+2
+        page.evaluate("applyTheme('soft-ember')")
+        assert page.locator("html").get_attribute("data-theme")=="soft-ember"
+        page.evaluate("applyTheme('studio-violet')")
+        assert page.locator("#profileSelect").input_value() == "preview_demo"
+        assert_rendered_image(page, "#activeReviewCard img")
+        page.screenshot(path="artifacts/ui-desktop-review.png",full_page=True)
+        assert page.locator("#createPostBtn").is_visible()
+        # Existing out-of-round modules remain reachable; unfinished modules require Developer View.
+        expect(page.locator(".app-nav-more > summary")).to_be_visible()
+        page.locator(".app-nav-more > summary").click()
+        expect(page.locator(".app-nav-more [data-view='ads']")).to_be_visible()
+        page.locator(".app-nav-more [data-view='ads']").click()
+        # Navigation clicks must update the view and browser route in one transition.
+        expect(page.locator("#adsView")).to_have_class(re.compile(r"\bactive\b"))
+        expect(page).to_have_url(f"{BASE}/#/ads")
+        page.locator("#adsView").wait_for(state="visible")
+        expect(page.locator("#adsView")).to_contain_text("TEST_CREATIVE")
+        assert not page.locator(".app-nav-developer [data-view='campaigns']").is_visible()
+        integrations_nav=page.locator(".app-nav [data-route='integrations']")
+        settings_nav=page.locator(".app-nav [data-route='settings']")
+        integrations_nav.click()
+        expect(page).to_have_url(f"{BASE}/#/integrations")
+        expect(page.locator("[data-system-target='connections']")).to_have_class("active")
+        expect(page.locator("#settingsView")).to_have_class(re.compile(r"\bintegrations-mode\b"))
+        expect(page.locator("#viewTitle")).to_have_text("Integrations")
+        expect(page.locator("#integrationsTitle")).to_have_text("Połączenia")
+        assert integrations_nav.evaluate("el => el.classList.contains('active')")
+        assert not settings_nav.evaluate("el => el.classList.contains('active')")
+        page.reload(wait_until="networkidle")
+        expect(page).to_have_url(f"{BASE}/#/integrations")
+        expect(page.locator("[data-system-target='connections']")).to_have_class("active")
+        assert integrations_nav.evaluate("el => el.classList.contains('active')")
+        assert not settings_nav.evaluate("el => el.classList.contains('active')")
+        settings_nav.click()
+        expect(page).to_have_url(f"{BASE}/#/settings")
+        expect(page.locator("[data-system-target='overview']")).to_have_class("active")
+        assert settings_nav.evaluate("el => el.classList.contains('active')")
+        assert not integrations_nav.evaluate("el => el.classList.contains('active')")
+        page.go_back(wait_until="networkidle")
+        expect(page).to_have_url(f"{BASE}/#/integrations")
+        expect(page.locator("[data-system-target='connections']")).to_have_class("active")
+        assert integrations_nav.evaluate("el => el.classList.contains('active')")
+        assert not settings_nav.evaluate("el => el.classList.contains('active')")
+        page.go_forward(wait_until="networkidle")
+        expect(page).to_have_url(f"{BASE}/#/settings")
+        expect(page.locator("[data-system-target='overview']")).to_have_class("active")
+        assert settings_nav.evaluate("el => el.classList.contains('active')")
+        assert not integrations_nav.evaluate("el => el.classList.contains('active')")
+        expect(page.locator("#settingsAppearance")).to_be_visible()
+        page.locator('[data-settings-category-select="updates"]').click()
+        expect(page.locator("#settingsUpdates")).to_be_visible()
+        expect(page.locator("#applyUpdateBtn")).to_be_visible()
+        page.locator('[data-settings-category-select="policy"]').click()
+        expect(page.locator("#settingsPolicy")).to_be_visible()
+        expect(page.locator("#policySaveBtn")).to_be_visible()
+        page.locator('[data-settings-category-select="advanced"]').click()
+        expect(page.locator("#settingsAdvanced")).to_be_visible()
+        page.locator("#settingsAdvanced [data-operator-dev-toggle]").check()
+        page.screenshot(path="artifacts/settings-1440.png",full_page=True)
+        page.locator(".app-nav-more > summary").click()
+        expect(page.locator(".app-nav-developer [data-view='campaigns']")).to_be_visible()
+        page.locator("[data-view='command']").first.click()
+        page.locator("#commandView").wait_for(state="visible")
+        expect(page.locator("#ccAdvisorInput")).to_be_visible()
+        expect(page.locator("#ccOpenProduction")).to_be_visible()
+        assert page.locator("#commandView .cc-workspace, #commandView .cc-continuations").count() == 0
+        assert page.locator("#contentView #ccRuns").count() == 1
+        assert "Black Friday" not in page.locator("#commandView").inner_text()
+        page.locator("[data-cc-example='posts']").click()
+        assert "pięciu postów" in page.locator("#ccAdvisorInput").input_value()
+        assert page.locator("#ccBrief").input_value() == ""
+        page.locator("#ccOpenProduction").click()
+        expect(page.locator("#contentView")).to_be_visible()
+        expect(page.locator("#ccProductionIntake")).to_have_attribute("open", "")
+        expect(page.locator("#ccBrief")).to_be_visible()
+        page.locator("[data-view='command']").first.click()
+        expect(page.locator("#ccAdvisorInput")).to_be_visible()
+        page.screenshot(path="artifacts/ui-desktop-showcase.png",full_page=True)
+        for view, selector, text_value in (
+            ("campaigns", "#campaignsView", "Kampania jako centrum pracy"),
+            ("creative", "#creativeView", "Commercial Creative Studio"),
+            ("video", "#videoView", "Video Studio"),
+        ):
+            page.locator(f"[data-view='{view}']").first.click()
+            page.locator(selector).wait_for(state="visible")
+            assert text_value in page.locator(selector).inner_text()
+        page.locator("[data-view='brand']").first.click()
+        page.locator("#brandView").wait_for(state="visible")
+        expect(page.locator("#profileEditorTitle")).to_have_text("Tożsamość marki")
+        expect(page.locator("#profileEditorProfileName")).not_to_have_text("—")
+        expect(page.locator("#brandVoiceTitle")).to_have_text("Jak mówimy")
+        expect(page.locator("#brandPillarsTitle")).to_have_text("O czym mówimy")
+        expect(page.locator("#brandAudienceTitle")).to_have_text("Do kogo mówimy")
+        assert page.locator("#brandView .stats").count()==0
+        page.locator("#profileEditorVisualDirection").fill("Warm editorial photography, tactile materials, restrained styling.")
+        page.locator("#profileEditorPillars").fill("Edukacja\nKulisy\nHistorie klientów")
+        page.locator("#profileEditorAudience").fill("Osoby szukające praktycznej wiedzy i premium jakości.")
+        ref=page.locator("#brandReferenceAssets [data-brand-reference]").first
+        if ref.count(): ref.click()
+        page.locator("#profileEditorSave").click()
+        expect(page.locator("#profileEditorStatus")).to_contain_text("zapisany")
+        brand_saved=page.request.get(BASE+"/api/profiles/preview_demo/brand-kit").json()
+        assert brand_saved["content_pillars"]==["Edukacja","Kulisy","Historie klientów"]
+        assert brand_saved["visual_direction"].startswith("Warm editorial")
+        page.screenshot(path="artifacts/brand-1440.png",full_page=True)
+        page.locator("[data-view='dashboard']").first.click()
+        page.locator("#dashboardView").wait_for(state="visible")
+        page.locator("[data-view='library']").first.click()
+        page.locator("#libraryView").wait_for(state="visible")
+        lib_box=page.locator("#libraryView").bounding_box()
+        assert lib_box and lib_box["width"]>900, lib_box
+        expect(page.locator("#assetGrid")).to_have_class(re.compile(r"\bgrid-view\b"))
+        assert_rendered_image(page, "#assetGrid img")
+        assert page.locator("#assetGrid .library-media-card").count() <= 60
+        # Library owns selection positioning; legacy left/bottom CSS must not leak.
+        expect(page.locator("#assetGrid .ui-library-load-in")).to_have_count(0)
+        select_control=page.locator("#assetGrid .library-media-card .media-select").first
+        # Check the canonical selection control after entry animation completes.
+        # Both rectangles must be sampled in one layout frame.
+        library_card=page.locator("#assetGrid .library-media-card").first
+        library_card.evaluate("el => Promise.all(el.getAnimations().map(a => a.finished.catch(() => {})))")
+        expect(select_control).to_have_css("position", "absolute")
+        offsets=select_control.evaluate("""el => {
+            const control=el.getBoundingClientRect();
+            const card=el.closest('.library-media-card').getBoundingClientRect();
+            return {right:card.right-control.right,top:control.top-card.top};
+        }""")
+        assert abs(offsets["right"]-8)<4 and abs(offsets["top"]-8)<4, offsets
+
+        # A single UI owner updates local controls and requests one canonical paginated result.
+        with page.expect_response(lambda r: "/api/library/" in r.url and "search=pasta" in r.url and r.status==200):
+            page.locator("#librarySearchInput").fill("pasta")
+        expect(page.locator("#assetGrid .library-media-card").first).to_contain_text("pasta")
+        with page.expect_response(lambda r: "/api/library/" in r.url and "search=" in r.url and "search=pasta" not in r.url and r.status==200):
+            page.locator("#librarySearchInput").fill("")
+        expect(page.locator("#assetGrid .library-media-card")).to_have_count(2)
+
+        page.locator("#libraryListView").click()
+        expect(page.locator("#assetGrid")).to_have_class(re.compile(r"\bdense-view\b"))
+        assert_rendered_image(page, "#assetGrid img")
+        page.screenshot(path="artifacts/library-1440.png",full_page=True)
+        page.locator("#libraryGridView").click()
+        assert page.locator("#libraryGenerateBtn").is_visible()
+        page.locator("#assetGrid .library-media-open").first.click()
+        expect(page.locator('#libraryVisualEvaluation')).to_contain_text('GENERAL_PHOTO v1')
+        expect(page.locator('#libraryVisualEvaluation')).to_contain_text('aktualna')
+        expect(page.locator('#libraryVisualEvaluation')).to_contain_text('NOT_VALIDATED')
+        page.locator('#libraryVisualEvaluation details').first.locator('summary').click()
+        expect(page.locator('#libraryVisualEvaluation')).to_contain_text('Obserwacja nie jest automatycznie wadą.')
+        page.screenshot(path='artifacts/visual-intelligence-1440.png',full_page=True)
+        # One canonical detail-close function must also dismiss the focus-mode overlay.
+        page.locator("#assetGrid .library-media-open").first.evaluate("element=>{element.click();element.click()}")
+        expect(page.locator("#libraryDetailPane")).to_have_class(re.compile(r"\blibrary-focus-mode\b"))
+        assert page.locator(".library-focus-backdrop").count() == 1
+        page.evaluate("closeAssetDetail()")
+        expect(page.locator("#libraryDetailPane")).not_to_have_class(re.compile(r"\blibrary-focus-mode\b"))
+        assert page.locator(".library-focus-backdrop").count() == 0
+        assert not page.evaluate("document.body.classList.contains('library-focus-open')")
+        # Restore the selected asset before validating the post creation entrypoint.
+        page.locator("#assetGrid .library-media-open").first.click()
+        page.locator("#assetCreatePostBtn").wait_for(state="visible")
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.locator("#assetCreatePostBtn").click()
+        page.locator("#postComposerDialog").wait_for(state="visible")
+        assert page.locator("#postComposerAsset").input_value() != ""
+        assert page.locator("#postComposerCaption").input_value() == ""
+        page.locator("#postComposerClose").click()
+        page.locator("#libraryGenerateBtn").click()
+        page.locator("#libraryGenerationMount .quick-image-card").wait_for(state="visible")
+        backlog_asset=page.request.get(BASE+"/api/assets?profile_id=preview_demo").json()[0]["id"]
+        backlog_created=page.request.post(BASE+"/api/posts",data={
+            "profile_id":"preview_demo","title":"Calendar backlog smoke","caption":"Approved and waiting for a slot",
+            "format":"photo","platforms":["facebook"],"asset_ids":[backlog_asset],
+        })
+        assert backlog_created.ok,backlog_created.text()
+        backlog_post_id=backlog_created.json()["id"]
+        backlog_approved=page.request.patch(BASE+f"/api/posts/{backlog_post_id}/status",data={"status":"APPROVED"})
+        assert backlog_approved.ok,backlog_approved.text()
+        assert backlog_approved.json()["publish_at"] is None
+        page.evaluate("refresh()")
+        page.locator("[data-view='calendar']").first.click()
+        page.locator("#calendarView").wait_for(state="visible")
+        expect(page.locator("#calendarView")).to_contain_text("Warm studio notes", timeout=10000)
+        expect(page.locator("#calendarGrid")).to_have_class(re.compile(r"\bmode-7\b"))
+        expect(page.locator("#calendarBacklogTitle")).to_have_text("Backlog")
+        backlog_card=page.locator(f'[data-backlog-post-id="{backlog_post_id}"]')
+        expect(backlog_card).to_be_visible()
+        expect(backlog_card).to_contain_text("Calendar backlog smoke")
+        backlog_card.click()
+        expect(page.locator("#calendarModal")).to_have_class(re.compile(r"\bopen\b"))
+        assert page.locator("#calendarPostDate").input_value()==""
+        page.evaluate("closeCalendarDetail()")
+        backlog_card.drag_to(page.locator("#calendarGrid [data-date]").first)
+        expect(page.locator("#calendarModal")).to_have_class(re.compile(r"\bopen\b"))
+        assert page.locator("#calendarPostDate").input_value()!=""
+        assert page.request.get(BASE+f"/api/posts/{backlog_post_id}").json()["publish_at"] is None
+        page.evaluate("closeCalendarDetail()")
+        assert_rendered_image(page,"#calendarGrid .calendar-item img")
+        # Migrated Calendar semantics must win over the old global rules.
+        calendar_card=page.locator("#calendarGrid .calendar-item").first
+        assert calendar_card.evaluate("el=>getComputedStyle(el).backgroundColor") == "rgb(247, 246, 252)"
+        assert calendar_card.evaluate("el=>getComputedStyle(el).display") == "grid"
+
+        assert page.locator("#terminarzTabs > .ui-segment-indicator, #calendarViewTabs > .ui-segment-indicator").count() == 0
+        page.screenshot(path="artifacts/calendar-1440.png",full_page=True)
+        # Inject only fixture API responses: a busy day must never hide plans behind inert text.
+        fixture_day=(datetime.now().date()-timedelta(days=datetime.now().weekday())+timedelta(days=1))
+        def add_busy_calendar_day(route):
+            response=route.fetch()
+            payload=response.json()
+            if payload.get("month","")[:7]==fixture_day.strftime("%Y-%m"):
+                payload["items"]=list(payload.get("items") or [])+[
+                    {"kind":"slot","id":-1000-n,"post_id":None,
+                     "at":fixture_day.isoformat()+"T12:00:00",
+                     "theme":f"Planned fixture {n}","format":"photo",
+                     "platform":"instagram","status":"PLANNED",
+                     "objective":"","lane":"test"} for n in range(8)
+                ]
+            route.fulfill(response=response,json=payload)
+        page.route("**/api/calendar/**",add_busy_calendar_day)
+        page.locator('[data-calendar-mode="14"]').click()
+        expect(page.locator("#calendarGrid")).to_have_class(re.compile(r"\bmode-14\b"))
+        fortnight_overflow=page.locator("#calendarGrid .calendar-more-details").first
+        expect(fortnight_overflow).to_be_visible()
+        fortnight_overflow.locator("summary").click()
+        assert page.locator("#postComposerDialog").is_hidden()
+        expect(page.locator("#calendarGrid .calendar-item").filter(has_text="Planned fixture 7")).to_be_visible()
+        page.locator('[data-calendar-mode="month"]').click()
+        expect(page.locator("#calendarGrid")).to_have_class(re.compile(r"\bmode-month\b"))
+        month_overflow=page.locator("#calendarGrid .calendar-more-details").first
+        expect(month_overflow).to_be_visible()
+        month_overflow.locator("summary").click()
+        assert page.locator("#postComposerDialog").is_hidden()
+        expect(page.locator("#calendarGrid .calendar-item").filter(has_text="Planned fixture 7")).to_be_visible()
+        page.unroute("**/api/calendar/**",add_busy_calendar_day)
+        page.locator('[data-calendar-mode="7"]').click()
+        page.locator("#calendarGrid .calendar-add-slot").last.click()
+        page.locator("#postComposerDialog").wait_for(state="visible")
+        assert page.locator("#postComposerDate").input_value() != ""
+        assert page.locator("#postComposerPublish").is_hidden()
+        page.wait_for_load_state('networkidle')
+        page.locator("#postComposerClose").click()
+        expect(page.locator('#postComposerDialog')).to_be_hidden()
+        page.locator("[data-view='analytics']").first.click()
+        page.locator("#analyticsView").wait_for(state="visible")
+        expect(page.locator("#analyticsContentHeading")).to_have_text("Najlepsze treści")
+        expect(page.locator("#analyticsPlatformFilter")).to_be_visible()
+        expect(page.locator("#analyticsContentRanking")).to_be_visible()
+        expect(page.locator("#weeklyChart")).to_be_visible()
+        page.screenshot(path="artifacts/analytics-1440.png",full_page=True)
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        expect(page.locator("#analyticsView")).to_contain_text("12")
+        page.locator("[data-view='ads']").first.click()
+        page.locator("#adsView").wait_for(state="visible")
+        expect(page.locator("#adsView")).to_contain_text("TEST_CREATIVE")
+        page.locator("[data-view='settings'][data-system-entry='connections']").click()
+        page.locator("#settingsView").wait_for(state="visible")
+        expect(page.locator("[data-system-target='connections']")).to_have_class("active")
+        provider_grid=page.locator("#providerConnectionsGrid")
+        provider_grid.wait_for(state="visible")
+        expect(provider_grid).to_contain_text("Demo Instagram")
+        assert "Połączone" in provider_grid.inner_text()
+        provider_grid.locator(".integration-hub-open").first.click()
+        expect(page.locator("#integrationDetail")).to_be_visible()
+        expect(page.locator("#integrationsHub")).to_be_hidden()
+        expect(page.locator("#integrationDetailTitle")).to_contain_text("Demo Instagram")
+        assert "App Secret" not in page.locator("#integrationDetail").inner_text()
+        page.screenshot(path="artifacts/integrations-detail-1440.png",full_page=True)
+        page.locator("#integrationDetailBack").click()
+        expect(page.locator("#integrationsHub")).to_be_visible()
+        assert page.locator("#comfyEngineCard").count() == 0
+        page.locator("#configureIntegrationsBtn").click()
+        page.locator("#onboardingModal").wait_for(state="visible")
+        onboarding_text=page.locator("#onboardingRoot").inner_text()
+        assert "App ID" not in onboarding_text
+        assert "App Secret" not in onboarding_text
+        page.locator("#onboardingClose").click()
+        assert not console_errors, console_errors
+        page.screenshot(path="artifacts/ui-desktop.png",full_page=True)
+
+        # Account-free presentation demo must render independently of fixture/API state.
+        demo=browser.new_page(viewport={"width":1536,"height":960})
+        demo_errors=[]
+        demo.on("console",lambda msg: demo_errors.append(msg.text) if msg.type=="error" else None)
+        demo.on('pageerror',lambda error:demo_errors.append(str(error)))
+        demo.goto(BASE+"/demo",wait_until="networkidle")
+        demo.locator("#commandView").wait_for(state="visible")
+        assert "Command Center" in demo.locator("body").inner_text()
+        assert "30 dni treści" in demo.locator("#campaignPrompt").input_value()
+        demo.screenshot(path="artifacts/ui-demo-command.png",full_page=True)
+        for view, selector, expected in (
+            ("campaign","#campaignView","Plan 30 dni / Marka główna"),
+            ("review","#reviewView","Jeśli Twoje treści wyglądają dobrze"),
+            ("library","#libraryView","AI Culling"),
+            ("analytics","#analyticsView","428 600"),
+            ("video","#videoView","AI Edit"),
+        ):
+            demo.locator(f"[data-view='{view}']").click()
+            demo.locator(selector).wait_for(state="visible")
+            assert expected in demo.locator(selector).inner_text()
+        assert not demo_errors, demo_errors
+
+        # Mobile regression checks include the same actual image, not just layout dimensions.
+        mobile=browser.new_page(viewport={"width":390,"height":844})
+        mobile_errors=[]
+        mobile.on("console",lambda msg: mobile_errors.append(msg.text) if msg.type=="error" else None)
+        mobile.on('pageerror',lambda error:mobile_errors.append(str(error)))
+        mobile.goto(BASE,wait_until="networkidle")
+        assert mobile.locator(".app-sidebar").evaluate("el => getComputedStyle(el).display")=="none"
+        assert mobile.locator(".app-mobile-nav").evaluate("el => getComputedStyle(el).display")!="none"
+        assert mobile.locator(".app-mobile-nav [data-view='dashboard']").is_visible()
+        mobile.locator(".app-mobile-nav [data-view='dashboard']").click()
+        mobile.locator("#dashboardView").wait_for(state="visible")
+        profile_bounds=mobile.locator("#profileSelect").bounding_box()
+        create_bounds=mobile.locator("#createPostBtn").bounding_box()
+        assert profile_bounds and profile_bounds["width"]>=120, profile_bounds
+        assert create_bounds and create_bounds["width"]>=120, create_bounds
+        assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        mobile_review_image=mobile.locator("#activeReviewCard img").first
+        assert mobile_review_image.count() == 1
+        assert mobile_review_image.evaluate("el => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0")
+        mobile.screenshot(path="artifacts/ui-mobile-review.png",full_page=True)
+        mobile.locator(".app-mobile-nav [data-view='calendar']").click()
+        mobile.locator("#calendarView").wait_for(state="visible")
+        expect(mobile.locator("#calendarGrid")).to_have_class(re.compile(r"\bmode-7\b"))
+        expect(mobile.locator("#calendarBacklog")).to_be_visible()
+        expect(mobile.locator(f'[data-backlog-post-id="{backlog_post_id}"]')).to_be_visible()
+        assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert mobile.locator("#terminarzTabs > .ui-segment-indicator, #calendarViewTabs > .ui-segment-indicator").count() == 0
+        mobile.screenshot(path="artifacts/calendar-390.png",full_page=True)
+        mobile.locator(".app-mobile-nav [data-view='command']").click()
+        mobile.locator("#commandView").wait_for(state="visible")
+        expect(mobile.locator("#ccAdvisorInput")).to_be_visible()
+        expect(mobile.locator("#ccOpenProduction")).to_be_visible()
+        assert mobile.locator("#commandView .cc-workspace, #commandView .cc-continuations").count() == 0
+        assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        mobile.screenshot(path="artifacts/command-center-390.png",full_page=True)
+        mobile.locator("#mobileMoreBtn").click()
+        mobile.locator("#mobileMorePanel [data-mobile-view='analytics']").click()
+        mobile.locator("#analyticsView").wait_for(state="visible")
+        expect(mobile.locator("#analyticsContentHeading")).to_have_text("Najlepsze treści")
+        expect(mobile.locator("#analyticsPlatformFilter")).to_be_visible()
+        expect(mobile.locator("#analyticsContentRanking")).to_be_visible()
+        expect(mobile.locator("#weeklyChart")).to_be_visible()
+        mobile.screenshot(path="artifacts/analytics-390.png",full_page=True)
+        assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        expect(mobile.locator("#analyticsView")).to_contain_text("12")
+        mobile.locator(".app-mobile-nav [data-view='library']").click()
+        mobile.locator("#libraryView").wait_for(state="visible")
+        assert_rendered_image(mobile,"#assetGrid img")
+        mobile.locator("#libraryListView").click()
+        expect(mobile.locator("#assetGrid")).to_have_class(re.compile(r"\bdense-view\b"))
+        assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        mobile.screenshot(path="artifacts/library-390.png",full_page=True)
+        mobile.locator("#libraryGridView").click()
+        main_mobile=mobile.locator(".app-main").bounding_box()
+        assert main_mobile and main_mobile["width"]>=350, main_mobile
+        assert mobile.locator(".app-mobile-nav [data-view='settings']").count()==0
+        mobile.locator("#mobileMoreBtn").click()
+        expect(mobile.locator("#mobileMorePanel [data-mobile-view='brand']")).to_be_visible()
+        expect(mobile.locator("#mobileMorePanel [data-system-entry='connections']")).to_be_visible()
+        mobile.locator("#mobileMorePanel [data-mobile-view='brand']").click()
+        mobile.locator("#brandView").wait_for(state="visible")
+        expect(mobile.locator("#profileEditorTitle")).to_have_text("Tożsamość marki")
+        expect(mobile.locator("#profileEditorSaveBottom")).to_be_visible()
+        assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        mobile.screenshot(path="artifacts/brand-390.png",full_page=True)
+        mobile.locator("#mobileMoreBtn").click()
+        mobile.locator("#mobileMorePanel [data-system-entry='connections']").click()
+        mobile.locator("#settingsView").wait_for(state="visible")
+        expect(mobile.locator("[data-system-target='connections']")).to_have_class("active")
+        mobile_provider_grid=mobile.locator("#providerConnectionsGrid")
+        mobile_provider_grid.wait_for(state="visible")
+        expect(mobile_provider_grid).to_contain_text("Demo Instagram")
+        assert "Połączone" in mobile_provider_grid.inner_text()
+        mobile_provider_grid.locator(".integration-hub-open").first.click()
+        expect(mobile.locator("#integrationDetail")).to_be_visible()
+        expect(mobile.locator("#integrationsHub")).to_be_hidden()
+        assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        mobile.screenshot(path="artifacts/integrations-detail-390.png",full_page=True)
+        mobile.locator("#integrationDetailBack").click()
+        expect(mobile.locator("#integrationsHub")).to_be_visible()
+        assert mobile.locator("#comfyEngineCard").count() == 0
+        mobile.locator("#mobileMoreBtn").click()
+        mobile.locator("#mobileMorePanel [data-system-entry='overview']").click()
+        expect(mobile.locator("#settingsAppearance")).to_be_visible()
+        mobile.locator('[data-settings-category-select="advanced"]').click()
+        expect(mobile.locator("#settingsAdvanced")).to_be_visible()
+        mobile.locator("#settingsAdvanced [data-operator-dev-toggle]").check()
+        assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        mobile.screenshot(path="artifacts/settings-390.png",full_page=True)
+        assert "developer-mode" in (mobile.locator("body").get_attribute("class") or "").split()
+        mobile.locator("#mobileMoreBtn").click()
+        expect(mobile.locator("#mobileMorePanel .app-mobile-more-dev [data-mobile-view='campaigns']")).to_be_visible()
+        mobile.locator("#mobileMorePanel [data-mobile-close]").click()
+        assert not mobile_errors, mobile_errors
+        mobile.locator(".app-mobile-nav [data-view='dashboard']").click()
+        mobile.locator("#dashboardView").wait_for(state="visible")
+        mobile.screenshot(path="artifacts/ui-mobile.png",full_page=True)
+
+        # Slice D: real feed, inline editing, carousel and durable manual decisions.
+        for index,operator in enumerate((page,mobile)):
+            operator.evaluate("switchView('dashboard')")
+            images=[a['id'] for a in operator.request.get(BASE+'/api/assets?profile_id=preview_demo').json() if a['media_type']=='image'][:2]
+            assert len(images)==2
+            created=operator.request.post(BASE+'/api/posts',data={
+                'profile_id':'preview_demo','title':'Review feed smoke','caption':'Before edit',
+                'format':'carousel','platforms':['instagram'],'asset_ids':images,
+                'publish_at':(datetime.now()+timedelta(days=4+index)).isoformat(),
+            })
+            assert created.ok,created.text()
+            review_post_id=created.json()['id']
+            operator.evaluate("refresh()")
+            operator.evaluate("id => { reviewPosition=reviewItems.findIndex(g => g.manual_post_id===id);renderCurrentReview(); }",review_post_id)
+            expect(operator.locator('#activeReviewCard')).to_have_count(1)
+            expect(operator.locator('.review-queue-panel')).to_be_visible()
+            expect(operator.locator('.review-queue-item')).to_have_count(2)
+            expect(operator.locator('.review-queue-item.active')).to_have_count(1)
+            expect(operator.locator('#activeReviewCard .review-card-media')).to_be_visible()
+            expect(operator.locator('#activeReviewCard .review-action.edit')).to_contain_text('Edytuj copy')
+            assert operator.locator('#dashboardView .review-shortcuts').count()==0
+            expect(operator.locator('#activeReviewCard .review-copy-assist')).to_be_visible()
+            expect(operator.locator('#activeReviewCard')).to_contain_text('Utworzono ręcznie')
+            operator.locator('#activeReviewCard .review-media-nav.next').click()
+            expect(operator.locator('#activeReviewCard .review-counter')).to_have_text('2 / 2')
+            operator.locator('#activeReviewCard .review-action.edit').click()
+            expect(operator.locator('#reviewCopyEditor')).to_be_focused()
+            operator.locator('#reviewCopyEditor').fill('Accepted edited caption')
+            operator.locator('#activeReviewCard .review-action.save').click()
+            expect(operator.locator('#activeReviewCard .review-copy')).to_have_text('Accepted edited caption')
+            operator.screenshot(path=f"artifacts/review-feed-{operator.viewport_size['width']}.png",full_page=True)
+            operator.locator('#activeReviewCard .review-action.approve').click()
+            operator.wait_for_function("!reviewBusy")
+            saved=operator.request.get(BASE+f'/api/posts/{review_post_id}').json()
+            assert saved['caption']=='Accepted edited caption' and saved['review_state']=='APPROVED'
+            assert saved['publish_at']
+            assert operator.request.post(BASE+f'/api/review/posts/{review_post_id}/approve').json()['post_id']==review_post_id
+            assert not any(g.get('manual_post_id')==review_post_id for g in operator.request.get(BASE+'/api/review/preview_demo/feed').json()['items'])
+            rejected=operator.request.post(BASE+'/api/posts',data={'profile_id':'preview_demo','title':'Reject feed smoke','caption':'Reject me','format':'text','platforms':['facebook']}).json()['id']
+            operator.evaluate("refresh()")
+            operator.evaluate("id => { reviewPosition=reviewItems.findIndex(g => g.manual_post_id===id);renderCurrentReview(); }",rejected)
+            operator.locator('#activeReviewCard .review-action.decline').click()
+            operator.wait_for_function("!reviewBusy")
+            assert operator.request.get(BASE+f'/api/posts/{rejected}').json()['status']=='REJECTED'
+            operator.reload(wait_until='networkidle')
+            assert not any(g.get('manual_post_id') in (review_post_id,rejected) for g in operator.request.get(BASE+'/api/review/preview_demo/feed').json()['items'])
+
+        # Slice E: production waits are persisted; no fake Post/Review before final QA.
+        for operator in (page,mobile):
+            operator.evaluate("switchView('dashboard')")
+            operator.locator('#openProductionBoard').click()
+            expect(operator.locator('#contentView')).to_be_visible()
+            operator.locator('#productionBrief').fill('Warm studio ceramic vase — prepare the shoot with close-up and wide shots.')
+            operator.locator('#productionType').select_option('SCRIPT')
+            operator.locator('#productionCreate').click()
+            expect(operator.locator('#productionMessage')).to_contain_text('Zapisano szkic')
+            rows=operator.request.get(BASE+'/api/production/artifacts?profile_id=preview_demo').json()
+            source=next(a for a in rows if a['status']=='DRAFT' and a['artifact_type']=='SCRIPT')
+            draft=operator.locator(f'[data-artifact-id="{source["id"]}"]')
+            draft.locator('summary').click()
+            edited='Record the ceramic vase in warm light, with a close-up of the glaze.'
+            draft.locator('[data-production-text]').fill(edited)
+            operator.evaluate('loadProduction()')
+            expect(draft.locator('[data-production-text]')).to_have_value(edited)
+            draft.locator('[data-production-action="save"]').click()
+            operator.wait_for_function('!productionBusy')
+            assert operator.request.get(BASE+f'/api/production/artifacts/{source["id"]}').json()['payload']['text']==edited
+            def production_transition(artifact_id,status):
+                card=operator.locator(f'[data-artifact-id="{artifact_id}"]')
+                if not card.locator('details').evaluate('el=>el.open'):card.locator('summary').click()
+                card.locator('[data-production-status]').select_option(status)
+                card.locator('[data-production-action="transition"]').click()
+                operator.wait_for_function('!productionBusy')
+                saved=operator.request.get(BASE+f'/api/production/artifacts/{artifact_id}').json()
+                assert saved['status']==status,saved
+            for status in ('READY_FOR_APPROVAL','APPROVED','TO_PRODUCE'):
+                production_transition(source['id'],status)
+            card=operator.locator(f'[data-artifact-id="{source["id"]}"]')
+            card.locator('summary').click()
+            card.locator('[data-production-action="derive"]').click()
+            operator.wait_for_function('!productionBusy')
+            rows=operator.request.get(BASE+'/api/production/artifacts?profile_id=preview_demo').json()
+            final=next(a for a in rows if a.get('parent_id')==source['id'])
+            assert final['artifact_type']=='FINAL_MEDIA'
+            for status in ('READY_FOR_APPROVAL','APPROVED','TO_PRODUCE'):
+                production_transition(final['id'],status)
+            card=operator.locator(f'[data-artifact-id="{final["id"]}"]')
+            card.locator('summary').click()
+            asset_id=operator.request.get(BASE+'/api/assets?profile_id=preview_demo').json()[0]['id']
+            card.locator('[data-production-asset]').select_option(str(asset_id))
+            card.locator('[data-production-action="attach"]').click()
+            operator.wait_for_function('!productionBusy')
+            for status in ('MEDIA_RECEIVED','READY_FOR_REVIEW'):
+                production_transition(final['id'],status)
+            operator.screenshot(path=f"artifacts/production-board-{operator.viewport_size['width']}.png",full_page=True)
+            card=operator.locator(f'[data-artifact-id="{final["id"]}"]')
+            card.locator('summary').click()
+            card.locator('[data-production-action="review"]').click()
+            operator.wait_for_function('!productionBusy')
+            final_state=operator.request.get(BASE+f'/api/production/artifacts/{final["id"]}').json()
+            assert final_state['slot_id'] and final_state['status'] in ('QA_PENDING','BLOCKED','REVIEW')
+            assert final_state['post_id'] is None
+            assert operator.request.post(BASE+f'/api/production/artifacts/{final["id"]}/review',data={}).json()['slot_id']==final_state['slot_id']
+            operator.reload(wait_until='networkidle')
+            operator.evaluate("switchView('content')")
+            expect(operator.locator(f'[data-artifact-id="{source["id"]}"]')).to_contain_text('SCRIPT')
+            assert operator.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+        # E2: real Character Library UI, references/defaults and durable artifact selection.
+        for operator in (page,mobile):
+            operator.evaluate("switchView('dashboard')")
+            operator.locator('#openProductionBoard').click()
+            expect(operator.locator('#contentView')).to_be_visible()
+            operator.locator('#openCharacterLibrary').click()
+            expect(operator.locator('#characterLibrary')).to_be_visible()
+            operator.locator('#characterNew').click()
+            form=operator.locator('#characterEditor')
+            width=operator.viewport_size['width']
+            name=f'Kasia AI smoke {width}'
+            form.locator('[name="display_name"]').fill(name)
+            form.locator('[name="slug"]').fill(f'kasia-{width}-{int(time.time()*1000)}')
+            form.locator('details.character-rights > summary').click()
+            form.locator('[name="commercial_use"]').select_option('ALLOWED')
+            form.locator('[name="personality_guidance"]').fill('Calm, practical cooking demonstrations.')
+            form.locator('[name="appearance_guidance"]').fill('Consistent warm studio wardrobe.')
+            form.locator('details.developer-only > summary').click()
+            form.locator('[name="imageConfig"]').fill('{"adapter_id":"configured-adapter","version":"v1","base_model":"future-compatible-model"}')
+            form.locator('#characterSave').click()
+            operator.wait_for_function('!characterBusy')
+            expect(operator.locator('#characterMessage')).to_contain_text('Zapisano postać')
+            iid=operator.evaluate('characterEditing.id')
+            asset=operator.request.get(BASE+'/api/assets?profile_id=preview_demo').json()[0]['id']
+            operator.locator('#characterAsset').select_option(str(asset))
+            operator.locator('#characterReferenceRole').select_option('FACE')
+            operator.locator('[data-character-action="attach"]').click()
+            operator.wait_for_function('!characterBusy')
+            detail=operator.request.get(BASE+f'/api/identities/{iid}').json()
+            assert detail['references'][0]['asset_id']==asset
+            assert detail['readiness']['image']=='CONFIGURED' and detail['readiness']['validation']=='NOT_VALIDATED'
+            card=operator.locator(f'[data-character-id="{iid}"]')
+            assert_rendered_image(operator,f'[data-character-id="{iid}"] img')
+            card.locator('[data-character-action="default"]').click()
+            operator.wait_for_function('!characterBusy')
+            expect(operator.locator('#characterDefaultLabel')).to_contain_text(name)
+            card.locator('[data-character-action="imageReadiness"]').click()
+            operator.wait_for_function('!characterBusy')
+            expect(card.locator('[data-character-image-readiness]')).to_contain_text('BLOCKED')
+            operator.locator('#characterLibrary').screenshot(path=f'artifacts/character-library-{width}.png')
+            operator.locator('#openCharacterLibrary').click()
+            operator.locator('#productionIdentity').select_option('PROFILE_DEFAULT')
+            operator.locator('#productionBrief').fill('Record a ceramic vase demonstration using the chosen character.')
+            operator.locator('#productionCreate').click()
+            operator.wait_for_function('!productionBusy')
+            rows=operator.request.get(BASE+'/api/production/artifacts?profile_id=preview_demo').json()
+            created=next(a for a in rows if a['identity_profile_id']==iid)
+            assert created['identity']['display_name']==name
+            revision=created['identity_revision']
+            expect(operator.locator(f'[data-artifact-id="{created["id"]}"]')).to_contain_text(name)
+            # E3 exposes the still action, but cloud previews never fake a local GPU/configuration.
+            operator.locator('#productionType').select_option('PHOTO_BRIEF')
+            operator.locator('#productionBrief').fill('food — photograph a seasonal dish with the selected identity.')
+            operator.locator('#productionCreate').click()
+            operator.wait_for_function('!productionBusy')
+            photos=operator.request.get(BASE+'/api/production/artifacts?profile_id=preview_demo').json()
+            photo=next(a for a in photos if a['artifact_type']=='PHOTO_BRIEF' and a['identity_profile_id']==iid)
+            for status in ('READY_FOR_APPROVAL','APPROVED','TO_PRODUCE'):
+                production_transition(photo['id'],status)
+            photo_card=operator.locator(f'[data-artifact-id="{photo["id"]}"]')
+            photo_card.locator('summary').click()
+            expect(photo_card.locator('[data-production-action="generateStill"]')).to_be_visible()
+            operator.evaluate('loadProduction()')
+            assert photo_card.locator('details').evaluate('el=>el.open')
+            unsupported=operator.request.post(BASE+f'/api/production/artifacts/{photo["id"]}/generate-still',data={})
+            assert unsupported.status==409
+            assert not operator.request.get(BASE+f'/api/production/artifacts/{photo["id"]}').json()['still_attempts']
+            operator.screenshot(path=f'artifacts/identity-still-action-{width}.png',full_page=True)
+            # Disable remains editable/auditable, but cannot be selected for new production.
+            operator.locator('#openCharacterLibrary').click()
+            operator.locator(f'[data-character-id="{iid}"] [data-character-action="edit"]').click()
+            form.locator('[name="active"]').uncheck()
+            form.locator('#characterSave').click()
+            operator.wait_for_function('!characterBusy')
+            expect(operator.locator(f'[data-character-id="{iid}"]')).to_contain_text('Wyłączona')
+            historical=operator.request.get(BASE+f'/api/production/artifacts/{created["id"]}').json()
+            assert historical['identity_revision']==revision and historical['identity']['active'] is False
+            blocked=operator.request.post(BASE+'/api/production/artifacts',data={'profile_id':'preview_demo','artifact_key':f'blocked-{iid}','artifact_type':'SCRIPT','title':'Blocked new work','production_spec':{'identity_profile_id':iid}})
+            assert blocked.status==409
+            operator.locator('[data-character-action="clearDefault"]').click()
+            operator.wait_for_function('!characterBusy')
+            operator.locator('#openCharacterLibrary').click()
+            operator.reload(wait_until='networkidle')
+            operator.evaluate("switchView('content')")
+            expect(operator.locator(f'[data-artifact-id="{created["id"]}"]')).to_contain_text(name)
+            assert operator.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+        # Daily workflow uses the real local API but never a provider write.
+        for operator in (page, mobile):
+            operator.evaluate("switchView('dashboard')")
+            created=operator.request.post(BASE+"/api/posts",data={
+                "profile_id":"preview_demo","title":"Daily workflow smoke","caption":"Pasta",
+                "format":"text","platforms":["facebook"],
+            })
+            assert created.ok, created.text()
+            post_id=created.json()["id"]
+            operator.evaluate("refresh()")
+            operator.wait_for_function("id => window.contentOS?.state?.posts?.some(p => p.id === id)", arg=post_id)
+            operator.evaluate("id => openDailyPost(id)", post_id)
+            expect(operator.locator("#dailyPostCopy")).to_be_visible()
+            operator.locator("#dailyPostCopy").fill("Updated pasta recipe")
+            operator.locator('[data-calendar-action="save"]').click()
+            operator.wait_for_function("!document.getElementById('calendarModal').classList.contains('open')")
+            assert operator.request.get(BASE+f"/api/posts/{post_id}").json()["caption"] == "Updated pasta recipe"
+            operator.evaluate(f"openDailyPost({post_id})")
+            operator.locator("#calendarPostDate").fill((datetime.now()+timedelta(days=2)).strftime("%Y-%m-%dT%H:%M"))
+            operator.locator('[data-calendar-action="reschedule"]').click()
+            operator.wait_for_function("!document.getElementById('calendarModal').classList.contains('open')")
+            saved=operator.request.get(BASE+f"/api/posts/{post_id}").json()
+            assert saved["distributions"][0]["state"] == "LOCAL_PLANNED"
+            assert saved["review_state"] == "IN_REVIEW"
+            operator.evaluate(f"openDailyPost({post_id})")
+            expect(operator.locator("#dailyPostCopy")).to_be_visible()
+            width=operator.viewport_size["width"]
+            operator.screenshot(path=f"artifacts/daily-{width}-post.png",full_page=True)
+            operator.locator('[data-calendar-action="duplicate"]').click()
+            operator.wait_for_function("!document.getElementById('calendarModal').classList.contains('open')")
+            operator.evaluate(f"openDailyPost({post_id})")
+            operator.locator('[data-calendar-action="archive"]').click()
+            operator.wait_for_function("!document.getElementById('calendarModal').classList.contains('open')")
+            assert operator.request.get(BASE+f"/api/posts/{post_id}").json()["review_state"] == "ARCHIVED"
+            operator.evaluate("switchView('library')")
+            operator.evaluate('(id)=>openAssetDetail(id)',visual_asset_id)
+            expect(operator.locator('#libraryVisualEvaluation')).to_contain_text('GENERAL_PHOTO v1')
+            operator.locator('#libraryVisualEvaluation details').first.locator('summary').click()
+            expect(operator.locator('#libraryVisualEvaluation')).to_contain_text('LIKELY_INTENTIONAL')
+            # The production handoff above linked a new brief: old context is now historical.
+            expect(operator.locator('#libraryVisualEvaluation')).to_contain_text('historyczna')
+            operator.locator('#libraryEvaluateBtn').click()
+            expect(operator.locator('#libraryVisualStatus')).to_contain_text('w kolejce')
+            receipt=operator.request.get(BASE+f'/api/assets/{visual_asset_id}/visual-evaluation').json()
+            assert receipt['index_status']=='PENDING' and not receipt['evaluation']['current']
+            operator.locator('#libraryVisualEvaluation').scroll_into_view_if_needed()
+            operator.screenshot(path=f'artifacts/visual-intelligence-{width}.png',full_page=True)
+            operator.evaluate('closeAssetDetail()')
+            operator.locator("#libraryGenerateBtn").click()
+            expect(operator.locator("#quickImagePrompt")).to_be_visible()
+            assert operator.locator("#quickImageModel").count() == 0
+            operator.locator("#quickImagePrompt").fill("Carbonara, warm light, no text")
+            operator.screenshot(path=f"artifacts/daily-{width}-brief.png",full_page=True)
+            operator.evaluate("applyTheme('sage-berry')")
+            assert operator.locator("html").get_attribute("data-theme") == "sage-berry"
+            assert operator.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert not console_errors, console_errors
+        assert not mobile_errors, mobile_errors
+
+        from command_center_smoke import exercise
+        exercise(browser,BASE,env)
+        browser.close()
+finally:
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
