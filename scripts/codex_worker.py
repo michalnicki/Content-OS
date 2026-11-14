@@ -312,7 +312,9 @@ def resume_blocked(repo: Path, state: dict, issue: dict, logdir: Path, timeout: 
     if not worktree.is_dir():
         raise WorkerError("Blocked worktree is missing")
     registered = command(["git", "worktree", "list", "--porcelain"], cwd=repo).stdout
-    if f"worktree {worktree}" not in registered:
+    registered_paths = [line[9:].replace("\\", "/").casefold()
+                        for line in registered.splitlines() if line.startswith("worktree ")]
+    if str(worktree.resolve()).replace("\\", "/").casefold() not in registered_paths:
         raise WorkerError("Blocked worktree is not registered in git")
     current_branch = command(["git", "branch", "--show-current"], cwd=worktree).stdout.strip()
     if current_branch != branch:
