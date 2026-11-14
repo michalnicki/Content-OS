@@ -400,6 +400,14 @@ undo/redo API. Project lookup by ID stays in the Developer area and uses the exi
 authorized API. This exception does not change Rolling Autonomy priorities, authorize
 Checkpoint 3B, or approve later Video Studio work.
 
+## Approved exception: Video Studio Checkpoint 3B1
+
+On 2026-11-14, the Platform & Engineering Owner separately approved Checkpoint 3B1
+as a bounded **OUTSIDE CURRENT MILESTONE** exception. It covers only selection of
+VIDEO/AUDIO clips and split, non-ripple delete, and guarded ripple delete through the
+existing VideoProject operations API in the existing Video Studio screen. It does not
+change Rolling Autonomy priorities or authorize Checkpoint 3B2 or later work.
+
 ## Decision summary
 
 **Previous milestone is closed. Rolling Autonomy / Content Orchestration is active now.**

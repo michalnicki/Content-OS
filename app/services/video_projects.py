@@ -526,6 +526,8 @@ def execute_operation(
     """Validate and apply one deterministic operation with the project's revision CAS."""
     workspace_scope.require_role(context, workspace_scope.MUTATING_ROLES)
     row = _get(db, context, project_id)
+    if row.revision != request.revision:
+        raise ProjectConflict("VideoProject changed; reload and retry with the current revision")
     document = TimelineDocument.model_validate(json.loads(row.document_json))
     _apply_operation(document, request.operation)
     # model_copy(update=...) is intentionally used by the editing primitives, but it

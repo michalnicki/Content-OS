@@ -184,12 +184,15 @@ with SessionLocal() as db:
                 {"id":"picture","type":"VIDEO","clips":[
                     {"id":"ui-first","asset_id":video_fixture["asset_id"],"start_frame":0,"duration_frames":30,"source_in_us":0,"source_out_us":1001000},
                     {"id":"ui-second","asset_id":video_fixture["asset_id"],"start_frame":90,"duration_frames":30,"source_in_us":0,"source_out_us":1001000},
+                    {"id":"ui-third","asset_id":video_fixture["asset_id"],"start_frame":150,"duration_frames":30,"source_in_us":0,"source_out_us":1001000},
                 ]},
                 {"id":"sound","type":"AUDIO","clips":[
                     {"id":"ui-audio","asset_id":video_fixture["asset_id"],"start_frame":30,"duration_frames":30,"source_in_us":0,"source_out_us":1001000},
+                    {"id":"ui-audio-late","asset_id":video_fixture["asset_id"],"start_frame":120,"duration_frames":30,"source_in_us":0,"source_out_us":1001000},
                 ]},
                 {"id":"captions","type":"CAPTION","captions":[
                     {"id":"ui-caption","start_frame":15,"end_frame":45,"text":"Caption over the gap"},
+                    {"id":"ui-caption-late","start_frame":120,"end_frame":135,"text":"Later caption"},
                 ]},
             ],
         }
@@ -213,7 +216,7 @@ with SessionLocal() as db:
         assert page.locator(".video-timeline-track").count()==3
         positions=page.locator(".video-timeline-item").evaluate_all("items=>items.map(el=>({type:el.dataset.type,left:parseFloat(el.style.left),width:parseFloat(el.style.width)}))")
         video_items=[item for item in positions if item["type"]=="VIDEO"]
-        assert len(video_items)==2 and video_items[1]["left"]>video_items[0]["left"]+video_items[0]["width"]
+        assert len(video_items)>=3 and video_items[1]["left"]>video_items[0]["left"]+video_items[0]["width"]
         assert any(item["type"]=="AUDIO" for item in positions)
         assert "Caption over the gap" in page.locator(".video-timeline-track").last.inner_text()
         ruler=page.locator(".video-timeline-ruler")
@@ -236,6 +239,91 @@ with SessionLocal() as db:
         page.locator("#videoProjectId").fill("999999")
         page.locator("#videoProjectOpenForm button[type='submit']").click()
         expect(page.locator("#videoProjectStatus")).to_contain_text("Nie znaleziono projektu")
+        page.locator("#videoProjectId").fill(str(video_project["id"]))
+        page.locator("#videoProjectOpenForm button[type='submit']").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("załadowany")
+        operation_requests=[]
+        page.on("request",lambda request: operation_requests.append(json.loads(request.post_data)) if request.url.endswith("/operations") and request.method=="POST" else None)
+        first_clip=page.locator('[data-clip-id="ui-first"]')
+        loaded_revision=page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["revision"]
+        first_clip.click()
+        expect(page.locator('[data-clip-id="ui-first"]')).to_have_attribute("aria-pressed","true")
+        expect(page.locator("#videoClipSelectionTitle")).to_be_visible()
+        expect(page.locator(".video-clip-facts")).to_contain_text("Wideo 1")
+        assert page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["revision"]==loaded_revision
+        page.locator('[data-clip-id="ui-first"]').click()
+        expect(page.locator('[data-clip-id="ui-first"]')).to_have_attribute("aria-pressed","false")
+        assert page.locator("#videoClipSelectionTitle").count()==0
+        first_clip=page.locator('[data-clip-id="ui-first"]')
+        first_clip.focus()
+        page.keyboard.press("Enter")
+        expect(page.locator('[data-clip-id="ui-first"]')).to_have_attribute("aria-pressed","true")
+        ruler=page.locator(".video-timeline-ruler")
+        ruler.focus()
+        page.keyboard.press("Home")
+        assert page.locator("#videoSplitClip").is_disabled()
+        for _ in range(30): page.keyboard.press("Shift+ArrowRight")
+        assert ruler.get_attribute("aria-valuenow")=="30"
+        assert page.locator("#videoSplitClip").is_disabled()
+        for _ in range(15): page.keyboard.press("Shift+ArrowLeft")
+        assert ruler.get_attribute("aria-valuenow")=="15"
+        expect(page.locator("#videoSplitClip")).to_be_enabled()
+        page.screenshot(path="artifacts/video-studio-1440.png",full_page=True)
+        page.locator("#videoSplitClip").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Klip podzielony")
+        assert operation_requests[-1]["operation"]["op"]=="split_clip"
+        assert operation_requests[-1]["operation"]["clip_id"]=="ui-first"
+        assert operation_requests[-1]["operation"]["split_frame"]==15
+        assert operation_requests[-1]["operation"]["new_clip_id"].startswith("clip-")
+        split_new_clip_id=operation_requests[-1]["operation"]["new_clip_id"]
+        assert page.locator('[data-clip-id="ui-first"]').get_attribute("aria-pressed")=="true"
+        after_split=page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()
+        split_clips=[clip for track in after_split["document"]["tracks"] for clip in track.get("clips",[]) if clip["id"] in {"ui-first",operation_requests[-1]["operation"]["new_clip_id"]}]
+        assert sorted((clip["id"],clip["start_frame"],clip["duration_frames"]) for clip in split_clips)==sorted([("ui-first",0,15),(operation_requests[-1]["operation"]["new_clip_id"],15,15)])
+        page.locator("#videoUndo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana cofnięta")
+        page.locator("#videoRedo").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana ponowiona")
+        page.locator('[data-clip-id="ui-second"]').click()
+        page.locator("#videoDeleteClip").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Klip usunięty")
+        after_delete=page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["document"]["tracks"]
+        assert next(clip for track in after_delete if track["type"]=="VIDEO" for clip in track["clips"] if clip["id"]=="ui-third")["start_frame"]==150
+        assert next(clip for track in after_delete if track["type"]=="AUDIO" for clip in track["clips"] if clip["id"]=="ui-audio-late")["start_frame"]==120
+        assert next(caption for track in after_delete if track["type"]=="CAPTION" for caption in track["captions"] if caption["id"]=="ui-caption-late")["start_frame"]==120
+        page.locator("#videoUndo").click()
+        expect(page.locator('[data-clip-id="ui-second"]')).to_be_visible()
+        page.locator('[data-clip-id="ui-second"]').click()
+        page.once("dialog",lambda dialog:dialog.accept())
+        page.locator("#videoRippleDeleteClip").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Ripple Delete wykonany")
+        after_ripple=page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["document"]["tracks"]
+        assert not any(clip["id"]=="ui-second" for track in after_ripple for clip in track.get("clips",[]))
+        assert next(clip for track in after_ripple if track["type"]=="VIDEO" for clip in track["clips"] if clip["id"]=="ui-third")["start_frame"]==120
+        assert next(clip for track in after_ripple if track["type"]=="AUDIO" for clip in track["clips"] if clip["id"]=="ui-audio-late")["start_frame"]==90
+        assert next(caption for track in after_ripple if track["type"]=="CAPTION" for caption in track["captions"] if caption["id"]=="ui-caption-late")["start_frame"]==90
+        page.locator("#videoUndo").click()
+        expect(page.locator('[data-clip-id="ui-second"]')).to_be_visible()
+        page.locator("#videoRedo").click()
+        page.locator("#videoUndo").click()
+        page.locator(f'[data-clip-id="{split_new_clip_id}"]').click()
+        revision_before_rejected_ripple=page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["revision"]
+        page.once("dialog",lambda dialog:dialog.accept())
+        page.locator("#videoRippleDeleteClip").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Ripple Delete zablokowany")
+        assert page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["revision"]==revision_before_rejected_ripple
+        stale_project=page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()
+        concurrent_update=page.request.put(BASE+f"/api/video/projects/{video_project['id']}",data={
+            "revision":stale_project["revision"],"title":"Concurrent clip edit","document":stale_project["document"],
+        })
+        assert concurrent_update.ok,concurrent_update.text()
+        stale_action_count=len(operation_requests)
+        page.locator("#videoDeleteClip").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Projekt zmienił się w innym miejscu")
+        expect(page.locator(".video-project-heading h3")).to_have_text("Concurrent clip edit")
+        assert len(operation_requests)==stale_action_count+1
+        assert page.locator(f'[data-clip-id="{split_new_clip_id}"]').get_attribute("aria-pressed")=="true"
+        assert any(clip["id"]=="ui-first" for track in page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["document"]["tracks"] for clip in track.get("clips",[]))
         if os.getenv("VIDEO_STUDIO_ONLY") == "1":
             mobile=browser.new_page(viewport={"width":390,"height":844})
             mobile.add_init_script("localStorage.setItem('contentos.ui.developer','1')")
@@ -249,12 +337,17 @@ with SessionLocal() as db:
             mobile.locator("#videoProjectId").fill(str(video_project["id"]))
             mobile.locator("#videoProjectOpenForm button[type='submit']").click()
             expect(mobile.locator("#videoProjectStatus")).to_contain_text("załadowany")
-            expect(mobile.locator(".video-project-heading h3")).to_have_text("Concurrent Video Studio edit")
+            expect(mobile.locator(".video-project-heading h3")).to_have_text("Concurrent clip edit")
+            mobile.locator('[data-clip-id="ui-first"]').focus()
+            mobile.keyboard.press("Enter")
+            expect(mobile.locator('[data-clip-id="ui-first"]')).to_have_attribute("aria-pressed","true")
+            expect(mobile.locator("#videoClipSelectionTitle")).to_be_visible()
+            expect(mobile.locator("#videoDeleteClip")).to_be_visible()
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             assert mobile.locator(".video-timeline-scroll").evaluate("el=>el.scrollWidth>el.clientWidth")
             mobile.locator("#videoProjectDeveloper > summary").click()
             mobile.screenshot(path="artifacts/video-studio-390.png",full_page=True)
-            unexpected_console=[error for error in console_errors if "409 (Conflict)" not in error and "404 (Not Found)" not in error]
+            unexpected_console=[error for error in console_errors if not any(status in error for status in ("409 (","404 (","422 ("))]
             assert not unexpected_console,unexpected_console
             assert not mobile_errors,mobile_errors
             browser.close()

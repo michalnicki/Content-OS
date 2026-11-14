@@ -766,6 +766,12 @@ def test_video_project_api_creation_read_update_and_tenant_isolation(setup,monke
             stale_operation=client.post(f'/api/video/projects/{project_id}/operations',json={
                 'revision':2,'operation':{'op':'delete_clip','clip_id':'clip-1'}})
             assert stale_operation.status_code==409
+            stale_missing_clip=client.post(f'/api/video/projects/{project_id}/operations',json={
+                'revision':2,'operation':{'op':'delete_clip','clip_id':'does-not-exist'}})
+            assert stale_missing_clip.status_code==409
+            missing_clip=client.post(f'/api/video/projects/{project_id}/operations',json={
+                'revision':5,'operation':{'op':'delete_clip','clip_id':'does-not-exist'}})
+            assert missing_clip.status_code==422
             invalid_operation=client.post(f'/api/video/projects/{project_id}/operations',json={
                 'revision':5,'operation':{'op':'trim_clip','clip_id':'clip-1','start_frame':0,'end_frame':0}})
             assert invalid_operation.status_code==422

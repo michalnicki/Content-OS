@@ -83,6 +83,7 @@
   let requestVersion = 0;
   let busy = false;
   let playheadFrame = 0;
+  let selectedClipId = null;
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -102,6 +103,26 @@
     $('#videoRedo').disabled = busy || !project || !history.can_redo;
     $('#videoRevision').hidden = !project;
     $('#videoRevision').textContent = project ? `Revision ${project.revision}` : '';
+    for (const button of mount.querySelectorAll('[data-clip-action]')) {
+      button.disabled = busy || (button.id === 'videoSplitClip' && splitFrameFor() === null);
+    }
+  }
+
+  function findClip(clipId = selectedClipId) {
+    if (!project || !clipId) return null;
+    for (let trackIndex = 0; trackIndex < project.document.tracks.length; trackIndex += 1) {
+      const track = project.document.tracks[trackIndex];
+      if (track.type === 'CAPTION') continue;
+      const clip = (track.clips || []).find(item => item.id === clipId);
+      if (clip) return { track, trackIndex, clip };
+    }
+    return null;
+  }
+
+  function splitFrameFor(selection = findClip()) {
+    if (!selection) return null;
+    const endFrame = selection.clip.start_frame + selection.clip.duration_frames;
+    return selection.clip.start_frame < playheadFrame && playheadFrame < endFrame ? playheadFrame : null;
   }
 
   function renderEmpty(title = 'Nie otwarto projektu', body = 'Wpisz ID zapisanej osi czasu w sekcji Developer, aby ją otworzyć.') {
@@ -130,10 +151,24 @@
         const label = row.type === 'CAPTION' ? item.text : `${row.type === 'AUDIO' ? 'Audio' : 'Wideo'} ${item.index + 1}`;
         const durationLabel = `${item.durationTime} · ${item.durationFrames} kl.`;
         const description = `${trackName(row.type, trackIndex)}, początek ${item.startTime}, czas ${item.durationTime}${row.type === 'CAPTION' ? `, ${item.text}` : ''}`;
-        return `<div class="video-timeline-item" data-type="${row.type}" style="left:${item.leftPx.toFixed(2)}px;width:${item.widthPx.toFixed(2)}px" title="${escapeHtml(description)}" aria-label="${escapeHtml(description)}"><span>${escapeHtml(label)}</span><small>${escapeHtml(durationLabel)}</small></div>`;
+        if (row.type === 'CAPTION') return `<div class="video-timeline-item" data-type="CAPTION" style="left:${item.leftPx.toFixed(2)}px;width:${item.widthPx.toFixed(2)}px" title="${escapeHtml(description)}"><span>${escapeHtml(label)}</span><small>${escapeHtml(durationLabel)}</small></div>`;
+        const selected = item.id === selectedClipId;
+        return `<button type="button" class="video-timeline-item" data-type="${row.type}" data-clip-id="${escapeHtml(item.id)}" data-selected="${selected}" aria-pressed="${selected}" style="left:${item.leftPx.toFixed(2)}px;width:${item.widthPx.toFixed(2)}px" title="${escapeHtml(description)}" aria-label="${escapeHtml(description)}"><span>${escapeHtml(label)}</span><small>${escapeHtml(durationLabel)}</small></button>`;
       }).join('');
       return `<div class="video-timeline-track"><div class="video-timeline-label">${escapeHtml(trackName(row.type, trackIndex))}</div><div class="video-track-lane" style="width:${gridWidth}px;background-size:${layout.tickPx.toFixed(2)}px 100%">${items}<div class="video-playhead" style="left:${playheadLeft.toFixed(2)}px"></div></div></div>`;
     }).join('');
+    const selection = findClip();
+    const splitFrame = splitFrameFor(selection);
+    const selectionPanel = selection ? `<section class="video-clip-selection" aria-labelledby="videoClipSelectionTitle">
+      <h4 id="videoClipSelectionTitle">Wybrany klip</h4>
+      <dl class="video-clip-facts">
+        <div><dt>Ścieżka</dt><dd>${escapeHtml(trackName(selection.track.type, project.document.tracks.filter(track => track.type === selection.track.type).findIndex(track => track.id === selection.track.id)))}</dd></div>
+        <div><dt>Pozycja</dt><dd>${escapeHtml(window.VideoStudioTimeline.formatTime(selection.clip.start_frame, layout.fps.numerator, layout.fps.denominator))} · klatka ${selection.clip.start_frame}</dd></div>
+        <div><dt>Długość</dt><dd>${escapeHtml(window.VideoStudioTimeline.formatTime(selection.clip.duration_frames, layout.fps.numerator, layout.fps.denominator))} · ${selection.clip.duration_frames} kl.</dd></div>
+      </dl>
+      <div class="video-clip-actions"><button class="button secondary" id="videoSplitClip" data-clip-action type="button" ${splitFrame === null ? 'disabled' : ''}>Podziel</button><button class="button secondary" id="videoDeleteClip" data-clip-action type="button">Usuń klip</button><button class="button danger" id="videoRippleDeleteClip" data-clip-action type="button">Ripple Delete</button></div>
+      <p class="video-clip-hint">Podział użyje głowicy: ${splitFrame === null ? 'ustaw ją wewnątrz klipu, z dala od granic' : `klatka ${splitFrame}`}.</p>
+    </section>` : '<p class="video-clip-selection-hint">Wybierz klip wideo lub audio, aby zobaczyć szczegóły i dostępne akcje. Napisy są tylko do odczytu.</p>';
     mount.innerHTML = `<article class="video-timeline-card">
       <header class="video-project-heading"><div><h3>${escapeHtml(project.title)}</h3><p>${layout.fps.numerator}/${layout.fps.denominator} FPS · ${layout.fps.value.toFixed(3)} kl./s</p></div></header>
       <div class="video-timeline-scroll" aria-label="Oś czasu projektu">
@@ -143,6 +178,7 @@
         </div>
       </div>
       <p class="video-frame-readout">Głowica: ${escapeHtml(window.VideoStudioTimeline.formatTime(playhead, layout.fps.numerator, layout.fps.denominator))} · klatka ${playhead}</p>
+      ${selectionPanel}
     </article>`;
   }
 
@@ -151,6 +187,7 @@
     project = null;
     history = { can_undo: false, can_redo: false };
     playheadFrame = 0;
+    selectedClipId = null;
     renderEmpty();
     setStatus(message);
     setControls();
@@ -175,6 +212,7 @@
     if (expectedVersion !== requestVersion) return;
     project = data;
     history = status;
+    if (selectedClipId && !findClip(selectedClipId)) selectedClipId = null;
     playheadFrame = Math.min(playheadFrame, window.VideoStudioTimeline.layoutTimeline(data.document).durationFrames);
     renderProjectTimeline();
     setControls();
@@ -197,6 +235,7 @@
     busy = true;
     project = null;
     history = { can_undo: false, can_redo: false };
+    selectedClipId = null;
     renderEmpty('Ładowanie projektu', 'Pobieram zapisany VideoProject z aktywnego workspace…');
     setStatus('');
     setControls();
@@ -248,6 +287,39 @@
     }
   }
 
+  async function applyClipOperation(operation) {
+    const selection = findClip();
+    if (!project || !selection || busy) return;
+    if (operation.op === 'ripple_delete' && !window.confirm('Ripple Delete usunie ten klip i przesunie późniejsze klipy oraz napisy na wszystkich ścieżkach. Operacja zostanie odrzucona, jeśli materiał przecina usuwany zakres. Kontynuować?')) return;
+    const version = requestVersion;
+    const projectId = project.id;
+    busy = true;
+    renderProjectTimeline();
+    setControls();
+    setStatus(operation.op === 'split_clip' ? 'Dzielę klip…' : operation.op === 'delete_clip' ? 'Usuwam zaznaczony klip…' : 'Przesuwam późniejszy materiał…');
+    try {
+      await window.contentOS.api(`/api/video/projects/${encodeURIComponent(projectId)}/operations`, {
+        method: 'POST', body: JSON.stringify({ revision: project.revision, operation }),
+      });
+      if (version !== requestVersion) return;
+      await fetchCurrentProject(projectId, version);
+      if (version === requestVersion) setStatus(operation.op === 'split_clip' ? 'Klip podzielony.' : operation.op === 'delete_clip' ? 'Klip usunięty.' : 'Ripple Delete wykonany.');
+    } catch (error) {
+      if (version !== requestVersion) return;
+      if (error?.status === 409) {
+        await refreshCurrentProject('Projekt zmienił się w innym miejscu. Załadowałem aktualny stan; sprawdź wybór i wykonaj akcję ponownie.', 'notice');
+      } else if (error?.status === 422 && String(error.message).includes('ripple_delete overlaps')) {
+        setStatus('Ripple Delete zablokowany: inny klip lub napis przecina ten zakres. Żadne zmiany nie zostały zapisane.', 'error');
+      } else if (error?.status === 422 && String(error.message).includes('clip_id must identify exactly one clip')) {
+        await refreshCurrentProject('Zaznaczony klip już nie istnieje. Załadowałem aktualny projekt.', 'notice');
+      } else {
+        setStatus(explainLoadError(error), 'error');
+      }
+    } finally {
+      if (version === requestVersion) { busy = false; renderProjectTimeline(); setControls(); }
+    }
+  }
+
   function setPlayhead(frame) {
     if (!project) return;
     const layout = window.VideoStudioTimeline.layoutTimeline(project.document);
@@ -256,6 +328,14 @@
   }
 
   mount.addEventListener('click', event => {
+    const clip = event.target.closest('.video-timeline-item[data-clip-id]');
+    if (clip && project && !busy) {
+      selectedClipId = selectedClipId === clip.dataset.clipId ? null : clip.dataset.clipId;
+      renderProjectTimeline();
+      setControls();
+      [...mount.querySelectorAll('[data-clip-id]')].find(item => item.dataset.clipId === selectedClipId)?.focus();
+      return;
+    }
     const ruler = event.target.closest('.video-timeline-ruler');
     if (!ruler || !project) return;
     const rect = ruler.getBoundingClientRect();
@@ -282,6 +362,21 @@
   });
   $('#videoUndo')?.addEventListener('click', () => changeHistory('undo'));
   $('#videoRedo')?.addEventListener('click', () => changeHistory('redo'));
+  mount.addEventListener('click', event => {
+    const button = event.target.closest('[data-clip-action]');
+    if (!button || !selectedClipId || !project || busy) return;
+    const selection = findClip();
+    if (!selection) return;
+    if (button.id === 'videoSplitClip') {
+      const splitFrame = splitFrameFor(selection);
+      if (splitFrame === null) return;
+      applyClipOperation({ op: 'split_clip', clip_id: selection.clip.id, split_frame: splitFrame, new_clip_id: `clip-${crypto.randomUUID()}` });
+    } else if (button.id === 'videoDeleteClip') {
+      applyClipOperation({ op: 'delete_clip', clip_id: selection.clip.id });
+    } else if (button.id === 'videoRippleDeleteClip') {
+      applyClipOperation({ op: 'ripple_delete', clip_id: selection.clip.id });
+    }
+  });
   document.addEventListener('contentos:viewchange', event => {
     if (event.detail?.view === 'video' && $('#videoProjectId')?.value) openProject($('#videoProjectId').value);
   });
