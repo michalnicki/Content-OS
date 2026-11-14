@@ -132,17 +132,25 @@ with SessionLocal() as db:
         assert page.locator('#commandView .cc-advisor-user').first.bounding_box()['height'] < 130
         assert page.locator('#commandView .cc-advisor-assistant').first.bounding_box()['height'] < 160
         assert page.locator('#ccAdvisorInput').bounding_box()['height'] < 110
+        assert page.locator('#ccThreadList .cc-thread-item').count() >= 1
+        assert page.locator('#ccAdvisorStop').is_hidden()
+        if width==390:
+            page.locator('#ccThreadToggle').click()
+            expect(page.locator('#ccThreadSidebar')).to_be_visible()
+            page.locator('#ccThreadToggle').click()
+        else:
+            expect(page.locator('#ccThreadSidebar')).to_be_visible()
         assert not page.locator('.app-context-bar .topbar-title-wrap').is_visible()
         assert advisor_posts==['command_a']
         assert len(page.request.get(base+'/api/content-runs').json())==0
         page.reload(wait_until='networkidle')
         page.locator('.nav[data-view="command"]:visible').click()
         expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
-        first_thread=page.locator('#ccThreadSelect').input_value()
+        first_thread=next(iter(advisor_threads['command_a']))
         assert first_thread
         page.locator('#ccThreadNew').click()
         expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(0)
-        page.locator('#ccThreadSelect').select_option(first_thread)
+        page.locator('#ccThreadList .cc-thread-item').first.click()
         expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(2)
         page.locator('#profileSelect').select_option('command_b')
         expect(page.locator('#ccAdvisorHistory .cc-advisor-message')).to_have_count(0)
