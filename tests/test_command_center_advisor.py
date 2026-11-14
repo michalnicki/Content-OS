@@ -310,3 +310,47 @@ def test_prompt_supports_creative_work_without_unnecessary_reapproval():
     assert "napisz" in advisor.INSTRUCTIONS.lower()
     assert "NIE jest publikacją" in advisor.INSTRUCTIONS
     assert "nie renegocjuj" in advisor.INSTRUCTIONS.lower()
+
+
+@pytest.mark.asyncio
+async def test_cloud_provider_stream_uses_server_secret_and_role_messages(monkeypatch):
+    import json
+    monkeypatch.setenv("CONTENT_OS_ADVISOR_PROVIDER", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "secret-test-token")
+    monkeypatch.setenv("CONTENT_OS_ADVISOR_MODEL", "openai/gpt-oss-120b")
+    cfg = advisor._advisor_provider()
+    calls = []
+    class Response:
+        def raise_for_status(self): pass
+        async def aiter_lines(self):
+            yield 'data: ' + json.dumps({"choices": [{"delta": {"content": "Gotowe"}}]})
+            yield 'data: [DONE]'
+    class Stream:
+        async def __aenter__(self): return Response()
+        async def __aexit__(self, *args): return False
+    class Client:
+        def __init__(self, **kwargs): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): return False
+        def stream(self, method, url, **kwargs):
+            calls.append((url, kwargs))
+            return Stream()
+    monkeypatch.setattr(advisor.httpx, "AsyncClient", Client)
+    events = [event async for event in advisor._cloud_stream(
+        "System", [{"role": "user", "content": "Napisz post"}], cfg)]
+    assert events == [{"type": "delta", "text": "Gotowe"}]
+    assert calls[0][0] == "https://api.groq.com/openai/v1/chat/completions"
+    assert calls[0][1]["headers"]["Authorization"] == "Bearer secret-test-token"
+    assert [m["role"] for m in calls[0][1]["json"]["messages"]] == ["system", "user"]
+    assert "secret-test-token" not in json.dumps(calls[0][1]["json"])
+
+
+def test_cloud_provider_requires_key_and_supports_gemini(monkeypatch):
+    monkeypatch.setenv("CONTENT_OS_ADVISOR_PROVIDER", "gemini")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="GEMINI_API_KEY"):
+        advisor._advisor_provider()
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    cfg = advisor._advisor_provider()
+    assert cfg["model"] == "gemini-2.5-flash"
+    assert cfg["base_url"] == "https://generativelanguage.googleapis.com/v1beta/openai"
