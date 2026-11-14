@@ -351,8 +351,10 @@
       if(!thread){
         const created=await c().api(url()+'/threads',{method:'POST'});
         thread=created.id;currentThread=thread;
+        if(advisorStopped)throw new DOMException('Stopped','AbortError');
         await getThreads(true);
       }
+      if(advisorStopped)throw new DOMException('Stopped','AbortError');
       const response=await fetch('/api/workspaces/'+encodeURIComponent(scope.split(':')[0])+
         '/advisor/'+encodeURIComponent(scope.split(':').slice(1).join(':'))+
         '/stream?thread_id='+encodeURIComponent(thread),{
