@@ -473,6 +473,20 @@ overlap threshold and stable deterministic preview, and preserve the existing ba
 operation, free-area `move_clip`, magnetic snapping, history, and AUDIO/CAPTION refusal.
 No VideoProject model, endpoint, or additional editing behavior is authorized.
 
+## Approved exception: Autonomous QA-2 and test-runner isolation
+
+On 2026-11-14, the Platform & Engineering Owner authorized one bounded **OUTSIDE
+CURRENT MILESTONE** session for Video Studio browser/integration QA, small reproducible
+Video Studio regressions within the approved 3B scope, and isolated default SQLite
+handling in `scripts/codex_check.sh`. The test-runner change uses a unique temporary
+database only when `DATABASE_URL` is not explicitly supplied and cleans only files in
+the directory created by that invocation. Explicit database configuration is preserved.
+The check process disables dotenv loading so tests cannot depend on workstation
+credentials or local services; dotenv contract tests explicitly clear that runner-only
+guard while exercising the loader. `.env` is not modified. This does not change Rolling
+Autonomy priorities, authorize unrelated UI fixes, or authorize Checkpoint 3C, a PR, or
+integration into `dev`.
+
 ## Approved exception: Windows launcher hotfix #179
 
 On 2026-11-14, the Platform & Engineering Owner approved this bounded **OUTSIDE
