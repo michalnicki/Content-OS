@@ -262,10 +262,10 @@ with SessionLocal() as db:
         ruler.focus()
         page.keyboard.press("Home")
         assert page.locator("#videoSplitClip").is_disabled()
-        for _ in range(30): page.keyboard.press("Shift+ArrowRight")
+        for _ in range(30): page.keyboard.press("ArrowRight")
         assert ruler.get_attribute("aria-valuenow")=="30"
         assert page.locator("#videoSplitClip").is_disabled()
-        for _ in range(15): page.keyboard.press("Shift+ArrowLeft")
+        for _ in range(15): page.keyboard.press("ArrowLeft")
         assert ruler.get_attribute("aria-valuenow")=="15"
         expect(page.locator("#videoSplitClip")).to_be_enabled()
         page.screenshot(path="artifacts/video-studio-1440.png",full_page=True)
@@ -318,12 +318,117 @@ with SessionLocal() as db:
         })
         assert concurrent_update.ok,concurrent_update.text()
         stale_action_count=len(operation_requests)
-        page.locator("#videoDeleteClip").click()
+        page.keyboard.press("Delete")
         expect(page.locator("#videoProjectStatus")).to_contain_text("Projekt zmienił się w innym miejscu")
         expect(page.locator(".video-project-heading h3")).to_have_text("Concurrent clip edit")
         assert len(operation_requests)==stale_action_count+1
         assert page.locator(f'[data-clip-id="{split_new_clip_id}"]').get_attribute("aria-pressed")=="true"
         assert any(clip["id"]=="ui-first" for track in page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["document"]["tracks"] for clip in track.get("clips",[]))
+        expect(page.locator("#videoShortcutHelp summary")).to_be_visible()
+        assert page.locator("#videoShortcutHelp kbd").count()>=12
+        assert page.locator(".video-timeline-ruler").get_attribute("aria-valuenow")=="15"
+        page.keyboard.press("ArrowRight")
+        assert page.locator(".video-timeline-ruler").get_attribute("aria-valuenow")=="16"
+        page.keyboard.press("Shift+ArrowRight")
+        assert page.locator(".video-timeline-ruler").get_attribute("aria-valuenow")=="46"
+        page.keyboard.press("Shift+ArrowLeft")
+        assert page.locator(".video-timeline-ruler").get_attribute("aria-valuenow")=="16"
+        page.keyboard.press("ArrowLeft")
+        assert page.locator(".video-timeline-ruler").get_attribute("aria-valuenow")=="15"
+        keyboard_request_count=len(operation_requests)
+        page.keyboard.press("s")
+        assert len(operation_requests)==keyboard_request_count
+        for _ in range(15): page.keyboard.press("ArrowRight")
+        assert page.locator(".video-timeline-ruler").get_attribute("aria-valuenow")=="30"
+        page.keyboard.press("s")
+        assert len(operation_requests)==keyboard_request_count
+        for _ in range(14): page.keyboard.press("ArrowLeft")
+        assert page.locator(".video-timeline-ruler").get_attribute("aria-valuenow")=="16"
+        page.keyboard.press("s")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Klip podzielony")
+        assert operation_requests[-1]["operation"]["op"]=="split_clip" and operation_requests[-1]["operation"]["split_frame"]==16
+        keyboard_split_id=operation_requests[-1]["operation"]["new_clip_id"]
+        assert any(clip["id"]==keyboard_split_id for track in page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["document"]["tracks"] for clip in track.get("clips",[]))
+        page.keyboard.press("Control+z")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana cofnięta")
+        assert not any(clip["id"]==keyboard_split_id for track in page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["document"]["tracks"] for clip in track.get("clips",[]))
+        page.keyboard.press("Control+Shift+z")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana ponowiona")
+        assert any(clip["id"]==keyboard_split_id for track in page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["document"]["tracks"] for clip in track.get("clips",[]))
+        page.keyboard.press("Meta+z")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana cofnięta")
+        page.keyboard.press("Meta+Shift+z")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Zmiana ponowiona")
+        page.keyboard.press("Delete")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Klip usunięty")
+        assert operation_requests[-1]["operation"]=={"op":"delete_clip","clip_id":split_new_clip_id}
+        page.keyboard.press("Control+z")
+        expect(page.locator(f'[data-clip-id="{split_new_clip_id}"]')).to_be_visible()
+        page.locator('[data-clip-id="ui-second"]').click()
+        ripple_dialog_messages=[]
+        page.once("dialog",lambda dialog:(ripple_dialog_messages.append(dialog.message),dialog.accept()))
+        page.keyboard.press("Shift+Delete")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Ripple Delete wykonany")
+        assert ripple_dialog_messages and "Ripple Delete" in ripple_dialog_messages[0]
+        assert operation_requests[-1]["operation"]=={"op":"ripple_delete","clip_id":"ui-second"}
+        page.keyboard.press("Control+z")
+        expect(page.locator('[data-clip-id="ui-second"]')).to_be_visible()
+        page.locator('[data-clip-id="ui-second"]').click()
+        cancel_revision=page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["revision"]
+        cancel_request_count=len(operation_requests)
+        page.once("dialog",lambda dialog:dialog.dismiss())
+        page.keyboard.press("Shift+Delete")
+        assert len(operation_requests)==cancel_request_count
+        assert page.request.get(BASE+f"/api/video/projects/{video_project['id']}").json()["revision"]==cancel_revision
+        page.keyboard.press("Escape")
+        assert page.locator("#videoClipSelectionTitle").count()==0
+        keyboard_request_count=len(operation_requests)
+        page.keyboard.press("s")
+        page.keyboard.press("Delete")
+        page.keyboard.press("Shift+Delete")
+        assert len(operation_requests)==keyboard_request_count
+        page.locator('[data-clip-id="ui-first"]').click()
+        ruler=page.locator(".video-timeline-ruler")
+        ruler.click(position={"x":21,"y":10})
+        probe_frame=int(ruler.get_attribute("aria-valuenow"))
+        page.evaluate("""() => { const dialog=document.createElement('div'); dialog.id='video-hotkey-dialog'; dialog.setAttribute('role','dialog'); dialog.setAttribute('aria-modal','true'); dialog.style.cssText='position:fixed;inset:10px;z-index:99999;background:white'; document.body.append(dialog); }""")
+        keyboard_request_count=len(operation_requests)
+        page.keyboard.press("s")
+        page.keyboard.press("ArrowRight")
+        assert len(operation_requests)==keyboard_request_count
+        assert ruler.get_attribute("aria-valuenow")==str(probe_frame)
+        page.locator("#video-hotkey-dialog").evaluate("el=>el.remove()")
+        page.keyboard.press("Alt+s")
+        assert len(operation_requests)==keyboard_request_count
+        for tag in ("input","textarea","select","[contenteditable]"):
+            page.evaluate("""tag => { const el=tag==='[contenteditable]'?document.createElement('div'):document.createElement(tag); el.id='video-hotkey-input'; if(tag==='[contenteditable]') el.setAttribute('contenteditable','true'); if(tag==='select'){ const option=document.createElement('option');option.value='x';option.textContent='x';el.append(option); } el.style.cssText='position:fixed;left:0;top:0;z-index:99999'; document.body.append(el);el.focus(); }""",tag)
+            page.keyboard.press("s")
+            page.keyboard.press("Delete")
+            page.keyboard.press("ArrowRight")
+            page.keyboard.press("Control+z")
+            assert len(operation_requests)==keyboard_request_count
+            page.locator("#video-hotkey-input").evaluate("el=>el.remove()")
+        page.locator("#videoProjectId").fill("999999")
+        page.locator("#videoProjectOpenForm button[type='submit']").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("Nie znaleziono projektu")
+        keyboard_request_count=len(operation_requests)
+        page.keyboard.press("s")
+        page.keyboard.press("Delete")
+        page.keyboard.press("Shift+Delete")
+        page.keyboard.press("Control+z")
+        assert len(operation_requests)==keyboard_request_count
+        page.locator("#videoProjectId").fill(str(video_project["id"]))
+        page.locator("#videoProjectOpenForm button[type='submit']").click()
+        expect(page.locator("#videoProjectStatus")).to_contain_text("załadowany")
+        page.locator("[data-view='command']").first.click()
+        keyboard_request_count=len(operation_requests)
+        page.keyboard.press("s")
+        page.keyboard.press("Delete")
+        page.keyboard.press("Shift+Delete")
+        page.keyboard.press("Control+z")
+        assert len(operation_requests)==keyboard_request_count
+        page.evaluate("switchView('video')")
+        expect(page.locator("#videoProjectStatus")).to_contain_text("załadowany")
         if os.getenv("VIDEO_STUDIO_ONLY") == "1":
             mobile=browser.new_page(viewport={"width":390,"height":844})
             mobile.add_init_script("localStorage.setItem('contentos.ui.developer','1')")

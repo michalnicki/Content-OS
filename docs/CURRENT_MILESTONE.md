@@ -408,6 +408,14 @@ VIDEO/AUDIO clips and split, non-ripple delete, and guarded ripple delete throug
 existing VideoProject operations API in the existing Video Studio screen. It does not
 change Rolling Autonomy priorities or authorize Checkpoint 3B2 or later work.
 
+## Approved exception: Video Studio Checkpoint 3B1.1
+
+On 2026-11-14, the Platform & Engineering Owner separately approved Checkpoint
+3B1.1 as a bounded **OUTSIDE CURRENT MILESTONE** exception. It covers only keyboard
+shortcuts for selection, timeline navigation, split/delete/ripple delete, and the
+existing undo/redo actions in Video Studio. It does not change Rolling Autonomy
+priorities or authorize Checkpoint 3B2 or later work.
+
 ## Decision summary
 
 **Previous milestone is closed. Rolling Autonomy / Content Orchestration is active now.**

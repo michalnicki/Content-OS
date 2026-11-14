@@ -343,18 +343,61 @@
     const duration = Number(ruler.closest('.video-timeline').dataset.durationFrames);
     setPlayhead((event.clientX - rect.left) / rect.width * duration);
   });
-  mount.addEventListener('keydown', event => {
-    const ruler = event.target.closest('.video-timeline-ruler');
-    if (!ruler || !project) return;
-    const layout = window.VideoStudioTimeline.layoutTimeline(project.document);
-    const secondFrames = Math.max(1, Math.round(layout.fps.value));
-    if (event.key === 'ArrowRight') setPlayhead(playheadFrame + (event.shiftKey ? 1 : secondFrames));
-    else if (event.key === 'ArrowLeft') setPlayhead(playheadFrame - (event.shiftKey ? 1 : secondFrames));
-    else if (event.key === 'Home') setPlayhead(0);
-    else if (event.key === 'End') setPlayhead(layout.durationFrames);
-    else return;
-    event.preventDefault();
-    mount.querySelector('.video-timeline-ruler')?.focus();
+  function hasTextInputFocus(target) {
+    return target instanceof HTMLElement && (
+      target.isContentEditable || target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
+    );
+  }
+
+  function hasActiveDialog() {
+    return [...document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]')].some(element => {
+      const style = window.getComputedStyle(element);
+      return !element.hidden && style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
+    });
+  }
+
+  document.addEventListener('keydown', event => {
+    if (!project || busy || !$('#videoView').classList.contains('active') || event.altKey || hasTextInputFocus(event.target) || hasActiveDialog()) return;
+    const key = event.key.toLowerCase();
+    const modifier = event.ctrlKey || event.metaKey;
+    const selection = findClip();
+    const rulerFocused = event.target instanceof Element && Boolean(event.target.closest('.video-timeline-ruler'));
+
+    if (modifier && key === 'z') {
+      const action = event.shiftKey ? 'redo' : 'undo';
+      if (history[action === 'undo' ? 'can_undo' : 'can_redo']) {
+        event.preventDefault();
+        changeHistory(action);
+      }
+      return;
+    }
+    if (modifier) return;
+
+    if ((key === 'home' || key === 'end') && rulerFocused) {
+      const layout = window.VideoStudioTimeline.layoutTimeline(project.document);
+      setPlayhead(key === 'home' ? 0 : layout.durationFrames);
+      event.preventDefault();
+      mount.querySelector('.video-timeline-ruler')?.focus();
+    } else if (key === 'arrowleft' || key === 'arrowright') {
+      const layout = window.VideoStudioTimeline.layoutTimeline(project.document);
+      const step = event.shiftKey ? Math.max(1, Math.round(layout.fps.value)) : 1;
+      setPlayhead(playheadFrame + (key === 'arrowright' ? step : -step));
+      event.preventDefault();
+      mount.querySelector('.video-timeline-ruler')?.focus();
+    } else if (key === 'escape' && selectedClipId) {
+      const previousClipId = selectedClipId;
+      selectedClipId = null;
+      renderProjectTimeline();
+      setControls();
+      [...mount.querySelectorAll('[data-clip-id]')].find(item => item.dataset.clipId === previousClipId)?.focus();
+      event.preventDefault();
+    } else if (key === 's' && selection && splitFrameFor(selection) !== null) {
+      event.preventDefault();
+      applyClipOperation({ op: 'split_clip', clip_id: selection.clip.id, split_frame: splitFrameFor(selection), new_clip_id: `clip-${crypto.randomUUID()}` });
+    } else if (key === 'delete' && selection) {
+      event.preventDefault();
+      applyClipOperation({ op: event.shiftKey ? 'ripple_delete' : 'delete_clip', clip_id: selection.clip.id });
+    }
   });
   $('#videoProjectOpenForm')?.addEventListener('submit', event => {
     event.preventDefault();

@@ -5,6 +5,11 @@
 #videoView .video-studio-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}
 #videoView .video-studio-actions .button{min-height:38px}
 #videoView .video-studio-actions .button:disabled{opacity:.48;cursor:not-allowed}
+#videoView .video-shortcut-help{margin:-8px 0 14px;color:var(--text-secondary);font-size:var(--font-meta)}
+#videoView .video-shortcut-help summary{width:max-content;cursor:pointer;color:var(--text-muted)}
+#videoView .video-shortcut-help ul{display:grid;gap:5px;margin:8px 0;padding-left:20px}
+#videoView .video-shortcut-help kbd{padding:1px 5px;border:1px solid var(--border-default);border-radius:4px;background:var(--surface-panel);color:var(--text-primary);font:inherit}
+#videoView .video-shortcut-help small{color:var(--text-muted)}
 #videoView .video-revision{color:var(--text-muted);font-size:var(--font-meta)}
 #videoView .video-project-status{min-height:1.25rem;margin:0 0 10px;color:var(--text-secondary);font-size:var(--font-control)}
 #videoView .video-project-status[data-kind="error"]{color:var(--state-danger)}
