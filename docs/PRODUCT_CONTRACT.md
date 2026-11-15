@@ -1,5 +1,5 @@
 # CONTENT OS — PRODUCT CONTRACT (source of truth)
-Updated: 2026-11-04
+Updated: 2026-11-15
 Status: agreed product direction; implementation is incomplete.
 
 ## Non-negotiable vision
@@ -15,13 +15,13 @@ Research -> Strategy -> Funnel -> Concepts -> Hooks/Scripts -> Production Plan -
 Campaign becomes the parent business context. Posts, Reels, ads, graphics, brochures and future landing pages are outputs of a campaign.
 
 Commercial product modules are intentionally separated:
-- Commercial Creative Studio: graphics, ads, carousels, brochures and brand collateral;
-- Video Studio: editable timeline/NLE where AI and humans manipulate the same structured VideoProject;
+- Commercial Creative Studio: built-in, simple layer-based static graphic composition (BrandKit, deterministic text/logo/CTA) plus optional professional Photoshop handoff;
+- Video Studio / AI Video Orchestration: a source-linked, editable rough-cut plan that can be handed to professional external NLEs (e.g. Resolve/Premiere), rather than a full Content OS NLE;
 - Private Creator Studio: operator-only AI creator/modelka production line, isolated from ordinary commercial onboarding and defaults.
 
 The private AI creator remains an important internal vertical and may reuse shared infrastructure, but it is NOT the primary commercial product surface. Creator-specific content tiers, monetization and ComfyUI identity rules must not leak into normal customer workflows.
 
-See `docs/MARKETING_OS_NORTH_STAR.md` for the binding detailed architecture.
+See `docs/MARKETING_OS_NORTH_STAR.md` and the approved 2026-11-15 direction in `docs/CREATIVE_STUDIO_AND_EDITOR_INTEGRATIONS_DIRECTION.md`. Narrative-aware AI video editing is a feasibility proposal, not an implemented or guaranteed capability.
 
 ## Previously agreed architecture
 Shared backend and database, profile-specific sources, voice, platform accounts and workflows.
