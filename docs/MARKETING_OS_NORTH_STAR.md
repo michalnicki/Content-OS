@@ -1,6 +1,6 @@
 # Content OS — Marketing OS North Star
 
-Updated: 2026-11-02  
+Updated: 2026-11-15  
 Status: binding long-term product direction. This document supersedes earlier assumptions that the private AI creator/modelka workflow is the primary commercial product.
 
 ## Product thesis
@@ -116,125 +116,26 @@ Review feedback is durable learning data.
 
 ### 1. Commercial Creative Studio
 
-Customer-facing commercial production:
+Customer-facing static commercial graphics (social posts, ads, carousels, brochures and brand collateral) retain a **simple built-in editable composition editor**. This is a deliberate product capability, not an attempt to rebuild Photoshop or the full Canva feature set.
 
-- social graphics;
-- ad creatives;
-- carousels;
-- brochures;
-- campaign collateral;
-- future web/landing-page components.
+Preserve the canonical Creative Engine:
+`Brief -> Copy -> Creative Direction -> Layout Recipe -> Assets -> Deterministic Brand Composition -> Render -> Creative QA -> Review`.
 
-Uses BrandKit + Creative DNA and the existing Creative Engine rule:
+The Creative Director plans content, hierarchy and image negative space. AI image generation supplies photo/background assets; a distinct layout/composition step creates separately editable text, logo, CTA, price, color and asset objects. The operator can position/resize/crop elements, change fonts/text/colors, reorder layers, undo, export and apply scoped AI edits. Critical copy and brand elements must not be irreversibly baked into the generation by default.
 
-AI may generate assets, but final critical typography, logos, prices, CTA and layout should remain structured/editable and deterministically rendered whenever practical.
+First professional extension: **Photoshop**, via validated editable layered handoff and eventually a supported UXP companion plugin. Photoshop is optional; ordinary users should not require paid Adobe subscriptions. **Canva** is optional and lower-priority, and Canva AI is not a dependency for our layout/design quality.
 
-### 2. Video Studio
+### 2. Video Studio / AI Video Orchestration
 
-A general customer-facing non-linear editor / production engine.
+Do **not** rebuild a professional NLE, codec engine, advanced effect suite or full native editing timeline. Keep a **structured, source-linked editable rough-cut / edit-decision representation** so AI can assemble material and a human can continue in a familiar professional editor.
 
-The core rule is:
+Prefer verified integrations with **DaVinci Resolve** and **Adobe Premiere Pro**, using supported plugin/scripting APIs and/or interchange (OTIO/XML/EDL where actually compatible). Native editability and real round-trip behavior must be tested; a flattened MP4 alone is not a professional edit handoff.
 
-> AI edits the same structured timeline that the human edits.
+**Research-led editing:** reuse the existing Research Engine -> Trend Engine -> Strategy Engine -> production plan, with owned performance learning. Authorized, time-stamped visual/media references may inform hooks, cut pacing, captions, B-roll, audio and format conventions, filtered by campaign objective, brand, audience and destination. Treat public popularity as weak, non-causal evidence; never claim competitor conversions from views. Pass a versioned, evidence-linked editorial treatment into the editor, not raw untrusted trends. Log treatment choice and correlate later with actual outcome metrics where accessible.
 
-AI must not default to producing an opaque final MP4 that cannot be corrected.
+Potential future narrative-aware editing: transcribe and visually inspect long footage, map scenes to accurate source timecodes, plan a goal-specific coherent story, select/cut/sequence clips, validate fidelity and create a professional-editor rough cut. A request like "25 minutes to a coherent 3-minute video" is a **research target**, not a current quality claim. Viewer engagement and conversions cannot be inferred reliably without real performance measurement.
 
-The durable source of truth should be a structured VideoProject.
-
-Conceptual structure:
-
-VideoProject
-- canvas: width / height / fps / duration;
-- tracks;
-- clips;
-- audio;
-- captions;
-- graphics;
-- transitions;
-- effects;
-- markers;
-- project/version metadata.
-
-Required track concepts:
-
-- VIDEO;
-- B_ROLL;
-- AUDIO / VOICE;
-- MUSIC;
-- CAPTION;
-- TEXT / GRAPHICS.
-
-Every clip should preserve at least:
-
-- asset/source identity;
-- source in/out;
-- timeline start/end;
-- trim;
-- speed;
-- crop/position/scale;
-- opacity;
-- audio gain;
-- provenance/license metadata where relevant.
-
-Captions must be editable structured objects, not permanently burned into generated video during AI editing.
-
-A caption segment should support:
-
-- text;
-- start/end;
-- line breaks;
-- font;
-- size;
-- position;
-- word highlighting;
-- style/animation;
-- brand rules.
-
-The UI target is a normal editable timeline:
-
-- drag & drop;
-- trim;
-- split;
-- ripple delete;
-- reorder;
-- snapping;
-- caption editing;
-- track visibility/lock;
-- undo/redo;
-- basic transitions;
-- simple effects;
-- audio controls.
-
-AI and human operations should call the same editing primitives where possible:
-
-- split_clip;
-- trim_clip;
-- move_clip;
-- delete_clip;
-- ripple_delete;
-- add_broll;
-- add_caption;
-- edit_caption;
-- add_transition;
-- set_volume;
-- duck_music;
-- change_speed;
-- add_zoom / crop;
-- replace_scene.
-
-"AI Edit" should create a proposed editable timeline, not a flattened render.
-
-Possible AI Edit profiles:
-
-- Dynamic Reel;
-- Talking Head;
-- Property Tour;
-- Beauty;
-- Product Ad;
-- Cinematic;
-- Educational / Explainer.
-
-The profile is a starting strategy, not a destructive preset.
+This 2026-11-15 direction supersedes historical descriptions below/elsewhere that require building Content OS's own full NLE or native professional timeline. See `docs/CREATIVE_STUDIO_AND_EDITOR_INTEGRATIONS_DIRECTION.md` for scope, UX, boundaries and feasibility.
 
 ### 3. Private Creator Studio
 
@@ -649,11 +550,11 @@ The realistic product promise is that one skilled operator can execute work that
         +---------------------+----------------------+
         |                     |                      |
         v                     v                      v
- Commercial Creative      Video Studio       Private Creator Studio
- Studio                   editable NLE       operator-only vertical
- graphics / ads           AI rough cut       ComfyUI/generation
- brochures                captions           creator-specific tiers
- BrandKit layouts         stock/generate     creator references
+ Commercial Creative      Video Orchestration  Private Creator Studio
+ Studio                   external NLE        operator-only vertical
+ simple layer editor      AI rough cut        ComfyUI/generation
+ Photoshop handoff        Resolve/Premiere    creator-specific tiers
+ BrandKit layouts         source-linked edit  creator references
         |                     |                      |
         +---------------------+----------------------+
                               |
@@ -673,6 +574,7 @@ The realistic product promise is that one skilled operator can execute work that
 Do not build:
 
 - one monolithic unbounded "marketing agent";
+- building a full native professional NLE instead of verified editor integrations;
 - prompt -> final flattened creative as the default workflow;
 - prompt -> final uneditable MP4 as the default video workflow;
 - creator-specific/private content logic into ordinary commercial onboarding;
