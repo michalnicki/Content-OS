@@ -131,6 +131,8 @@ Do **not** rebuild a professional NLE, codec engine, advanced effect suite or fu
 
 Prefer verified integrations with **DaVinci Resolve** and **Adobe Premiere Pro**, using supported plugin/scripting APIs and/or interchange (OTIO/XML/EDL where actually compatible). Native editability and real round-trip behavior must be tested; a flattened MP4 alone is not a professional edit handoff.
 
+**Research-led editing:** reuse the existing Research Engine -> Trend Engine -> Strategy Engine -> production plan, with owned performance learning. Authorized, time-stamped visual/media references may inform hooks, cut pacing, captions, B-roll, audio and format conventions, filtered by campaign objective, brand, audience and destination. Treat public popularity as weak, non-causal evidence; never claim competitor conversions from views. Pass a versioned, evidence-linked editorial treatment into the editor, not raw untrusted trends. Log treatment choice and correlate later with actual outcome metrics where accessible.
+
 Potential future narrative-aware editing: transcribe and visually inspect long footage, map scenes to accurate source timecodes, plan a goal-specific coherent story, select/cut/sequence clips, validate fidelity and create a professional-editor rough cut. A request like "25 minutes to a coherent 3-minute video" is a **research target**, not a current quality claim. Viewer engagement and conversions cannot be inferred reliably without real performance measurement.
 
 This 2026-11-15 direction supersedes historical descriptions below/elsewhere that require building Content OS's own full NLE or native professional timeline. See `docs/CREATIVE_STUDIO_AND_EDITOR_INTEGRATIONS_DIRECTION.md` for scope, UX, boundaries and feasibility.
