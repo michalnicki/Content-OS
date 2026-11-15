@@ -591,7 +591,7 @@ with SessionLocal() as db:
                 production_transition(final['id'],status)
             card=operator.locator(f'[data-artifact-id="{final["id"]}"]')
             card.locator('summary').click()
-            asset_id=operator.request.get(BASE+'/api/assets?profile_id=preview_demo').json()[0]['id']
+            asset_id=visual_asset_id
             card.locator('[data-production-asset]').select_option(str(asset_id))
             card.locator('[data-production-action="attach"]').click()
             operator.wait_for_function('!productionBusy')
@@ -603,6 +603,11 @@ with SessionLocal() as db:
             card.locator('[data-production-action="review"]').click()
             operator.wait_for_function('!productionBusy')
             final_state=operator.request.get(BASE+f'/api/production/artifacts/{final["id"]}').json()
+            visual_profile=next(p for p in operator.request.get(BASE+'/api/profiles').json() if p['id']=='preview_demo')
+            visual_asset=next(a for a in operator.request.get(BASE+'/api/assets?profile_id=preview_demo').json() if a['id']==visual_asset_id)
+            assert visual_asset['profile_id']==final_state['profile_id']=='preview_demo'
+            assert visual_profile['id']==final_state['profile_id'] and visual_profile['workspace_id']==final_state['workspace_id']
+            assert [asset['id'] for asset in final_state['assets']]==[visual_asset_id]
             assert final_state['slot_id'] and final_state['status'] in ('QA_PENDING','BLOCKED','REVIEW')
             assert final_state['post_id'] is None
             assert operator.request.post(BASE+f'/api/production/artifacts/{final["id"]}/review',data={}).json()['slot_id']==final_state['slot_id']
