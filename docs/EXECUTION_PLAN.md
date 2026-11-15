@@ -429,34 +429,17 @@ Requirements:
 - scene-level regenerate / replace;
 - optional customer-recorded replacement.
 
-### M4 — Video Studio foundation
+### M4 — AI Video Orchestration / professional editor handoff
 
-Goal: browser/desktop-friendly editable NLE timeline where AI and the user manipulate the same VideoProject.
+**Future milestone / updated 2026-11-15 product direction.** Do not build an in-house professional NLE as the default. The former browser/desktop multi-track NLE plan is superseded by `docs/CREATIVE_STUDIO_AND_EDITOR_INTEGRATIONS_DIRECTION.md`.
 
-VideoProject is source of truth, not final MP4.
+Goal: preserve a structured, source-linked edit decision plan (clips, source timecodes, ordering, captions, B-roll and audio intentions, version/provenance) and translate supported edits into native projects in an external editor such as DaVinci Resolve or Premiere Pro. Test real editing/round-trip capability; no MP4-only professional handoff. Keep simple previews and safe review changes in Content OS.
 
-Initial features:
-- video/audio/caption/text/music/B-roll tracks;
-- drag/drop;
-- trim;
-- split;
-- ripple delete;
-- reorder;
-- snapping;
-- undo/redo;
-- captions as editable objects;
-- basic transitions;
-- gain/ducking;
-- simple crop/scale/punch-in;
-- export worker boundary.
+Creative research is a prerequisite to marketing-aware montage: extend the existing ResearchSignal -> Trend Engine -> Strategy Engine pipeline to provide an evidence-linked, platform/audience/goal-specific editorial treatment (hook, scene pacing, caption conventions, transitions, B-roll/audio). Own performance and Brand Brain override blindly copied public trends. Reuse existing orchestration and analytics; no second trend engine.
 
-AI operations use the same timeline primitives as human editing.
+### M5 — Research-guided narrative AI rough cut
 
-Do not burn captions or critical graphics permanently during AI rough-cut generation.
-
-### M5 — AI rough cut
-
-Goal: one-click automatic first edit that remains fully editable.
+Goal: an editable, evidence-guided rough cut that tells a coherent story and preserves facts, with optional professional editing handoff. Research/Strategy supplies the editorial treatment; source-timecoded scene analysis supplies the actual usable footage. No assumed ability to predict viral performance or conversions.
 
 Possible operations:
 - transcription/alignment;
