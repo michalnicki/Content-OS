@@ -43,11 +43,40 @@ Do not introduce a parallel Creative model or pipeline.
 
 Use case: given ~25 minutes of raw footage, request a ~3 minute **meaningful**, engaging, goal-specific film. This is *not* equivalent to selecting arbitrary "high-energy" scenes or deleting pauses.
 
+### Research-led editorial treatment (binding direction)
+
+**Research Engine is the upstream source of evidence on current editorial and video-production conventions.** Video AI must not invent a generic "viral editing style" independently or default all creators to identical cuts. Extend the *existing* ResearchSignal -> deterministic Trend Engine assessment -> Strategy Engine flow for creative-format intelligence; do not introduce a parallel video-trend engine or unbounded agent.
+
+Research should seek **authorized, dated, traceable observations** relevant to the specific platform, country/language, industry, audience, funnel stage and content type:
+- examples of narrative hooks, opening patterns and retention approaches;
+- rhythm of cuts and scene duration, B-roll use, framing, transitions, audio treatment and music conventions;
+- caption position, density, wording, typography, timing and accessibility;
+- format/length trends and distribution constraints;
+- public performance indicators where lawfully accessible, labeling them as *observations* (not proven conversions or algorithmic preferences).
+
+Technical feasibility matters: current general trend/news providers do **not** by themselves expose reliable frame-level editing trends, private retention or actual conversion results of competitors. This direction requires a deliberately evaluated visual-reference/media-analysis path with compliant data access and provenance before promising automatic montage-trend discovery.
+
+Strategy should combine these researched observations with **our own** destination/profile metrics, campaign goal, audience, Brand Brain, historical Review decisions and source video inventory. Use evidence freshness and source quality, confidence/sample-size controls, and separate observation from hypothesis. Public high view counts never prove an edit, caption style or transition *caused* performance; own retention/qualified leads/conversions (when actually available) are stronger but still need controlled comparisons.
+
+Before editing, emit a **versioned editorial treatment / execution brief** linked to the existing Campaign/ContentItem/Production context, not a new parent workflow:
+- desired narrative arc, hook and CTA;
+- format/length/pacing and suggested cut-density bands;
+- caption/typography/B-roll/audio/transition guidance;
+- target platform, market, audience, objective and brand guardrails;
+- evidence references, observed dates, confidence and reasoning for major choices;
+- technical constraints and explicit unknowns / safe defaults.
+
+The video editor consumes this treatment **together with** accurate source-timecoded semantic scene analysis. It may adapt or reject a trend if it harms coherence, factual fidelity, accessibility, brand fit, licensing, production quality or platform policy; the treatment is not a command to replicate a specific creator's protected edit. Record which hypotheses were used in each cut. Changes to the editorial brief should generate a new edit plan/version, not silently mutate approved assets.
+
+After human Review and permitted publication, Analytics/Performance Learning should connect real outcomes (e.g. retention where available, saves, shares, qualified leads, conversions) back to the editing choices and trend hypotheses. Test controlled variants where practical and update Strategy/Research confidence; do not claim causal learning from one posting or invent retention data.
+
+**Example:** a property video might have a research-supported fast hook, but Strategy may select calmer premium pacing for a luxury brand. The AI video editor applies that constrained treatment, selects true source scenes and prepares an editable rough cut; Review preserves the ability to reject or modify it.
+
 Proposed staged architecture, to validate with real video samples:
 
 1. **Ingest & alignment:** retain original source media and reliable source timecodes, speech transcription with word-level timestamps, speaker diarization, shots/scenes, visual observations, audio and technical-quality signals. Cache indexed analysis and support resuming.
 2. **Semantic scene map:** for each passage identify who/what/when, the claims, visual evidence, importance, redundancies, story dependencies, tonal/energy cues, possible hooks, and timestamped provenance. Use transcript plus scene imagery, not transcript alone.
-3. **Editorial brief:** target audience, platform, length, purpose (inform/entertain/generate leads), mandatory facts, brand rules, allowed tone and CTA. Different briefs should produce legitimately different cuts from the same source.
+3. **Editorial brief:** consume the evidenced, versioned Research -> Trend Engine -> Strategy editorial treatment plus target audience, platform, length, purpose (inform/entertain/generate leads), mandatory facts, brand rules, allowed tone and CTA. Different briefs should produce legitimately different cuts from the same source.
 4. **Narrative plan:** build a coherent beginning/middle/end or other suitable format, choose the viewer's central question, preserve setups and payoffs, select supporting examples and avoid context-stripping, deceptive jumps or fabricated quotes.
 5. **Edit decision list:** pick source ranges and order, timing, B-roll and on-screen text suggestions, transitions only where warranted; estimate length and pacing; preserve mappings to originals and confidence/uncertain moments. Don't forcibly fit 3:00 if evidence is insufficient.
 6. **Validation:** check narrative coherence, source-to-output fidelity, continuity, source rights, speech cut quality and target duration. Flag missing pieces for reshoot/voice-over/human decision rather than inventing content.
