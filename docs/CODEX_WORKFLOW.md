@@ -96,6 +96,43 @@ If the session is interrupted by usage limits, the first action after resuming i
 - WIP-commit interrupted coherent work if needed;
 - then resume implementation.
 
+## Specialized Codex agents
+
+Open a trusted checkout in a Codex client that supports project agents. Start a new session after changing [.codex/config.toml](../.codex/config.toml) or the [role files](../.codex/agents/). The primary Codex agent acts as Orchestrator. It owns the freshness gate, scope, delegation, acceptance, and GitHub handoff.
+
+| Role | Delegate when you need |
+| --- | --- |
+| `product_critic` (Product Critic) | Milestone fit, operator value, and acceptance criteria |
+| `architect` (Architect) | Canonical ownership, compatibility, and a change plan |
+| `security_reviewer` (Security Reviewer) | Independent review of trust boundaries and side effects |
+| `builder` (Builder) | An approved implementation with explicit writable paths |
+| `qa_reviewer` (QA Reviewer) | Independent acceptance and regression review against a fixed diff |
+| `integration_researcher` (Integration Researcher) | Evidence on existing and external options, including adoption costs |
+
+Example prompt: `Delegate to architect to map the existing contract. After implementation, delegate to qa_reviewer to independently review the diff against the acceptance criteria without editing files.`
+
+Give each agent the base SHA, scope, relevant contracts, and a short expected output. Assign a single writer for each path. Give reviewers the exact diff, base/head SHAs where available, and acceptance criteria. Start review in a separate agent that did not implement the change and share the Builder's conclusions after the independent findings. The Orchestrator resolves findings and checks the resulting diff before checkpointing.
+
+### Decide before implementing
+
+- **BUILD** when the approved need requires first-party behavior and an existing canonical owner can be extended safely.
+- **INTEGRATE** when an existing service or library meets the acceptance criteria through a supported interface. Verify license, data access, write permissions, total cost, and an exit path.
+- **PROTOTYPE** when a specific uncertainty prevents a decision. Set a time or usage budget, a success criterion, and a disposal plan. Use isolated fixtures and keep the prototype off production paths.
+- **REJECT** when the work duplicates a capability, lacks milestone or user authorization, violates an invariant, or has no viable cost or risk profile. Record the decisive evidence and what would change the decision.
+
+For a substantial decision, record the chosen option, evidence, affected contracts, and validation in the handoff or PR. Check existing callers, API and data compatibility, tenancy, Human Review and provider-write boundaries, and canonical pipeline ownership as applicable. Use [AGENTS.md](../AGENTS.md) and the relevant canonical contract. Pause for explicit approval if the work requires changing a protected contract.
+
+### Cost and enforcement
+
+| Control | Where it is enforced |
+| --- | --- |
+| GPT-5.6 Sol Medium and up to three concurrently open subagent threads per session | Project defaults and thread cap loaded by supporting Codex clients. The primary thread is excluded. Session or managed settings can affect the effective configuration. |
+| Assign only roles that answer distinct questions, reuse evidence, keep prompts and reports bounded, avoid nested delegation, and release finished threads | Instructions for the Orchestrator and subagents. |
+| Escalate model or reasoning changes and paid tools or integrations to the user with the reason and expected cost. Stop delegation at the agreed time or usage budget. | Instructions for the Orchestrator. The thread cap limits concurrency. A monetary or token budget requires a separate platform control. |
+| Review and research roles refrain from edits, external writes, and tool escalation. The Builder stays within assigned paths. | Instructions to AI. Role files confer no separate credentials or filesystem permissions. |
+| Local filesystem and process restrictions, network restrictions, and approval policy | The effective session sandbox and approval settings. For a worktree audit, start a read-only sandbox session and check separately which external tools and credentials the session exposes. |
+| Contract behavior and remote writes | Existing tests cover the assertions they exercise. GitHub enforces repository permissions and any configured branch protections or required checks. Role output is advisory and carries no GitHub approval. |
+
 ## Required checks
 
 Before finishing any task:
